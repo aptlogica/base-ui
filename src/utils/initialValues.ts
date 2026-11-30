@@ -6,6 +6,8 @@
  * Common utilities to build initialValues for Create/Edit modals across views.
  */
 
+import { getRowKeyDeep } from './rowIdentity';
+
 export type ColumnLike = {
   id?: string;
   name?: string;
@@ -32,12 +34,12 @@ export function buildInitialValuesForEdit(params: {
 
   // 1) Resolve the source record object
   const targetId = String(
-    (record && (record._meta?.id ?? record.id)) ?? (recordId ?? '')
+    (record && (getRowKeyDeep(record) || undefined)) ?? (recordId ?? '')
   );
 
   let resolved: any = undefined;
   if (Array.isArray(rawRecords) && targetId) {
-    resolved = rawRecords.find((r: any) => String(r?._meta?.id ?? r?.id) === targetId);
+    resolved = rawRecords.find((r: any) => getRowKeyDeep(r) === targetId);
   }
   const recordData = (resolved && (resolved.data || resolved)) || (record && (record.data || record)) || {};
 

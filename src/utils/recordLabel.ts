@@ -14,6 +14,8 @@
 // created before Title became an ordinary column (isLegacyTitleColumn); it can be removed once every
 // table has been migrated.
 
+import { getRowKey } from './rowIdentity';
+
 export interface LabelColumn {
   id?: string | number;
   column_name?: string;
@@ -176,7 +178,7 @@ export const getRecordLabel = (
       if (text) return text;
     }
   }
-  return recordFallbackLabel(record.id);
+  return recordFallbackLabel(getRowKey(record));
 };
 
 // Text to search a record by: the label column's value

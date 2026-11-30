@@ -14,6 +14,7 @@ import { useBaseAccess } from '../../hooks/useBaseAccess';
 import { useToast } from '../common/Toast';
 import { apiErrorMessage } from '../../utils/apiErrors';
 import { isAutoUuidColumn } from '../../utils/uuid';
+import { getRowKey } from '../../utils/rowIdentity';
 import RecordNavButtons from './RecordNavButtons';
 import UnsavedChangesDialog from './UnsavedChangesDialog';
 import {
@@ -230,6 +231,11 @@ const CreateRecordModal: React.FC<CreateRecordModalProps> = ({
 
     const extractCreatedRowId = (created: any): string => {
         const recordId =
+            created?.row_key ??
+            created?.data?.row_key ??
+            created?.data?.record?.row_key ??
+            created?.data?.rows?.[0]?.record?.row_key ??
+            created?.data?.rows?.[0]?.row_key ??
             created?.id ??
             created?.row_id ??
             created?.data?.id ??
@@ -263,7 +269,7 @@ const CreateRecordModal: React.FC<CreateRecordModalProps> = ({
                 const uploadPromise = addAttachmentMutation.mutateAsync({
                     model_id: String(table.id),
                     column_id: field.id,
-                    row_id: Number(recordId),
+                    row_id: recordId,
                     files: filesToUpload
                 }).catch(err => {
                     console.error(`Failed to upload attachments for field ${field.title} (${field.id}):`, err);
@@ -292,16 +298,15 @@ const CreateRecordModal: React.FC<CreateRecordModalProps> = ({
 
             const linksValue = rowData[field.id];
             const relatedIds = (Array.isArray(linksValue) ? linksValue : [])
-                .map((item: any) => item?.id ?? item)
-                .map((id: any) => Number.parseInt(String(id), 10))
-                .filter((id: number) => Number.isFinite(id));
+                .map((item: any) => (item && typeof item === 'object' ? getRowKey(item) : String(item ?? '')))
+                .filter((id: string) => id !== '');
 
             for (const targetRowId of relatedIds) {
                 relationPromises.push(
                     insertRelationMutation.mutateAsync({
                         model_id: String(table.id),
                         column_id: String(field.id),
-                        source_row_id: Number(recordId),
+                        source_row_id: recordId,
                         target_row_id: targetRowId,
                         action: 'link',
                         target_table_id: field?.meta?.relation?.with
@@ -371,7 +376,7 @@ const CreateRecordModal: React.FC<CreateRecordModalProps> = ({
         return (v: any) => handleFieldChange(field, v);
     };
 
-    const recordContext = { table, isReadOnly, rowId: createdRecordId ? Number(createdRecordId) : undefined };
+    const recordContext = { table, isReadOnly, rowId: createdRecordId || undefined };
 
     const renderField = (field: any) => {
         let value = rowData[field.id];

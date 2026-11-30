@@ -15,6 +15,7 @@ import { useFrontendPagination } from '../../../hooks/useFrontendPagination';
 import { Loader } from '../../ui/Loader';
 import { formatCompactNumber } from '../../../utils/helpers';
 import { calculateDropdownPosition } from '../../../utils/dropdownPosition';
+import { getRowKey } from '../../../utils/rowIdentity';
 import { linkItemIdentity, linkItemLabel, linkItems, resolveLinkRowId } from '../../../utils/linkValues';
 import { buildUserNameMap, getLinkDisplayColumn, getRecordLabel, getRecordSearchText, isUserColumn } from '../../../utils/recordLabel';
 
@@ -36,7 +37,7 @@ interface LinksFieldProps {
     };
     disabled?: boolean;
     placeholder?: string;
-    currentRowId?: number;
+    currentRowId?: string;
     currentTableId?: string;
     persistImmediately?: boolean;
     isBorder?: boolean;
@@ -143,8 +144,8 @@ export const LinksField: React.FC<LinksFieldProps> = ({
         }
         return data.data.records
             .map((record: any) => ({
-                id: record.id.toString(),
-                ...record
+                ...record,
+                id: getRowKey(record)
             }))
             // On a self-link a record can't link to itself.
             .filter((record: RelatedRecord) => !(isSelfLink && currentRowId !== undefined && String(record.id) === String(currentRowId)));
@@ -318,7 +319,7 @@ export const LinksField: React.FC<LinksFieldProps> = ({
                 model_id: currentTableId,
                 column_id: field.id,
                 source_row_id: currentRowId,
-                target_row_id: Number.parseInt(recordId, 10),
+                target_row_id: recordId,
                 action,
                 target_table_id: targetTableId // Pass target table ID for cache invalidation
             });
@@ -345,7 +346,7 @@ export const LinksField: React.FC<LinksFieldProps> = ({
             let optimisticValue: any[];
             if (isAlreadySelected) {
                 optimisticValue = currentValue.filter((v: any) => {
-                    const vId = typeof v === 'object' && v?.id ? v.id.toString() : v?.toString();
+                    const vId = typeof v === 'object' && v && getRowKey(v) ? getRowKey(v) : v?.toString();
                     return vId !== record.id.toString();
                 });
             } else {

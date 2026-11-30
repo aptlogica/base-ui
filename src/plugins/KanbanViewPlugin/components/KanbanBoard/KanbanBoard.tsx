@@ -28,6 +28,7 @@ import { useAddRow, useInsertRowData, useDeleteRecord, useUpdateField, useUpdate
 import { useKanbanViewConfig } from '../../hooks/useKanbanViewConfig';
 import { useKanbanModals } from '../../hooks/useKanbanModals';
 import { useKanbanStacks } from '../../hooks/useKanbanStacks';
+import { getRowKey } from '../../../../utils/rowIdentity';
 
 // Type alias for compatibility
 type Column = BaseColumn;
@@ -122,7 +123,7 @@ const getSearchableColumns = (columns: BaseColumn[]) =>
   });
 
 const getCardId = (card: Record<string, unknown>) =>
-  String((card as any)?._meta?.id || (card as any)?.id || '');
+  String((card as any)?._meta?.id || getRowKey(card as any));
 
 const applyCardOrderToCards = (cards: Record<string, unknown>[], customOrder?: string[]) => {
   if (!customOrder || customOrder.length === 0) return cards;
@@ -478,7 +479,7 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
         ? record
         : {
           _meta: {
-            id: String(record.id || ''),
+            id: getRowKey(record),
             created_at: record.created_at || new Date().toISOString(),
             updated_at: record.updated_at || new Date().toISOString(),
             deleted_at: null,
@@ -556,14 +557,13 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
 
     // Handle the value properly - empty string for Uncategorized, or the actual option value
     const value = targetStackId === 'Uncategorized' ? "" : targetStackId;
-    const rowId = Number(cardId);
 
     try {
       // Use insertRowData for updating existing records (same as duplicate logic)
       await actions?.insertRowData.mutateAsync({
         model_id: String(tableId),
         column_id: String(groupCol.id),
-        row_id: Number.isNaN(rowId) ? (cardId as any) : (rowId as any),
+        row_id: cardId,
         value
       });
     } catch (error) {
@@ -686,7 +686,7 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
       if (cardMeta && typeof cardMeta === 'object' && 'id' in cardMeta) {
         return String(cardMeta.id) === String(modalState.edit.recordId);
       }
-      return String(c.id) === String(modalState.edit.recordId);
+      return getRowKey(c as any) === String(modalState.edit.recordId);
     });
     return buildInitialValuesForEdit({
       record: matched,
@@ -840,11 +840,11 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
             await actions?.insertRowData.mutateAsync({
               model_id: String(tableId),
               column_id: String(groupCol.id),
-              row_id: Number(record.id),
+              row_id: getRowKey(record as any),
               value: "",
             });
           } catch (error) {
-            console.error(`Failed to update record ${record.id}:`, error);
+            console.error(`Failed to update record ${getRowKey(record as any)}:`, error);
           }
         }
 
@@ -944,10 +944,10 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
           actions?.insertRowData.mutateAsync({
             model_id: String(tableId),
             column_id: String(groupCol.id),
-            row_id: Number(record.id),
+            row_id: getRowKey(record as any),
             value: trimmedNewName,
           }).catch(error => {
-            console.error(`Failed to update record ${record.id}:`, error);
+            console.error(`Failed to update record ${getRowKey(record as any)}:`, error);
           })
         );
 

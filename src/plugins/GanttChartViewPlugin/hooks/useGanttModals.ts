@@ -7,6 +7,7 @@ import { GanttTask } from './useGanttData';
 import type { Column } from '../../../types/api.types';
 import { useToast } from '../../../components/common/Toast';
 import { buildInitialValuesForEdit } from '../../../utils/initialValues';
+import { getRowKeyDeep } from '../../../utils/rowIdentity';
 
 interface UseGanttModalsOptions {
   tasks: GanttTask[];
@@ -86,7 +87,7 @@ export function useGanttModals({
     if (actions?.deleteRecord && tableData?.model?.id) {
       await actions.deleteRecord.mutateAsync({
         model_id: String(tableData.model.id),
-        row_id: Number(recordId)
+        row_id: recordId
       });
       onRefresh();
     }
@@ -102,7 +103,7 @@ export function useGanttModals({
     try {
       await actions.deleteRecord.mutateAsync({
         model_id: String(tableData.model.id),
-        row_id: Number(taskToDelete.id)
+        row_id: String(taskToDelete.id)
       });
       setDeleteConfirmModalOpen(false);
       setTaskToDelete(null);
@@ -158,7 +159,7 @@ export function useGanttModals({
   const rawRecordsMap = useMemo(() => {
     const map = new Map<string, any>();
     rawRecords.forEach(record => {
-      const id = String(record.id || record._meta?.id);
+      const id = getRowKeyDeep(record);
       if (id) {
         map.set(id, record);
       }

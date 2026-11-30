@@ -3,6 +3,7 @@
 // Websites: https://www.aptlogica.com | https://www.serenibase.com
 // Support: support@aptlogica.com | support@serenibase.com
 import { useCallback, useEffect, useRef } from 'react';
+import { extractRowKey, getRowKeyDeep } from '../../../utils/rowIdentity';
 import { GridRecord as TableData, GridColumn as ColumnConfig } from '../types/grid.types';
 
 interface UseCellEditingOptions {
@@ -15,11 +16,14 @@ interface UseCellEditingOptions {
   // Called when the server rejects a cell value (e.g. a unique key), so the grid can show the
   // reason and put the saved value back
   onSaveError?: (failure: { rowId: string; columnKey: string; error: unknown }) => void;
+  // Called when saving a cell changed the row's key (a key column was edited), so selection can follow the row
+  onRowKeyChanged?: (oldKey: string, newKey: string) => void;
 }
 
 interface RecordWithId {
   id?: string | number;
-  _meta?: { id?: string | number; created_at?: string };
+  row_key?: string;
+  _meta?: { id?: string | number; row_key?: string; created_at?: string };
   data?: Record<string, any>;
   [key: string]: any;
 }
@@ -32,6 +36,7 @@ export function useCellEditing({
   bulkUpdateColumnMutation,
   onRecordsUpdate,
   onSaveError,
+  onRowKeyChanged,
 }: UseCellEditingOptions) {
   // Debounce refs for cell changes
   const debounceTimeouts = useRef<Map<string, NodeJS.Timeout>>(new Map());
@@ -64,7 +69,7 @@ export function useCellEditing({
 
   // Helper to get record ID as string
   const getRecordId = useCallback((record: RecordWithId): string => {
-    return String(record.id ?? record._meta?.id ?? '');
+    return getRowKeyDeep(record);
   }, []);
 
   // Helper to check if value is empty
@@ -172,12 +177,16 @@ export function useCellEditing({
   }, []);
 
   // Helper to update record in local state
-  const updateLocalRecord = useCallback((prevRecords: any[], rowId: string, columnKey: string, value: any) => {
+  const updateLocalRecord = useCallback((prevRecords: any[], rowId: string, columnKey: string, value: any, newKey?: string) => {
     return prevRecords.map(record => {
       const recordId = getRecordId(record);
       if (recordId === rowId) {
         const updatedRecord = { ...record };
         updatedRecord[columnKey] = value;
+        if (newKey && newKey !== rowId) {
+          updatedRecord.row_key = newKey;
+          if (updatedRecord._meta) updatedRecord._meta = { ...updatedRecord._meta, id: newKey };
+        }
         if (updatedRecord.data) {
           updatedRecord.data = {
             ...updatedRecord.data,
@@ -238,9 +247,9 @@ export function useCellEditing({
       return;
     }
 
-    // Validate rowId before API call
-    const numericRowId = Number(change.rowId);
-    if (!tableId || Number.isNaN(numericRowId) || numericRowId <= 0) {
+    // Validate rowId before API call: existing rows always have a row key
+    const rowKey = String(change.rowId ?? '');
+    if (!tableId || rowKey === '') {
       return;
     }
 
@@ -269,7 +278,7 @@ export function useCellEditing({
           if (!pendingBatch || pendingBatch.updates.size === 0) return;
 
           const updates = Array.from(pendingBatch.updates.values()).map((item) => ({
-            id: Number(item.rowId),
+            id: String(item.rowId),
             value: item.value,
           }));
 
@@ -299,20 +308,24 @@ export function useCellEditing({
         return;
       }
 
-      await insertRowDataMutation.mutateAsync({
+      const saved = await insertRowDataMutation.mutateAsync({
         model_id: String(tableId),
         column_id: String(column.id),
-        row_id: numericRowId,
+        row_id: rowKey,
         value: change.value,
       });
+      // Editing a key column can change the row's key: follow the key the server returns
+      const newKey = extractRowKey(saved);
+      const keyChanged = newKey !== '' && newKey !== rowKey;
       
       // Update original value after successful save
-      originalValues.current.set(`${change.rowId}-${change.columnKey}`, change.value);
+      originalValues.current.set(`${keyChanged ? newKey : change.rowId}-${change.columnKey}`, change.value);
       
       // Update local state immediately
       if (onRecordsUpdate) {
-        onRecordsUpdate(prevRecords => updateLocalRecord(prevRecords, change.rowId, change.columnKey, change.value));
+        onRecordsUpdate(prevRecords => updateLocalRecord(prevRecords, change.rowId, change.columnKey, change.value, keyChanged ? newKey : undefined));
       }
+      if (keyChanged) onRowKeyChanged?.(rowKey, newKey);
     } catch (err) {
       // Handle error - but don't spam console for invalid row operations
       if (err instanceof Error && !err.message.includes('500')) {
@@ -321,7 +334,7 @@ export function useCellEditing({
       // Nothing was saved: the original value stays the reference for the next edit
       onSaveError?.({ rowId: change.rowId, columnKey: change.columnKey, error: err });
     }
-  }, [tableId, bulkUpdateColumnMutation, insertRowDataMutation, onRecordsUpdate, onSaveError, hasValueChanged, isEmptyValue, isNewlyCreatedRow, updateLocalRecord]);
+  }, [tableId, bulkUpdateColumnMutation, insertRowDataMutation, onRecordsUpdate, onSaveError, hasValueChanged, isEmptyValue, isNewlyCreatedRow, updateLocalRecord, onRowKeyChanged]);
 
   // Update a single cell value (debounced to reduce API calls)
   const handleCellChange = useCallback(async (rowId: string, columnKey: string, value: any) => {
@@ -349,9 +362,8 @@ export function useCellEditing({
 
     if (!column.id) return;
 
-    // Validate rowId - must be a valid number for existing rows
-    const numericRowId = Number(rowId);
-    if (!rowId || Number.isNaN(numericRowId) || numericRowId <= 0) {
+    // Existing rows always have a row key
+    if (!rowId) {
       return;
     }
 

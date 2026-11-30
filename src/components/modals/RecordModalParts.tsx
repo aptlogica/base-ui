@@ -49,7 +49,7 @@ export const normalizeLinksFieldValue = (field: any, value: any): any => {
     return value;
 };
 
-type RecordContext = { table: any; isReadOnly: boolean; rowId?: number };
+type RecordContext = { table: any; isReadOnly: boolean; rowId?: string };
 
 export const getLinksProps = (field: any, { table, isReadOnly, rowId }: RecordContext): Record<string, any> => {
     if (!isLinksField(field)) return {};

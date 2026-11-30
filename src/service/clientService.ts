@@ -1127,19 +1127,19 @@ export async function upsertRowService(params: UpsertRow): Promise<StandardRespo
   return await makeAuthenticatedCall(() => client.rowService.upsert(params));
 }
 
-export async function deleteRowService(params: { model_id: string; row_id: number }) {
+export async function deleteRowService(params: { model_id: string; row_id: string }) {
   return await makeAuthenticatedCall(() => client.tableService.deleteRow(params));
 }
 
-export async function bulkDeleteRowService(params: { model_id: string; row_ids: number[] }) {
+export async function bulkDeleteRowService(params: { model_id: string; row_ids: string[] }) {
   return await makeAuthenticatedCall(() => client.tableService.bulkDeleteRow(params));
 }
 
-export async function insertRowDataService(params: { model_id: string; column_id: string; row_id: number; value: any }) {
+export async function insertRowDataService(params: { model_id: string; column_id: string; row_id: string; value: any }) {
   return await makeAuthenticatedCall(() => client.tableService.insertRowData(params));
 }
 
-export async function updateRowDataService(params: { model_id: string; row_id: number; values: Record<string, any> }) {
+export async function updateRowDataService(params: { model_id: string; row_id: string; values: Record<string, any> }) {
   return await makeAuthenticatedCall(() => client.rowService.update(params));
 }
 
@@ -1150,25 +1150,25 @@ export async function getAllRecordsService(id: string, options?: { pageNumber?: 
   return await makeAuthenticatedCall(() => client.tableService.getAllRecords(id, queryOptions));
 }
 
-export async function insertRelationDataService(params: { model_id: string; column_id: string; source_row_id: number; target_row_id: number; action: 'link' | 'unlink' }) {
+export async function insertRelationDataService(params: { model_id: string; column_id: string; source_row_id: string; target_row_id: string; action: 'link' | 'unlink' }) {
   return await makeAuthenticatedCall(() => client.tableService.insertRelationData(params));
 }
 
 export async function addAttachmentService(params: {
   model_id: string;
   column_id: string;
-  row_id: number;
+  row_id: string;
   files: File[];
   onProgress?: (progressEvent: ProgressEvent) => void;
 }) {
   return await makeAuthenticatedCall(() => client.tableService.addAttachment(params, params.onProgress));
 }
 
-export async function removeAttachmentsService(params: { model_id: string; column_id: string; row_id: number; attachments: string[] }) {
+export async function removeAttachmentsService(params: { model_id: string; column_id: string; row_id: string; attachments: string[] }) {
   return await makeAuthenticatedCall(() => client.tableService.removeAttachments(params));
 }
 
-export async function updateAttachmentService(params: { model_id: string, column_id: string, row_id: number, asset_id: string, content: { title?: string } }) {
+export async function updateAttachmentService(params: { model_id: string, column_id: string, row_id: string, asset_id: string, content: { title?: string } }) {
   return await makeAuthenticatedCall(() => client.tableService.updateAttachment(params));
 }
 

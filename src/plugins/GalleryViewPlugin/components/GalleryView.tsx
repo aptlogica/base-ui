@@ -22,6 +22,7 @@ import { useGalleryViewConfig } from '../hooks/useGalleryViewConfig';
 import { useGalleryModals } from '../hooks/useGalleryModals';
 import { getRecordLabel, getRecordTitleColumn } from '../../../utils/recordLabel';
 import { getSearchableColumns } from '../utils/galleryColumns';
+import { getRowKey } from '../../../utils/rowIdentity';
 
 const applySearchFilter = (
   items: UseGalleryDataReturn['galleryItems'],
@@ -48,7 +49,7 @@ const applyAllFilters = (
   const allFilters = hasDraftFilter ? [...filters, draftFilter] : filters;
   const rawRecords = items.map(item => item.rawData);
   const filteredRecords = applyFilters(rawRecords, allFilters as any, columns as any);
-  return items.filter(item => filteredRecords.some(record => record.id === item.id));
+  return items.filter(item => filteredRecords.some(record => getRowKey(record) === item.id));
 };
 
 const applySortsToItems = (
@@ -64,10 +65,10 @@ const applySortsToItems = (
   const rawRecords = items.map(item => item.rawData);
   const cmp = buildComparator<Record<string, unknown>>(allCols, sorts, (row, key) => row[key]);
   const sortedRecords = [...rawRecords].sort(cmp);
-  const recordIndexMap = new Map(sortedRecords.map((record, index) => [record.id, index]));
+  const recordIndexMap = new Map(sortedRecords.map((record, index) => [getRowKey(record), index]));
   return items.sort((a, b) => {
-    const aIndex = recordIndexMap.get(a.id) ?? Infinity;
-    const bIndex = recordIndexMap.get(b.id) ?? Infinity;
+    const aIndex = recordIndexMap.get(String(a.id)) ?? Infinity;
+    const bIndex = recordIndexMap.get(String(b.id)) ?? Infinity;
     return aIndex - bIndex;
   });
 };
@@ -143,9 +144,9 @@ export const GalleryView: React.FC<GalleryViewProps> = ({
 
   // Delete confirmation handler
   const handleConfirmDelete = useCallback(async () => {
-    if (selectedRecord?.id) {
+    if (getRowKey(selectedRecord)) {
       try {
-      await deleteRecord(String(selectedRecord.id));
+      await deleteRecord(getRowKey(selectedRecord));
         handleCloseDeleteModal();
       onRefresh();
       } catch (error) {
@@ -208,7 +209,7 @@ export const GalleryView: React.FC<GalleryViewProps> = ({
     let initialValues = typeof buildInitialValuesForEdit === 'function'
       ? buildInitialValuesForEdit({
         record: selectedRecord,
-        recordId: selectedRecord.id,
+        recordId: getRowKey(selectedRecord),
         columns: galleryData.columns,
       })
       : { ...selectedRecord };
@@ -302,7 +303,7 @@ export const GalleryView: React.FC<GalleryViewProps> = ({
         isOpen={isEditModalOpen}
         onClose={handleCloseEditModal}
         onSuccess={() => handleEditSuccess(onRefresh)}
-        recordId={selectedRecord?.id}
+        recordId={getRowKey(selectedRecord)}
         table={tableData?.model}
         fields={galleryData.columns}
         initialValues={getEditInitialValues()}

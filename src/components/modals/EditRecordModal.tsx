@@ -16,6 +16,7 @@ import { isFormulaField } from '../../utils/fieldUtils';
 import { apiErrorMessage } from '../../utils/apiErrors';
 import { useRequiredKeyFields } from '../../hooks/useRequiredKeyFields';
 import { missingKeyColumnIds, missingKeyMessage } from '../../utils/primaryKeyFields';
+import { extractRowKey } from '../../utils/rowIdentity';
 import { cachedTableRecords, linkItemIdentity, linkItems, linkRowIds } from '../../utils/linkValues';
 import { useQueryClient } from '@tanstack/react-query';
 import { useBaseAccess } from '../../hooks/useBaseAccess';
@@ -267,17 +268,20 @@ const EditRecordModal: React.FC<EditRecordModalProps> = ({
           value: normalizeValueForSave(f, rowData[f.id])
         }));
 
+      // The key column may be edited, so later calls and the success callback use the key the server returns
+      let rowKey = recordId;
       if (updates.length > 0) {
         const values = updates.reduce((acc: Record<string, any>, update) => {
           acc[String(update.fieldId)] = update.value;
           return acc;
         }, {});
 
-        await updateRowDataMutation.mutateAsync({
+        const updated = await updateRowDataMutation.mutateAsync({
           model_id: String(table.id),
-          row_id: Number(recordId),
+          row_id: recordId,
           values,
         });
+        rowKey = extractRowKey(updated) || recordId;
       }
 
       await Promise.all(
@@ -307,7 +311,7 @@ const EditRecordModal: React.FC<EditRecordModalProps> = ({
                 addAttachmentMutation.mutateAsync({
                   model_id: String(table.id),
                   column_id: field.id,
-                  row_id: Number(recordId),
+                  row_id: rowKey,
                   files: filesToUpload
                 })
               );
@@ -318,7 +322,7 @@ const EditRecordModal: React.FC<EditRecordModalProps> = ({
                 removeAttachmentsMutation.mutateAsync({
                   model_id: String(table.id),
                   column_id: field.id,
-                  row_id: Number(recordId),
+                  row_id: rowKey,
                   attachments: attachmentsToRemove
                 })
               );
@@ -336,11 +340,11 @@ const EditRecordModal: React.FC<EditRecordModalProps> = ({
           .map(async (field) => {
             // Cells hold the linked records' key values; the linked table's records resolve them to row ids
             const targetRecords = cachedTableRecords(queryClient, field?.meta?.relation?.with);
-            const originalIds = new Set<number>(linkRowIds(originalData[field.id], targetRecords));
-            const currentIds = new Set<number>(linkRowIds(rowData[field.id], targetRecords));
+            const originalIds = new Set<string>(linkRowIds(originalData[field.id], targetRecords));
+            const currentIds = new Set<string>(linkRowIds(rowData[field.id], targetRecords));
 
-            const toLink: number[] = Array.from(currentIds).filter((id) => !originalIds.has(id));
-            const toUnlink: number[] = Array.from(originalIds).filter((id) => !currentIds.has(id));
+            const toLink: string[] = Array.from(currentIds).filter((id) => !originalIds.has(id));
+            const toUnlink: string[] = Array.from(originalIds).filter((id) => !currentIds.has(id));
 
             const operations: Promise<any>[] = [];
             for (const targetRowId of toLink) {
@@ -348,7 +352,7 @@ const EditRecordModal: React.FC<EditRecordModalProps> = ({
                 insertRelationMutation.mutateAsync({
                   model_id: String(table.id),
                   column_id: String(field.id),
-                  source_row_id: Number(recordId),
+                  source_row_id: rowKey,
                   target_row_id: targetRowId,
                   action: 'link',
                   target_table_id: field?.meta?.relation?.with
@@ -361,7 +365,7 @@ const EditRecordModal: React.FC<EditRecordModalProps> = ({
                 insertRelationMutation.mutateAsync({
                   model_id: String(table.id),
                   column_id: String(field.id),
-                  source_row_id: Number(recordId),
+                  source_row_id: rowKey,
                   target_row_id: targetRowId,
                   action: 'unlink',
                   target_table_id: field?.meta?.relation?.with
@@ -377,7 +381,7 @@ const EditRecordModal: React.FC<EditRecordModalProps> = ({
 
       toast.success('Record updated successfully');
       setSubmitting(false);
-      onSuccess?.({ recordId });
+      onSuccess?.({ recordId: rowKey });
       onClose();
     } catch (err) {
       console.error('Failed to save record', err);
@@ -412,7 +416,7 @@ const EditRecordModal: React.FC<EditRecordModalProps> = ({
       }
     );
 
-    const recordContext = { table, isReadOnly, rowId: Number(recordId) };
+    const recordContext = { table, isReadOnly, rowId: recordId };
     const attachmentProps = getAttachmentProps(field, recordContext, { showPreview: false });
     const linksProps = getLinksProps(field, recordContext);
 

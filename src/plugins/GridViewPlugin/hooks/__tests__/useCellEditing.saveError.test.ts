@@ -54,7 +54,7 @@ describe('useCellEditing: rejected saves', () => {
 
     await typeAndWait(result, 'abc');
 
-    expect(mutateAsync).toHaveBeenCalledWith({ model_id: 'tbl-1', column_id: 'col-customer', row_id: 7, value: 'abc' });
+    expect(mutateAsync).toHaveBeenCalledWith({ model_id: 'tbl-1', column_id: 'col-customer', row_id: '7', value: 'abc' });
     expect(onSaveError).toHaveBeenCalledWith({ rowId: '7', columnKey: 'customer_id', error });
   });
 

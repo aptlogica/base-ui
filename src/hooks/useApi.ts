@@ -1346,7 +1346,7 @@ export const useDeleteView = () => {
 export const useInsertRowData = () => {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ model_id, column_id, row_id, value }: { model_id: string; column_id: string; row_id: number; value: any }) =>
+    mutationFn: ({ model_id, column_id, row_id, value }: { model_id: string; column_id: string; row_id: string; value: any }) =>
       insertRowDataService({ model_id, column_id, row_id, value }),
     onSuccess: (_, vars) => {
       // CRITICAL: Use refetchType: 'active' to bypass staleTime and update immediately
@@ -1373,7 +1373,7 @@ export const useInsertRowData = () => {
 export const useUpdateRowData = () => {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ model_id, row_id, values }: { model_id: string; row_id: number; values: Record<string, any> }) =>
+    mutationFn: ({ model_id, row_id, values }: { model_id: string; row_id: string; values: Record<string, any> }) =>
       updateRowDataService({ model_id, row_id, values }),
     onSuccess: (_, vars) => {
       void queryClient.invalidateQueries({
@@ -1399,7 +1399,7 @@ export const useDeleteRecord = () => {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: ({ model_id, row_id }: { model_id: string; row_id: number }) =>
+    mutationFn: ({ model_id, row_id }: { model_id: string; row_id: string }) =>
       deleteRowService({ model_id, row_id }),
     onSuccess: (_, { model_id }) => {
       // CRITICAL: Use refetchType: 'active' to bypass staleTime and update immediately
@@ -1421,7 +1421,7 @@ export const useBulkDeleteRecords = () => {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: ({ model_id, row_ids }: { model_id: string; row_ids: number[] }) =>
+    mutationFn: ({ model_id, row_ids }: { model_id: string; row_ids: string[] }) =>
       bulkDeleteRowService({ model_id, row_ids }),
     onSuccess: (_, { model_id }) => {
       // CRITICAL: Use refetchType: 'active' to bypass staleTime and update immediately
@@ -1511,8 +1511,8 @@ export const useInsertRelationData = () => {
     mutationFn: ({ model_id, column_id, source_row_id, target_row_id, action, target_table_id: _target_table_id }: {
       model_id: string;
       column_id: string;
-      source_row_id: number;
-      target_row_id: number;
+      source_row_id: string;
+      target_row_id: string;
       action: 'link' | 'unlink';
       target_table_id?: string; // Optional - only used for cache invalidation
     }) =>
@@ -1556,7 +1556,7 @@ export const useAddAttachment = () => {
     mutationFn: ({ model_id, column_id, row_id, files, onProgress }: {
       model_id: string;
       column_id: string;
-      row_id: number;
+      row_id: string;
       files: File[];
       onProgress?: (progressEvent: ProgressEvent) => void;
     }) =>
@@ -1582,7 +1582,7 @@ export const useRemoveAttachments = () => {
     mutationFn: ({ model_id, column_id, row_id, attachments }: {
       model_id: string;
       column_id: string;
-      row_id: number;
+      row_id: string;
       attachments: string[]
     }) =>
       removeAttachmentsService({ model_id, column_id, row_id, attachments }),
@@ -1613,7 +1613,7 @@ export const useUpdateAttachment = () => {
     }: {
       model_id: string;
       column_id: string;
-      row_id: number;
+      row_id: string;
       asset_id: string;
       title?: string;
     }) =>

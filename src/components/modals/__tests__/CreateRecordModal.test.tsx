@@ -746,8 +746,8 @@ describe('CreateRecordModal', () => {
           expect.objectContaining({
             model_id: 'table-123',
             column_id: 'field-links',
-            source_row_id: 123,
-            target_row_id: 42,
+            source_row_id: '123',
+            target_row_id: '42',
             action: 'link',
           })
         );

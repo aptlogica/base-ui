@@ -3,6 +3,7 @@
 // Websites: https://www.aptlogica.com | https://www.serenibase.com
 // Support: support@aptlogica.com | support@serenibase.com
 import { isLegacyTitleColumn } from '../../../../utils/recordLabel';
+import { getRowKey } from '../../../../utils/rowIdentity';
 import React, { useCallback, useEffect, useMemo, useRef, useState, Suspense, lazy } from 'react';
 import { GroupPopover } from '../../../../components/shared/table/GroupPopover';
 import { SortPopover } from '../../../../components/shared/table/SortPopover';
@@ -96,7 +97,7 @@ const CELL_EDIT_TRIGGER = '[role="button"], button:not([tabindex="-1"]):not([dis
 const TEXT_INPUT_TYPES = new Set(['text', 'number', 'email', 'tel', 'url', 'search']);
 
 // Same id resolution as TableRow, so ids match the rendered data-row-id attribute
-const getRecordRowId = (row: TableData): string => String((row as any)?._meta?.id || (row as any)?.id || '');
+const getRecordRowId = (row: TableData): string => String((row as any)?._meta?.id || getRowKey(row as any));
 
 // --- Keyboard navigation helpers (see handleTableBodyKeyDown) ---
 
@@ -284,7 +285,7 @@ export const Table: React.FC<TableProps> = ({
     if (!tableData?.records || !Array.isArray(tableData.records)) return [];
     return tableData.records.map((record: any): TableData => {
       const meta = {
-        id: String(record.id ?? ''),
+        id: getRowKey(record),
         created_at: String(record.created_at ?? ''),
         updated_at: String(record.updated_at ?? ''),
         deleted_at: null as any,
@@ -299,51 +300,16 @@ export const Table: React.FC<TableProps> = ({
         }
       });
 
-      return { id: meta.id, _meta: meta, data: dataObj };
+      // `id` stays the value of the id column (cells read it); the row's identity is _meta.id, its row key
+      return { id: String(record.id ?? meta.id), _meta: meta, data: dataObj };
     });
   }, [tableData?.records]); // Full dataset from backend
 
-  // Grid selection/context uses string ids, but record APIs require numeric row ids.
-  // Keep a resolver map from any visible id form to internal numeric row id.
-  const numericRowIdByAnyId = useMemo(() => {
-    const map = new Map<string, number>();
-
-    for (const row of allRecords) {
-      const rawId = row?.id;
-      const metaId = row?._meta?.id;
-      const rawNumeric = Number(rawId);
-      const metaNumeric = Number(metaId);
-      let numericId: number | null;
-      if (Number.isFinite(rawNumeric)) {
-        numericId = rawNumeric;
-      } else if (Number.isFinite(metaNumeric)) {
-        numericId = metaNumeric;
-      } else {
-        numericId = null;
-      }
-
-      if (numericId === null) continue;
-      if (rawId !== undefined && rawId !== null) {
-        map.set(String(rawId), numericId);
-      }
-      if (metaId !== undefined && metaId !== null) {
-        map.set(String(metaId), numericId);
-      }
-    }
-
-    return map;
-  }, [allRecords]);
-
-  const resolveNumericRowId = useCallback((rowId: string | number | null | undefined): number | null => {
-    if (rowId === null || rowId === undefined) return null;
-    const key = String(rowId);
-
-    const mapped = numericRowIdByAnyId.get(key);
-    if (mapped !== undefined) return mapped;
-
-    const fallback = Number(key);
-    return Number.isFinite(fallback) ? fallback : null;
-  }, [numericRowIdByAnyId]);
+  // Rows are identified by the table's primary key (row_key), which is what the record APIs take.
+  const resolveRowKey = useCallback((rowId: string | number | null | undefined): string | null => {
+    if (rowId === null || rowId === undefined || rowId === '') return null;
+    return String(rowId);
+  }, []);
 
   // Global click handler to remove active cell when clicking outside table rows
   useEffect(() => {
@@ -749,6 +715,19 @@ export const Table: React.FC<TableProps> = ({
     return () => timeouts.forEach(clearTimeout);
   }, []);
 
+  // Editing a key cell can change the row's key: selection and the active cell follow the row to its new key
+  const handleRowKeyChanged = useCallback((oldKey: string, newKey: string) => {
+    setSelectedRows(prev => {
+      if (!prev.has(oldKey)) return prev;
+      const next = new Set(prev);
+      next.delete(oldKey);
+      next.add(newKey);
+      return next;
+    });
+    setActiveCell(prev => (prev?.rowId === oldKey ? { ...prev, rowId: newKey } : prev));
+    setSelectedRecordId(prev => (prev === oldKey ? newKey : prev));
+  }, [setSelectedRows]);
+
   const { handleCellChange } = useCellEditing({
     data: paginatedData,
     columns,
@@ -757,6 +736,7 @@ export const Table: React.FC<TableProps> = ({
     bulkUpdateColumnMutation: actions?.bulkUpdateColumn,
     onRecordsUpdate: () => { },
     onSaveError: handleCellSaveError,
+    onRowKeyChanged: handleRowKeyChanged,
   });
 
   // Drafts are shown after the saved rows (in their own group when the grid is grouped)
@@ -1009,12 +989,12 @@ export const Table: React.FC<TableProps> = ({
       return;
     }
     try {
-      const numericRowId = resolveNumericRowId(rowId);
-      if (!tableId || numericRowId === null) {
+      const rowKey = resolveRowKey(rowId);
+      if (!tableId || rowKey === null) {
         toast.error('Unable to delete record: invalid row id', { title: 'Error' });
         return;
       }
-      await deleteRecordMutation.mutateAsync({ model_id: String(tableId), row_id: numericRowId });
+      await deleteRecordMutation.mutateAsync({ model_id: String(tableId), row_id: rowKey });
 
       // We don't update local state directly; records will be refetched via react-query
       toast.success('1 row deleted', { title: 'Success' });
@@ -1025,7 +1005,7 @@ export const Table: React.FC<TableProps> = ({
       const reason = err instanceof Error && err.message ? err.message : 'Please try again.';
       toast.error(reason, { title: 'Failed to delete record', duration: 6000 });
     }
-  }, [deleteRecordMutation, tableId, toast, onRefresh, resolveNumericRowId, removeDraft]);
+  }, [deleteRecordMutation, tableId, toast, onRefresh, resolveRowKey, removeDraft]);
 
   // Bulk delete selected rows
   const handleBulkDelete = useCallback(async () => {
@@ -1042,14 +1022,12 @@ export const Table: React.FC<TableProps> = ({
     }
 
     try {
-      // Convert selected row IDs to numeric IDs
-      const rowIds: number[] = [];
+      const rowIds: string[] = [];
       for (const rowId of selectedRows) {
         if (isDraftRowId(rowId)) continue;
-        const numericRowId = resolveNumericRowId(rowId);
-        // Several ids of the same row (e.g. its key and its record id) must not count twice
-        if (numericRowId !== null && !rowIds.includes(numericRowId)) {
-          rowIds.push(numericRowId);
+        const rowKey = resolveRowKey(rowId);
+        if (rowKey !== null && !rowIds.includes(rowKey)) {
+          rowIds.push(rowKey);
         }
       }
 
@@ -1075,26 +1053,18 @@ export const Table: React.FC<TableProps> = ({
       console.error('[Bulk Delete] Failed to delete records:', err);
       toast.error('Failed to delete records. Please try again.', { title: 'Error' });
     }
-  }, [selectedRows, tableId, bulkDeleteRecordsMutation, toast, onRefresh, setSelectedRows, resolveNumericRowId, removeDraft]);
+  }, [selectedRows, tableId, bulkDeleteRecordsMutation, toast, onRefresh, setSelectedRows, resolveRowKey, removeDraft]);
 
-  const selectedRecordApiId = useMemo(() => {
-    const resolvedId = resolveNumericRowId(selectedRecordId);
-    if (resolvedId !== null) return String(resolvedId);
-    return selectedRecordId || '';
-  }, [resolveNumericRowId, selectedRecordId]);
+  const selectedRecordApiId = selectedRecordId || '';
 
   // "New row - Form" navigation: the form opens blank (formRecordId null); Previous / Next step through the
   // saved records in the grid's current filter and sort order, and Next past the last record returns to the blank form
   const formRecordIds = useMemo(
-    () => filteredAndSortedData.map(row => String(row.id)).filter(id => !isDraftRowId(id)),
+    () => filteredAndSortedData.map(row => getRecordRowId(row)).filter(id => !isDraftRowId(id)),
     [filteredAndSortedData]
   );
   const formRecordIndex = formRecordId === null ? -1 : formRecordIds.indexOf(formRecordId);
-  const formRecordApiId = useMemo(() => {
-    const resolvedId = resolveNumericRowId(formRecordId);
-    if (resolvedId !== null) return String(resolvedId);
-    return formRecordId || '';
-  }, [resolveNumericRowId, formRecordId]);
+  const formRecordApiId = formRecordId || '';
 
   const closeRecordForm = useCallback(() => {
     setIsCreateRecordModalOpen(false);

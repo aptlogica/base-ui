@@ -4,6 +4,7 @@
 // Support: support@aptlogica.com | support@serenibase.com
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useGetRecordsByPagination } from '../../../hooks/useApi';
+import { getRowKeyDeep } from '../../../utils/rowIdentity';
 
 interface UseInfiniteScrollOptions {
   tableId?: string;
@@ -38,7 +39,7 @@ export function useInfiniteScroll({
     const currentString = initialRecords.length === 0 
       ? 'empty' 
       : initialRecords.map(r => {
-        const id = r?.id || r?._meta?.id || '';
+        const id = getRowKeyDeep(r);
         const lastModified = r?.last_modified_time || r?.updated_at || '';
         // For arrays (like attachments), include length and first item ID for quick change detection
         // This is much faster than stringifying entire arrays
@@ -62,14 +63,14 @@ export function useInfiniteScroll({
       if (shouldPreserve) {
         // Smart merge: Update records by ID, remove deleted ones, keep pages 2+
         setAllRecords(prev => {
-          const page1Ids = new Set(initialRecords.map(r => r?.id || r?._meta?.id));
+          const page1Ids = new Set(initialRecords.map(r => getRowKeyDeep(r)));
           
           // Update page 1 records
           const updatedPage1 = initialRecords;
           
           // Keep pages 2+ (records not in page 1)
           const beyondPage1 = prev.filter(r => {
-            const id = r?.id || r?._meta?.id;
+            const id = getRowKeyDeep(r);
             return id && !page1Ids.has(id);
           });
           
@@ -79,7 +80,7 @@ export function useInfiniteScroll({
           // Remove duplicates (in case a record moved between pages)
           const seen = new Set();
           return merged.filter(r => {
-            const id = r?.id || r?._meta?.id;
+            const id = getRowKeyDeep(r);
             if (!id || seen.has(id)) return false;
             seen.add(id);
             return true;

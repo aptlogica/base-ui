@@ -46,7 +46,7 @@ describe('linkValues', () => {
   });
 
   it('collects resolvable row ids of a cell', () => {
-    expect(linkRowIds([{ code: 'US', dept: 'HR' }, { id: 1 }, { code: 'UK', dept: 'X' }, 'abc'], records)).toEqual([2, 1]);
+    expect(linkRowIds([{ code: 'US', dept: 'HR' }, { id: 1 }, { code: 'UK', dept: 'X' }, 'abc'], records)).toEqual(['2', '1', 'abc']);
   });
 
   it('reads records cached by useTable', () => {

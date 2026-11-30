@@ -7,6 +7,7 @@ import { useTable, useAddRow, useDeleteRecord, useInsertRowData, useUpdateField,
 import type { TableData } from '../types/api.types';
 import type { GridColumn } from '../../GridViewPlugin/types/grid.types';
 import { fieldsToFilter } from '../../../types/constants';
+import { extractRowKey } from '../../../utils/rowIdentity';
 
 // Data layer for Kanban: fetch + CRUD orchestration; keeps UI components clean
 
@@ -81,6 +82,7 @@ export function useKanbanData({ tableId, viewId }: UseKanbanDataOptions): UseKan
       rows: Object.keys(rowPayload).length > 0 ? [rowPayload] : undefined
     });
     const recordId = String(
+      (extractRowKey(created) || undefined) ??
       created?.id ??
       created?.row_id ??
       created?.data?.id ??
@@ -102,7 +104,7 @@ export function useKanbanData({ tableId, viewId }: UseKanbanDataOptions): UseKan
   const deleteCard = async (cardId: string): Promise<void> => {
     await deleteRecord.mutateAsync({
       model_id: String(tableId),
-      row_id: Number(cardId)
+      row_id: cardId
     });
   };
 

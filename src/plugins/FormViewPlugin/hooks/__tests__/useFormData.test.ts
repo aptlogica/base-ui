@@ -615,22 +615,22 @@ describe('useFormData', () => {
       expect(insertRelationMutate).toHaveBeenCalledWith({
         model_id: 'm1',
         column_id: 'f5',
-        source_row_id: 123,
-        target_row_id: 10,
+        source_row_id: '123',
+        target_row_id: '10',
         action: 'link',
       });
       expect(insertRelationMutate).toHaveBeenCalledWith({
         model_id: 'm1',
         column_id: 'f5',
-        source_row_id: 123,
-        target_row_id: 20,
+        source_row_id: '123',
+        target_row_id: '20',
         action: 'link',
       });
 
       expect(addAttachmentMutate).toHaveBeenCalledWith({
         model_id: 'm1',
         column_id: 'f6',
-        row_id: 123,
+        row_id: '123',
         files: [fileA, fileB],
       });
     });

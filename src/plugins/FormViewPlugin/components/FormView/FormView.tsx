@@ -28,6 +28,7 @@ import { useFormDataState } from '../../hooks/useFormDataState';
 import { useFormModals } from '../../hooks/useFormModals';
 import { useFormViewConfig } from '../../hooks/useFormViewConfig';
 import { useFormPanel } from '../../hooks/useFormPanel';
+import { getRowKey } from '../../../../utils/rowIdentity';
 
 interface FormViewProps {
   tableData: TableData;
@@ -242,12 +243,12 @@ export const FormView: React.FC<FormViewProps> = ({ tableData, viewId, recordId,
     let targetRecord: any = null;
     
     if (recordId && tableData.records.length > 0) {
-      const foundRecord = tableData.records.find((r: any) => String(r.id) === String(recordId));
+      const foundRecord = tableData.records.find((r: any) => getRowKey(r) === String(recordId));
       if (foundRecord) {
         targetRecord = {
-          id: String(foundRecord.id),
+          id: getRowKey(foundRecord),
           _meta: {
-            id: String(foundRecord.id),
+            id: getRowKey(foundRecord),
             created_at: String(foundRecord.created_at ?? ''),
             updated_at: String(foundRecord.updated_at ?? ''),
             deleted_at: null,
@@ -259,9 +260,9 @@ export const FormView: React.FC<FormViewProps> = ({ tableData, viewId, recordId,
       // Use first record if no specific recordId
       const firstRecord = tableData.records[0];
       targetRecord = {
-        id: String(firstRecord.id),
+        id: getRowKey(firstRecord),
         _meta: {
-          id: String(firstRecord.id),
+          id: getRowKey(firstRecord),
           created_at: String(firstRecord.created_at ?? ''),
           updated_at: String(firstRecord.updated_at ?? ''),
           deleted_at: null,
@@ -667,7 +668,7 @@ export const FormView: React.FC<FormViewProps> = ({ tableData, viewId, recordId,
           onDeleteField={handleDeleteField}
           formError={formError}
           model_id={tableData?.model?.id}
-          row_id={record?.id ? Number(record.id) : undefined}
+          row_id={record?.id ? String(record.id) : undefined}
           onEdit={previewHandlers.onEdit}
           onConfigChange={previewHandlers.onConfigChange}
           isReadOnly={isReadOnly}

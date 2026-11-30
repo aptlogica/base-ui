@@ -4,6 +4,7 @@
 // Support: support@aptlogica.com | support@serenibase.com
 import { DateTime } from 'luxon';
 import type { GridColumn } from '../../../types/grid.types';
+import { getRowKeyDeep } from '../../../../../utils/rowIdentity';
 import { getGridColumnIdentity, getGridColumnValueKey } from './gridColumnIdentity';
 import type {
   GridActionId,
@@ -55,8 +56,8 @@ const CHAR_REMOVAL_PATTERNS: Record<Exclude<GridCharRemovalMode, 'custom'>, RegE
 };
 
 const getRowId = (row: Record<string, any>, index: number) => {
-  const directId = row?.id ?? row?._meta?.id ?? row?.meta?.id;
-  return String(directId ?? index + 1);
+  const directId = getRowKeyDeep(row) || row?.meta?.id;
+  return String(directId || index + 1);
 };
 
 const normalizeRow = (row: Record<string, any>) => {
@@ -1140,8 +1141,8 @@ const buildFuzzyCacheKey = (
 ) =>
   [
     records.length,
-    records[0]?.id ?? '',
-    records.at(-1)?.id ?? '',
+    getRowKeyDeep(records[0]),
+    getRowKeyDeep(records.at(-1)),
     state.selectedColumnIds.map(String).join(','),
     threshold,
     keepRule,

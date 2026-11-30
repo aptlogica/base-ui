@@ -7,6 +7,7 @@ import { useMemo } from 'react';
 import { useTable, useAddRow, useDeleteRecord, useInsertRowData, useUpdateField, useUpdateView } from '../../../hooks/useApi';
 import type { TableData, Column, View } from '../../../types/api.types';
 import { fieldsToFilter } from '../../../types/constants';
+import { extractRowKey, getRowKey } from '../../../utils/rowIdentity';
 
 // Gantt-specific types
 export interface GanttTask {
@@ -278,7 +279,7 @@ export const useGanttData = ({ tableId, viewId }: UseGanttDataOptions): UseGantt
       const taskName = getTaskName(titleValue);
 
       // Ensure id is string or number
-      const taskId = getTaskId(record.id, idx);
+      const taskId = getTaskId(getRowKey(record) || undefined, idx);
 
       return {
         id: taskId,
@@ -332,6 +333,7 @@ export const useGanttData = ({ tableId, viewId }: UseGanttDataOptions): UseGantt
     });
 
     const recordId = String(
+      (extractRowKey(result) || undefined) ??
       result?.id ??
       result?.row_id ??
       result?.data?.id ??
@@ -350,7 +352,7 @@ export const useGanttData = ({ tableId, viewId }: UseGanttDataOptions): UseGantt
     
     await deleteRecord.mutateAsync({
       model_id: String(tableData.model.id),
-      row_id: Number(taskId)
+      row_id: String(taskId)
     });
   };
 
@@ -363,7 +365,7 @@ export const useGanttData = ({ tableId, viewId }: UseGanttDataOptions): UseGantt
     await insertRowData.mutateAsync({
       model_id: String(tableData.model.id),
       column_id: String(progressField.id),
-      row_id: Number(taskId),
+      row_id: String(taskId),
       value: progress
     });
   };
@@ -377,7 +379,7 @@ export const useGanttData = ({ tableId, viewId }: UseGanttDataOptions): UseGantt
       await insertRowData.mutateAsync({
         model_id: String(tableData.model.id),
         column_id: String(startDateField.id),
-        row_id: Number(taskId),
+        row_id: String(taskId),
         value: newStartDate.toISOString().split('T')[0]
       });
     }
@@ -386,7 +388,7 @@ export const useGanttData = ({ tableId, viewId }: UseGanttDataOptions): UseGantt
       await insertRowData.mutateAsync({
         model_id: String(tableData.model.id),
         column_id: String(endDateField.id),
-        row_id: Number(taskId),
+        row_id: String(taskId),
         value: newEndDate.toISOString().split('T')[0]
       });
     }

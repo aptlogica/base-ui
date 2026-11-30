@@ -7,6 +7,7 @@ import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { getFieldTypeIconWithMargin, getRelationTypeFromField } from '../../../../types/fieldTypes';
 import { GridColumn } from '../../../GridViewPlugin/types/grid.types';
 import { FieldDisplay } from '../../../../components/shared/FieldDisplay';
+import { getRowKey } from '../../../../utils/rowIdentity';
 
 interface KanbanCardProps {
   card: any;
@@ -387,7 +388,7 @@ const KanbanCard = memo<KanbanCardProps>((props) => {
                   }}
                   value={raw}
                   className=""
-                  currentRowId={card._meta?.id || card.id}
+                  currentRowId={card._meta?.id || getRowKey(card as any)}
                   hideActionButtons={true}
                 />
               </div>

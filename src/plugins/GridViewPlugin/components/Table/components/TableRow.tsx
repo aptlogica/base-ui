@@ -7,6 +7,7 @@ import { EditableTableCell } from '../../../../../components/shared/table/Editab
 import { GridRecord as TableData, GridColumn as ColumnConfig } from '../../../types/grid.types';
 import { isDraftRowId, isDraftEditableColumn } from '../../../hooks/useDraftRows';
 import { isAutoUuidColumn } from '../../../../../utils/uuid';
+import { getRowKey } from '../../../../../utils/rowIdentity';
 
 interface TableRowProps {
   row: TableData;
@@ -38,7 +39,7 @@ interface TableRowProps {
 
 // Helper to extract row ID
 const getRowId = (row: TableData): string => {
-  return (row as any)._meta?.id || (row as any).id?.toString() || '';
+  return (row as any)._meta?.id || getRowKey(row as any);
 };
 
 // Helper to get cell value from row
@@ -141,7 +142,7 @@ export const TableRow: React.FC<TableRowProps> = ({
         isLast: index === columns.length - 1,
         isSystemField: column.isSystem || column.system || false,
         isActive,
-        currentRowId: Number.parseInt(rowId),
+        currentRowId: rowId,
         isPinned,
         isLastPinned: isPinned && columnIdentity === lastPinnedColumnId,
         pinnedLeft: isPinned ? (pinnedColumnOffsets[columnIdentity] ?? 48) : 0,

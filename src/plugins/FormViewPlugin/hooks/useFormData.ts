@@ -10,6 +10,7 @@ import { fieldsToFilter } from '../../../types/constants';
 import { isFormulaField } from '../../../utils/fieldUtils';
 import { useRequiredKeyFields } from '../../../hooks/useRequiredKeyFields';
 import { isEmptyKeyValue, missingKeyMessage } from '../../../utils/primaryKeyFields';
+import { extractRowKey, getRowKey } from '../../../utils/rowIdentity';
 
 // Data layer for Form: fetch + CRUD orchestration; keeps UI components clean
 export interface UseFormDataOptions {
@@ -226,6 +227,7 @@ export function useFormData({ tableId }: UseFormDataOptions): UseFormDataReturn 
 
   const extractCreatedRowId = (createdRecord: any): string => {
     const backendRowId =
+      (extractRowKey(createdRecord) || undefined) ??
       createdRecord?.id ??
       createdRecord?.row_id ??
       createdRecord?.data?.id ??
@@ -275,18 +277,19 @@ export function useFormData({ tableId }: UseFormDataOptions): UseFormDataReturn 
       }
 
       for (const linkedRecord of linksValue) {
-        if (!linkedRecord?.id) {
+        const targetKey = linkedRecord && typeof linkedRecord === 'object' ? getRowKey(linkedRecord) : String(linkedRecord ?? '');
+        if (!targetKey) {
           continue;
         }
 
         const linkPromise = insertRelationData.mutateAsync({
           model_id: tableData?.model?.id || '',
           column_id: field.id,
-          source_row_id: Number(backendRowId),
-          target_row_id: Number(linkedRecord.id),
+          source_row_id: backendRowId,
+          target_row_id: targetKey,
           action: 'link'
         }).catch((err: unknown) => {
-          console.error(`Failed to link record ${linkedRecord.id} to field ${field.title} (${field.id}):`, err);
+          console.error(`Failed to link record ${targetKey} to field ${field.title} (${field.id}):`, err);
           throw err;
         });
 
@@ -327,7 +330,7 @@ export function useFormData({ tableId }: UseFormDataOptions): UseFormDataReturn 
       const uploadPromise = addAttachmentMutation.mutateAsync({
         model_id: tableData?.model?.id || '',
         column_id: field.id,
-        row_id: Number(backendRowId),
+        row_id: backendRowId,
         files: filesToUpload
       }).catch((err: unknown) => {
         console.error(`Failed to upload attachments for field ${field.title} (${field.id}):`, err);

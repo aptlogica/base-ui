@@ -119,8 +119,8 @@ const buildRemoveDuplicatesPlan = (
 
   const rowIdsToDelete = preview.previewRows
     .filter((row) => row.rowState === 'removed')
-    .map((row) => Number(row.id))
-    .filter((id) => Number.isFinite(id));
+    .map((row) => String(row.id ?? ''))
+    .filter((id) => id !== '');
 
   const duplicateAction = context.state.duplicateAction ?? 'remove_row';
 

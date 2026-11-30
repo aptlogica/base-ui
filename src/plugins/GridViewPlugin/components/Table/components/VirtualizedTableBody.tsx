@@ -7,6 +7,7 @@ import { useVirtualizer } from '@tanstack/react-virtual';
 import { MemoizedTableRow } from './TableRow';
 import { GridRecord as TableData, GridColumn as ColumnConfig } from '../../../types/grid.types';
 import { ChevronDown, ChevronRight } from 'lucide-react';
+import { getRowKey } from '../../../../../utils/rowIdentity';
 
 interface VirtualizedTableBodyProps {
   data: TableData[];
@@ -416,9 +417,9 @@ export const VirtualizedTableBody: React.FC<VirtualizedTableBodyProps> = ({
   const renderRow = useCallback((item: FlattenedItem & { type: 'row' }) => {
     const { row, rowIndex, groupRowNumber } = item;
     const rowId =
-      typeof row._meta?.id === 'string'
+      typeof row._meta?.id === 'string' && row._meta.id
         ? row._meta.id
-        : String(row._meta?.id ?? row.id ?? `row-${rowIndex}`);
+        : String(row._meta?.id || getRowKey(row as any) || `row-${rowIndex}`);
 
     return (
       <MemoizedTableRow

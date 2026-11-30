@@ -76,7 +76,7 @@ interface SortableFormFieldProps {
   appearance?: NonNullable<FormConfig['appearance']>;
   // Props needed for attachment fields
   model_id?: string;
-  row_id?: number;
+  row_id?: string;
   onEdit?: (fieldId: string) => void;
   isReadOnly?: boolean;
   isSubmitting?: boolean;
@@ -166,7 +166,7 @@ const getFieldRendererProps = (
   field: FormField,
   value: unknown,
   model_id: string | undefined,
-  row_id: number | undefined,
+  row_id: string | undefined,
   isReadOnly: boolean,
   inputStyle: React.CSSProperties
 ) => {

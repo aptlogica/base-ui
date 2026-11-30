@@ -1567,7 +1567,7 @@ export const ID_PREFIXES: { prefix: string; what: string; example: string }[] = 
   { prefix: 'bse_', what: 'Base', example: IDS.crm },
   { prefix: 'tbl_', what: 'Table', example: IDS.orders },
   { prefix: 'fld_', what: 'Field', example: IDS.name },
-  { prefix: 'rec_', what: 'Record', example: 'rec_1042' },
+  { prefix: 'rec_', what: 'Record, with the default primary key. When the key was changed to other fields, a record id is its row key (the key value for one field, k1.… for several): treat record ids as opaque strings', example: 'rec_1042' },
 ];
 
 const TEXT_FILTERS = 'eq, neq, gt, gte, lt, lte, in, contains, is_null';

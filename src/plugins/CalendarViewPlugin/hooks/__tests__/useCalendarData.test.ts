@@ -226,7 +226,7 @@ describe('useCalendarData', () => {
     await act(async () => {
       await result.current.deleteEvent('5');
     });
-    expect(deleteRecordMutate).toHaveBeenCalledWith({ model_id: 't1', row_id: 5 });
+    expect(deleteRecordMutate).toHaveBeenCalledWith({ model_id: 't1', row_id: '5' });
   });
 
   it('changeDateField updates view and refetches', async () => {

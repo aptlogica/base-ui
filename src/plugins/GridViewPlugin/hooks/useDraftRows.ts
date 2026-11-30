@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { GridColumn, GridRecord } from '../types/grid.types';
 import { isEmptyKeyValue } from '../../../utils/primaryKeyFields';
 import { apiErrorMessage } from '../../../utils/apiErrors';
+import { extractRowKey, getRowKey } from '../../../utils/rowIdentity';
 
 // On a table with a custom primary key, "Add row" makes a draft that lives only in the browser. Its empty key
 // cells are shown in red; once every key cell has a value the draft is saved with one insert (upsert) call.
@@ -46,7 +47,7 @@ export interface UseDraftRowsOptions {
   // The key also includes Id, which makes every record's key unique: only empty cells are checked
   keyIncludesId?: boolean;
   // Insert (upsert): without a row id it creates the record with values by column ID, with one it updates it
-  upsert: (args: { model_id: string; row_id?: number; values: Record<string, unknown> }) => Promise<unknown>;
+  upsert: (args: { model_id: string; row_id?: string; values: Record<string, unknown> }) => Promise<unknown>;
   onSaved?: () => void;
   onError?: (message: string) => void;
 }
@@ -107,7 +108,7 @@ export const useDraftRows = ({ tableId, columns, savedRows = [], keyColumnIds, k
     for (const row of savedRows) {
       const key = keyOf(k => savedValue(row, k));
       if (key === null) continue;
-      const id = String(row._meta?.id ?? row.id);
+      const id = String(row._meta?.id ?? getRowKey(row));
       byKey.set(key, [...(byKey.get(key) ?? []), id]);
     }
     return byKey;
@@ -131,7 +132,7 @@ export const useDraftRows = ({ tableId, columns, savedRows = [], keyColumnIds, k
     if (!column) return null;
     if (isEmptyKeyValue(value)) return `${column.title} is required: it is part of the primary key.`;
     if (keyIncludesId) return null;
-    const row = savedRows.find(r => String(r._meta?.id ?? r.id) === rowId);
+    const row = savedRows.find(r => String(r._meta?.id ?? getRowKey(r)) === rowId);
     if (!row) return null;
     const valueOf = (k: string) => (k === columnKey ? value : savedValue(row, k));
     const key = keyOf(valueOf);
@@ -180,8 +181,8 @@ export const useDraftRows = ({ tableId, columns, savedRows = [], keyColumnIds, k
       removeTimer(draftId);
       updateDrafts(prev => prev.filter(d => d.id !== draftId));
       // Values typed while the insert was running go to the new record as an update
-      const rowId = Number((created as { data?: { record?: { id?: unknown } } } | null)?.data?.record?.id);
-      if (current && Number.isFinite(rowId)) {
+      const rowId = extractRowKey(created) || String((created as { data?: { record?: { id?: unknown } } } | null)?.data?.record?.id ?? '');
+      if (current && rowId !== '' && rowId !== 'undefined') {
         const latest = insertValues(current);
         const changed = Object.fromEntries(Object.entries(latest).filter(([id, v]) => submitted[id] !== v));
         if (Object.keys(changed).length > 0) {
@@ -272,7 +273,7 @@ export const useDraftRows = ({ tableId, columns, savedRows = [], keyColumnIds, k
     };
 
     for (const row of savedRows) {
-      const rowId = String(row._meta?.id ?? row.id);
+      const rowId = String(row._meta?.id ?? getRowKey(row));
       const key = keyOf(k => savedValue(row, k));
       if (key === null) {
         cells[rowId] = {};
