@@ -10,7 +10,8 @@ vi.mock('../../common/Toast', () => ({ useToast: () => toast }));
 const { download } = vi.hoisted(() => ({ download: vi.fn() }));
 vi.mock('../importer/importDownload', () => ({ downloadTextContent: download, downloadLinkedFile: vi.fn() }));
 
-const { streamMock } = vi.hoisted(() => ({ streamMock: vi.fn() }));
+const { streamMock, workbookMock } = vi.hoisted(() => ({ streamMock: vi.fn(), workbookMock: vi.fn() }));
+vi.mock('../importer/importExcelPreview', () => ({ readWorkbookPreviews: workbookMock }));
 vi.mock('../importer/importPreviewBuilder', async (orig) => ({
   ...(await orig<typeof import('../importer/importPreviewBuilder')>()),
   buildImportPreviewStreaming: streamMock,
@@ -192,18 +193,22 @@ describe('ImportSbaseModal in xlsx format', () => {
     expect(screen.queryByText('Import system columns')).toBeNull();
   });
 
-  it('takes an .xlsx or a .zip, and sends format xlsx without automations or system columns', () => {
-    for (const name of ['Sales.xlsx', 'Sales.xlsx.zip']) {
-      importMock.mockClear();
-      const { container, unmount } = render(<ImportSbaseModal isOpen workspaceId="ws" format="xlsx" onClose={vi.fn()} onImported={vi.fn()} />);
-      expect((container.querySelector('input[type="file"]') as HTMLInputElement).accept).toBe('.xlsx,.zip');
-      pickAndStart(container, name);
-      expect(importMock).toHaveBeenCalledTimes(1);
-      const [, file, options] = importMock.mock.calls[0];
-      expect((file as File).name).toBe(name);
-      expect(options).toMatchObject({ format: 'xlsx', includeData: true, includeAutomations: false, includeSystemColumns: false });
-      unmount();
-    }
+  it('takes an .xlsx or a .zip; a .zip imports at once, sending format xlsx without automations or system columns', () => {
+    const { container } = render(<ImportSbaseModal isOpen workspaceId="ws" format="xlsx" onClose={vi.fn()} onImported={vi.fn()} />);
+    expect((container.querySelector('input[type="file"]') as HTMLInputElement).accept).toBe('.xlsx,.zip');
+    pickAndStart(container, 'Sales.xlsx.zip');
+    expect(importMock).toHaveBeenCalledTimes(1);
+    const [, file, options] = importMock.mock.calls[0];
+    expect((file as File).name).toBe('Sales.xlsx.zip');
+    expect(options).toMatchObject({ format: 'xlsx', includeData: true, includeAutomations: false, includeSystemColumns: false });
+    expect(options.config).toBeUndefined();
+  });
+
+  it('a loose .xlsx has Next (to review it) in place of Import Base', () => {
+    const { container } = render(<ImportSbaseModal isOpen workspaceId="ws" format="xlsx" onClose={vi.fn()} onImported={vi.fn()} />);
+    fireEvent.change(container.querySelector('input[type="file"]') as HTMLInputElement, { target: { files: [new File(['x'], 'Sales.xlsx')] } });
+    expect(screen.getByText('Next')).toBeTruthy();
+    expect(screen.queryByText('Import Base')).toBeNull();
   });
 
   it('refuses any other file', () => {
@@ -343,8 +348,8 @@ describe('ImportSbaseModal in csv format', () => {
     const { container } = render(<ImportSbaseModal isOpen workspaceId="ws" format="csv" onClose={vi.fn()} onImported={vi.fn()} />);
     await pickMany(container, [new File(['x'], 'all.zip')]);
     expect(screen.getByText('all.zip')).toBeTruthy();
-    await pickMany(container, [new File(['Name\nA\n'], 'a.csv')]);
-    await waitFor(() => expect(screen.getByText('a.csv')).toBeTruthy());
+    await pickMany(container, [new File(['Name\nA\n'], 'names.csv')]);
+    await waitFor(() => expect(screen.getByText('names.csv')).toBeTruthy());
     expect(screen.queryByText('all.zip')).toBeNull();
     expect(screen.queryByRole('alert')).toBeNull();
   });
@@ -600,7 +605,7 @@ describe('ImportSbaseModal tells the Jobs icon when it is closed on a running im
       picker.unmount();
 
       const { container } = render(<ImportSbaseModal isOpen workspaceId="ws" format="csv" onClose={vi.fn()} onImported={vi.fn()} />);
-      pickAndStart(container, 'a.csv.zip');
+      pickAndStart(container, 'sales.csv.zip');
       fireEvent.click(screen.getByLabelText('Minimize'));
       expect(flew).toHaveBeenCalledTimes(1);
       expect((flew.mock.calls[0][0] as CustomEvent).detail.kind).toBe('import');
@@ -758,5 +763,177 @@ describe('ImportSbaseModal reviews the loose csv files before importing', () => 
     expect((files as File).name).toBe('all.zip');
     expect(options.config).toBeUndefined();
     expect(streamMock).not.toHaveBeenCalled();
+  });
+});
+
+describe('ImportSbaseModal reviews the sheets of an .xlsx workbook before importing', () => {
+  const previewOf = (...labels: string[]) => ({
+    columns: labels.map((label) => ({ key: label, label, sampleValue: '1', inferredFieldType: label === 'age' ? 'number' : 'text', inferredDefaultValue: label === 'age' ? '0' : '' })),
+    rows: [Object.fromEntries(labels.map((l) => [l, 'v']))],
+    totalRows: 3,
+  });
+
+  beforeEach(() => {
+    importMock.mockReset();
+    workbookMock.mockReset();
+    importMock.mockImplementation(() => new Promise(() => {}));
+    workbookMock.mockResolvedValue([
+      { name: 'Students', preview: previewOf('name', 'age', 'city') },
+      { name: 'Sources', preview: previewOf('id', 'note') },
+    ]);
+  });
+
+  const toReview = async (name = 'Sales.xlsx') => {
+    const { container } = render(<ImportSbaseModal isOpen workspaceId="ws" format="xlsx" onClose={vi.fn()} onImported={vi.fn()} />);
+    fireEvent.change(container.querySelector('input[type="file"]') as HTMLInputElement, { target: { files: [new File(['x'], name)] } });
+    fireEvent.click(screen.getByText('Next'));
+    return container;
+  };
+
+  it('Next reads the workbook and shows a tab per sheet, with the sheets named SHEETS', async () => {
+    await toReview();
+    expect(await screen.findByText('Review and clean your data')).toBeTruthy();
+    await waitFor(() => expect(screen.getAllByRole('tab')).toHaveLength(2));
+    expect(screen.getByText('SHEETS (2)')).toBeTruthy();
+    expect(screen.getByRole('tab', { name: /Students/ })).toBeTruthy();
+    expect(workbookMock).toHaveBeenCalledTimes(1);
+    // the radio is not shown in the review
+    expect(screen.queryByText('Single CSV file')).toBeNull();
+  });
+
+  it('Import Base sends the chosen columns and the cleaning settings per sheet', async () => {
+    await toReview();
+    await screen.findByText(/3 columns detected/);
+    fireEvent.click(screen.getByLabelText('Exclude city'));
+    fireEvent.click(screen.getByText('Remove duplicate records'));
+    await waitFor(() => expect((screen.getByText('Import Base') as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(screen.getByText('Import Base'));
+
+    const [, file, options] = importMock.mock.calls[0];
+    expect((file as File).name).toBe('Sales.xlsx');
+    expect(options.format).toBe('xlsx');
+    const { tables } = options.config;
+    expect(Object.keys(tables)).toEqual(['Students', 'Sources']);
+    expect(tables.Students.columns.map((c: { column_name: string }) => c.column_name)).toEqual(['name', 'age']);
+    expect(tables.Students.settings).toEqual({ remove_duplicate_records: true, trim_extra_spaces: false, remove_empty_rows: false });
+    expect(tables.Sources.columns).toHaveLength(2);
+    expect(tables.Sources.settings.remove_duplicate_records).toBe(true);
+  });
+
+  it('a workbook that cannot be read shows its message and blocks the import', async () => {
+    workbookMock.mockRejectedValue(new Error('a password-protected workbook cannot be imported'));
+    await toReview();
+    expect((await screen.findByRole('alert')).textContent).toContain('a password-protected workbook cannot be imported');
+    expect((screen.getByText('Import Base') as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('Back keeps the sheets, and choosing another workbook reads again', async () => {
+    const container = await toReview();
+    await waitFor(() => expect(screen.getAllByRole('tab')).toHaveLength(2));
+    fireEvent.click(screen.getByText('Back'));
+    fireEvent.click(screen.getByText('Next'));
+    await waitFor(() => expect(screen.getAllByRole('tab')).toHaveLength(2));
+    expect(workbookMock).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByText('Back'));
+    fireEvent.change(container.querySelector('input[type="file"]') as HTMLInputElement, { target: { files: [new File(['y'], 'Other.xlsx')] } });
+    fireEvent.click(screen.getByText('Next'));
+    await waitFor(() => expect(workbookMock).toHaveBeenCalledTimes(2));
+  });
+});
+
+describe('ImportSbaseModal checks the name of the new base', () => {
+  beforeEach(() => {
+    importMock.mockReset();
+    importMock.mockImplementation(() => new Promise(() => {}));
+  });
+
+  const existing = [{ id: 'b1', title: 'Sales CRM' }];
+  const open = (format?: 'csv' | 'xlsx' | 'json') =>
+    render(<ImportSbaseModal isOpen workspaceId="ws" format={format} existingBases={existing as never} onClose={vi.fn()} onImported={vi.fn()} />);
+  const choose = (container: HTMLElement, name: string) =>
+    fireEvent.change(container.querySelector('input[type="file"]') as HTMLInputElement, { target: { files: [new File(['x'], name)] } });
+  const nameField = () => screen.getByLabelText('Name of Base') as HTMLInputElement;
+  const importButton = () => screen.getByText('Import Base') as HTMLButtonElement;
+
+  it('stops the name at 50 characters, shows the counter, and puts the requirement in a help tooltip as Create Base does', () => {
+    const { container } = open('json');
+    choose(container, 'students.json');
+    expect(nameField().maxLength).toBe(50);
+    expect(screen.getByText('Base name requirements:')).toBeTruthy();
+    expect(screen.getByText(/Minimum 3 characters/)).toBeTruthy();
+    expect(screen.getByText('0/50')).toBeTruthy();
+    fireEvent.change(nameField(), { target: { value: 'Sales' } });
+    expect(screen.getByText('5/50')).toBeTruthy();
+  });
+
+  it('refuses a typed name of fewer than 3 characters, and one that is already used', () => {
+    const { container } = open('json');
+    choose(container, 'students.json');
+    fireEvent.change(nameField(), { target: { value: 'ab' } });
+    expect(screen.getByRole('alert').textContent).toBe('Base name must be at least 3 characters');
+    expect(importButton().disabled).toBe(true);
+    fireEvent.change(nameField(), { target: { value: ' sales crm ' } });
+    expect(screen.getByRole('alert').textContent).toBe('Base name already exists');
+    expect(importButton().disabled).toBe(true);
+    fireEvent.change(nameField(), { target: { value: 'Sales' } });
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(importButton().disabled).toBe(false);
+  });
+
+  it('with no name typed, a file name that cannot be used asks for a name in words about the file', () => {
+    const { container } = open('json');
+    choose(container, 'a.json');
+    expect(screen.getByRole('alert').textContent).toBe('The file name is shorter than 3 characters. Enter a name.');
+    expect(screen.queryByText(/Leave empty to use/)).toBeNull();
+    expect(importButton().disabled).toBe(true);
+    // typing a valid name clears the error, and the helper does not offer the file name
+    fireEvent.change(nameField(), { target: { value: 'Students' } });
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByText('The file name is shorter than 3 characters. Enter a name.')).toBeTruthy();
+    expect(screen.queryByText(/Leave empty to use/)).toBeNull();
+    expect(importButton().disabled).toBe(false);
+  });
+
+  it('with no name typed, a file named after a base that exists is not an error: the name is numbered and shown', () => {
+    const { container } = open('xlsx');
+    choose(container, 'Sales CRM.xlsx.zip');
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByText('Leave empty to use “Sales CRM (2)”.')).toBeTruthy();
+    expect(importButton().disabled).toBe(false);
+  });
+
+  it('with no name typed, a free file name is shown as it is', () => {
+    const { container } = open('json');
+    choose(container, 'students.json');
+    expect(screen.getByText('Leave empty to use “students”.')).toBeTruthy();
+  });
+
+  it('the number goes on to the next free one', () => {
+    const many = [{ id: 'b1', title: 'Sales CRM' }, { id: 'b2', title: 'Sales CRM (2)' }];
+    const { container } = render(<ImportSbaseModal isOpen workspaceId="ws" format="json" existingBases={many as never} onClose={vi.fn()} onImported={vi.fn()} />);
+    choose(container, 'Sales CRM.json');
+    expect(screen.getByText('Leave empty to use “Sales CRM (3)”.')).toBeTruthy();
+  });
+
+  it('a file name of more than 50 characters asks for a name, and is never offered as the name to use', () => {
+    const { container } = open('xlsx');
+    choose(container, `${'x'.repeat(51)}.xlsx.zip`);
+    expect(screen.getByRole('alert').textContent).toBe('The file name is longer than 50 characters. Enter a name.');
+    expect(importButton().disabled).toBe(true);
+    fireEvent.change(nameField(), { target: { value: 'Sales' } });
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByText('The file name is longer than 50 characters. Enter a name.')).toBeTruthy();
+    expect(screen.queryByText(/Leave empty to use/)).toBeNull();
+  });
+
+  it('a Sereni Base file is not checked when no name is typed: it keeps the name stored in it', () => {
+    const { container } = open();
+    choose(container, 'a.sbase.zip');
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(importButton().disabled).toBe(false);
+    // a name typed for it is checked
+    fireEvent.change(nameField(), { target: { value: 'ab' } });
+    expect(screen.getByRole('alert').textContent).toBe('Base name must be at least 3 characters');
   });
 });

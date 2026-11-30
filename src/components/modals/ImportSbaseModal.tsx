@@ -2,11 +2,11 @@
 // SPDX-License-Identifier: MIT
 // Websites: https://www.aptlogica.com | https://www.serenibase.com
 // Support: support@aptlogica.com | support@serenibase.com
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useToast } from '../common/Toast';
-import { X, Minus, Upload, FileArchive, FileText, Loader2 } from 'lucide-react';
+import { X, Minus, Upload, FileArchive, FileText, Loader2, HelpCircle } from 'lucide-react';
 import { importBaseFromSbase, type ExportFormat, type ImportJob } from '../../service/baseExportService';
-import { isNameDuplicate, type ExistingItem } from '../../utils/nameValidation';
+import { isNameDuplicate, validateBaseName, type ExistingItem } from '../../utils/nameValidation';
 import { InfoTip } from './InfoTip';
 import { ImportSuccessModal, type ImportSuccessSummary } from './importer/ImportSuccessModal';
 import { CSV_DIALOG_SIZE, CSV_IMPORT_SUBTITLE, CSV_IMPORT_TITLE } from './importer/CsvModeRadio';
@@ -16,6 +16,7 @@ import { buildCleanupSettings, buildImportColumns } from './importer/importPaylo
 import type { ImportCleanupOptionsState } from './importer/ImportCleanupOptions';
 import { formatFileSizeKb } from './importer/importFileSize';
 import { buildImportPreviewStreaming, buildInitialMappings } from './importer/importPreviewBuilder';
+import { readWorkbookPreviews } from './importer/importExcelPreview';
 import type { ImportColumnMapping, ImportCsvConfig } from './importer/ImportTypes';
 import { buildFailedImportLog } from './importer/importErrorLog';
 import { announceJobInBackground, trackJob } from '../../service/jobsEvents';
@@ -72,6 +73,15 @@ export const ImportSbaseModal: React.FC<ImportSbaseModalProps> = ({ isOpen, work
   const [sharedCleanup, setSharedCleanup] = useState<ImportCleanupOptionsState>(NO_CLEANUP);
   const [cleanupByFile, setCleanupByFile] = useState<Record<string, ImportCleanupOptionsState>>({});
   const readAbortRef = useRef<AbortController | null>(null);
+
+  // Choosing another workbook (or none) throws away what was read of the one before
+  useEffect(() => {
+    if (!isXlsx) return;
+    readAbortRef.current?.abort();
+    setReviews([]);
+    setSelectedReview('');
+    setStep('pick');
+  }, [file, isXlsx]);
   const [title, setTitle] = useState('');
   const [includeData, setIncludeData] = useState(true);
   const [includeAttachments, setIncludeAttachments] = useState(true);
@@ -98,12 +108,6 @@ export const ImportSbaseModal: React.FC<ImportSbaseModalProps> = ({ isOpen, work
   const attachedRun = useRef<number | null>(null);
 
   if (!isOpen) return null;
-
-  // A name typed for the new base must be free (case does not matter). An empty name uses the name in the file.
-  const nameError =
-    title.trim() && isNameDuplicate(title, existingBases)
-      ? 'Base name already exists'
-      : '';
 
   const resetForm = () => {
     readAbortRef.current?.abort(); setStep('pick'); setReviews([]); setSelectedReview(''); setReviewError(''); setApplyToAll(true); setSharedCleanup(NO_CLEANUP); setCleanupByFile({});
@@ -172,9 +176,9 @@ export const ImportSbaseModal: React.FC<ImportSbaseModalProps> = ({ isOpen, work
   const startReview = () => {
     setReviewError('');
     const known = new Map(reviews.map((r) => [r.file, r]));
-    const next: FileReview[] = csvFiles.map((f) => known.get(f) ?? { file: f, status: 'reading', bytesRead: 0 });
+    const next: FileReview[] = csvFiles.map((f) => known.get(f) ?? { file: f, name: f.name, size: f.size, detail: formatFileSizeKb(f.size), status: 'reading', bytesRead: 0 });
     setReviews(next);
-    setSelectedReview((current) => (next.some((r) => r.file.name === current) ? current : next[0]?.file.name ?? ''));
+    setSelectedReview((current) => (next.some((r) => r.name === current) ? current : next[0]?.name ?? ''));
     setStep('review');
 
     const toRead = next.filter((r) => r.status === 'reading').map((r) => r.file);
@@ -200,10 +204,39 @@ export const ImportSbaseModal: React.FC<ImportSbaseModalProps> = ({ isOpen, work
     })();
   };
 
+  // Next, for a workbook: it is read in the browser (the library is loaded now), and each of its sheets becomes a table of the
+  // review. The workbook is read whole, so the tabs appear together when it is done. Going back and forth keeps what was read.
+  const startExcelReview = () => {
+    if (!file) return;
+    setReviewError('');
+    setStep('review');
+    if (reviews.length > 0) return;
+    readAbortRef.current?.abort();
+    const controller = new AbortController();
+    readAbortRef.current = controller;
+    const placeholder: FileReview = { file, name: file.name, size: 0, detail: formatFileSizeKb(file.size), status: 'reading', bytesRead: 0 };
+    setReviews([placeholder]);
+    setSelectedReview(file.name);
+    void (async () => {
+      try {
+        const sheets = await readWorkbookPreviews(file, { signal: controller.signal });
+        const next: FileReview[] = sheets.map(({ name, preview }) => ({
+          file, name, size: 0, bytesRead: 0, status: 'ready', preview, mappings: buildInitialMappings(preview),
+          detail: `${(preview.totalRows ?? preview.rows.length).toLocaleString()} rows`,
+        }));
+        setReviews(next);
+        setSelectedReview(next[0]?.name ?? '');
+      } catch (e: any) {
+        if (e?.name === 'AbortError') return;
+        setReviews([{ ...placeholder, status: 'error', error: e?.message || 'Failed to read the workbook' }]);
+      }
+    })();
+  };
+
   const changeMapping = (fileName: string, key: string, patch: Partial<ImportColumnMapping>) => {
     setReviews((prev) =>
       prev.map((r) => {
-        if (r.file.name !== fileName || !r.mappings) return r;
+        if (r.name !== fileName || !r.mappings) return r;
         const before = r.mappings[key];
         return {
           ...r,
@@ -237,7 +270,7 @@ export const ImportSbaseModal: React.FC<ImportSbaseModalProps> = ({ isOpen, work
     if (value) {
       setSharedCleanup(cleanupOf(selectedReview));
     } else {
-      setCleanupByFile(Object.fromEntries(reviews.map((r) => [r.file.name, sharedCleanup])));
+      setCleanupByFile(Object.fromEntries(reviews.map((r) => [r.name, sharedCleanup])));
     }
     setApplyToAll(value);
   };
@@ -245,29 +278,53 @@ export const ImportSbaseModal: React.FC<ImportSbaseModalProps> = ({ isOpen, work
   // Import Base of the review: every file must be read, and keep at least one column; the columns chosen go to the server
   const importReviewed = () => {
     if (reviews.some((r) => r.status !== 'ready')) {
-      setReviewError('Wait until every file has been read, or go back and remove the file that cannot be read.');
+      setReviewError(isXlsx ? 'Wait until the workbook has been read, or go back and choose another file.' : 'Wait until every file has been read, or go back and remove the file that cannot be read.');
       return;
     }
     const config: ImportCsvConfig = { tables: {} };
     for (const r of reviews) {
       const columns = buildImportColumns(r.preview, r.mappings ?? {});
       if (columns.length === 0) {
-        setSelectedReview(r.file.name);
-        setReviewError(`Please include at least one column of ${r.file.name} before importing.`);
+        setSelectedReview(r.name);
+        setReviewError(`Please include at least one column of ${r.name} before importing.`);
         return;
       }
-      config.tables[r.file.name] = { columns, settings: buildCleanupSettings(cleanupOf(r.file.name)) };
+      config.tables[r.name] = { columns, settings: buildCleanupSettings(cleanupOf(r.name)) };
     }
     void start(config);
   };
 
   const looseCsv = isCsv && csvFiles.length > 0;
+  // a loose .xlsx workbook is reviewed before it is imported; a .zip (a workbook with its attachments) is not
+  const looseXlsx = isXlsx && !!file && file.name.toLowerCase().endsWith('.xlsx');
   const hasFile = !!file || looseCsv;
   // Files belong to rows: for a csv, xlsx or json import, attachments are off while the table data is off (and for loose CSV files, which carry none)
   // The name the new base gets when the name field is left empty: the file name without .csv, .xlsx, .json or .zip (the
   // server does the same); several loose CSV files are named "Imported CSV"
   const defaultBaseName = !isFlat ? '' : csvFiles.length > 1 ? 'Imported CSV' : baseNameFromFile(file?.name || csvFiles[0]?.name || '');
   const attachmentsOff = looseCsv || (isFlat && !includeData);
+  // The name of the new base follows the rules of the create base dialog: 3 to 50 characters. A name typed must also not be the
+  // name of another base (case does not matter). With none typed, a csv, a workbook or a json file is named after the file: only
+  // the length of that name is checked (the user is asked to type one when it cannot be used), and a name that is already used
+  // is numbered ("name (2)") when the base is created, as the name stored in a Sereni Base file is, which is not checked.
+  const typedName = title.trim();
+  const nameCheck = typedName
+    ? validateBaseName(title, existingBases)
+    : isFlat && defaultBaseName
+      ? validateBaseName(defaultBaseName, [])
+      : { isValid: true as const, error: undefined };
+  const nameError = nameCheck.isValid ? '' : nameCheck.error ?? 'Invalid base name';
+  // true when it is the name of the file that cannot be used, because none is typed
+  const nameErrorFromFile = !!nameError && !typedName;
+  // what is wrong with the name of the file as a base name (none is typed): said in words about the file, and never offered as
+  // the name to use. Empty when the file name can be used (or the format keeps the name stored in the file).
+  const fileNameProblem = isFlat && defaultBaseName && !validateBaseName(defaultBaseName, []).isValid
+    ? `The file name is ${defaultBaseName.trim().length < 3 ? 'shorter than 3' : 'longer than 50'} characters. Enter a name.`
+    : '';
+  // the name the base will get when none is typed: the name of the file, numbered when a base already has it
+  let nameUsed = defaultBaseName;
+  for (let n = 2; nameUsed && isNameDuplicate(nameUsed, existingBases); n += 1) nameUsed = `${defaultBaseName} (${n})`;
+
   const chosenName = file?.name || (looseCsv ? csvFiles.map((f) => f.name).join(', ') : undefined);
   const csvTotalBytes = csvFiles.reduce((sum, f) => sum + f.size, 0);
 
@@ -378,7 +435,7 @@ export const ImportSbaseModal: React.FC<ImportSbaseModalProps> = ({ isOpen, work
   }
 
   // The second step of the Multiple CSV option: the review of each file (large layout, as the Single review)
-  if (isCsv && step === 'review' && phase === 'pick') {
+  if ((isCsv || isXlsx) && step === 'review' && phase === 'pick') {
     const allReady = reviews.length > 0 && reviews.every((r) => r.status === 'ready');
     return (
       <div className="bg-modal-backdrop" onKeyDown={(e) => e.key === 'Escape' && close()}>
@@ -396,7 +453,7 @@ export const ImportSbaseModal: React.FC<ImportSbaseModalProps> = ({ isOpen, work
               </div>
               <div className="min-w-0">
                 <h2 className="text-xl font-semibold text-primary truncate">Review and clean your data</h2>
-                <p className="text-sm text-secondary truncate">Check each file, choose which columns to import, and fix any columns. The import runs in the background.</p>
+                <p className="text-sm text-secondary truncate">{isXlsx ? 'Check each sheet, choose which columns to import, and fix any columns. The import runs in the background.' : 'Check each file, choose which columns to import, and fix any columns. The import runs in the background.'}</p>
               </div>
             </div>
             <button onClick={close} className="w-8 h-8 rounded-xl hover:bg-gray-100 flex items-center justify-center shrink-0" aria-label="Close">
@@ -407,6 +464,7 @@ export const ImportSbaseModal: React.FC<ImportSbaseModalProps> = ({ isOpen, work
           <ImportCsvReview
             reviews={reviews}
             selectedName={selectedReview}
+            unitLabel={isXlsx ? 'SHEETS' : 'FILES'}
             onSelect={setSelectedReview}
             onMappingChange={changeMapping}
             cleanupOf={cleanupOf}
@@ -536,20 +594,41 @@ export const ImportSbaseModal: React.FC<ImportSbaseModalProps> = ({ isOpen, work
 
               <div>
                 <label className="text-sm font-medium text-gray-800 block mb-1.5" htmlFor="sbase-import-title">Name of Base</label>
-                <input
-                  id="sbase-import-title"
-                  type="text"
-                  value={title}
-                  onChange={(e) => setTitle(e.target.value)}
-                  placeholder={isFlat ? 'Enter a name, or leave empty to use the file name' : 'Same as the name in the file'}
-                  aria-invalid={!!nameError}
-                  className={`w-full text-sm px-3 h-10 border rounded-lg text-primary bg-card outline-none ${nameError ? 'border-red-500 focus:border-red-500' : 'focus:border-primary'}`}
-                />
-                {nameError ? (
-                  <p className="text-xs text-red-600 mt-1" role="alert">{nameError}</p>
-                ) : (
-                  <p className="text-xs text-secondary mt-1">{defaultBaseName ? `Leave empty to use “${defaultBaseName}”.` : isFlat ? 'Leave empty to use the file name.' : 'If left empty, the base is created with the name stored in the .zip file.'}</p>
-                )}
+                <div className="relative">
+                  <input
+                    id="sbase-import-title"
+                    type="text"
+                    value={title}
+                    onChange={(e) => setTitle(e.target.value)}
+                    maxLength={50}
+                    placeholder={isFlat ? 'Enter a name, or leave empty to use the file name' : 'Same as the name in the file'}
+                    aria-invalid={!!nameError}
+                    className={`w-full text-sm pl-3 pr-10 h-10 border rounded-lg text-primary bg-card outline-none ${nameError ? 'border-red-500 focus:border-red-500' : 'focus:border-primary'}`}
+                  />
+                  <div className="absolute right-3 top-1/2 h-5 w-4 transform -translate-y-1/2 z-50">
+                    <span className="relative inline-block group">
+                      <HelpCircle className={`w-4 h-4 cursor-help ${nameError && typedName ? 'text-red-500' : typedName.length >= 3 ? 'text-green-600' : 'text-gray-400'}`} aria-label="Base name requirements" />
+                      <div className="invisible group-hover:visible absolute right-0 mt-1 mr-2 w-64 bg-card border rounded-xl shadow-lg p-3 text-sm z-50">
+                        <h4 className="font-medium text-primary mb-2">Base name requirements:</h4>
+                        <ul className="flex flex-col gap-y-1">
+                          <li className={`flex items-center ${typedName.length >= 3 ? 'text-green-600' : 'text-gray-500'}`}>• Minimum 3 characters</li>
+                        </ul>
+                      </div>
+                    </span>
+                  </div>
+                </div>
+                {/* one line: the message or the hint on the left, the count on the right */}
+                <div className="flex items-start justify-between gap-3 mt-1">
+                  {nameError && !nameErrorFromFile ? (
+                    <p className="text-xs text-red-600" role="alert">{nameError}</p>
+                  ) : fileNameProblem ? (
+                    <p className={`text-xs ${nameErrorFromFile ? 'text-red-600' : 'text-secondary'}`} role={nameErrorFromFile ? 'alert' : undefined}>{fileNameProblem}</p>
+                  ) : (
+                    <p className="text-xs text-secondary">{defaultBaseName ? `Leave empty to use “${nameUsed}”.` : isFlat ? 'Leave empty to use the file name.' : 'If left empty, the base is created with the name stored in the .zip file.'}</p>
+                  )}
+                  {/* a fixed width, so the text beside it does not wrap differently as the count goes from 9 to 10 */}
+                  <span className="shrink-0 w-[5ch] text-right text-xs tabular-nums text-gray-500">{title.length}/50</span>
+                </div>
               </div>
 
               <div className="flex flex-col gap-y-2.5">
@@ -618,11 +697,11 @@ export const ImportSbaseModal: React.FC<ImportSbaseModalProps> = ({ isOpen, work
           {phase === 'pick' && (
             <button
               type="button"
-              onClick={looseCsv ? startReview : () => void start()}
+              onClick={looseCsv ? startReview : looseXlsx ? startExcelReview : () => void start()}
               disabled={!hasFile || !workspaceId || !!nameError}
               className="px-10 py-2 rounded-xl btn-primary font-medium disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              {looseCsv ? 'Next' : 'Import Base'}
+              {looseCsv || looseXlsx ? 'Next' : 'Import Base'}
             </button>
           )}
         </div>

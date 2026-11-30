@@ -8,14 +8,19 @@ import type { ImportColumnMapping, ImportPreview } from './ImportTypes';
 import { ImportColumnMapper } from './ImportColumnMapper';
 import { ImportDataPreviewGrid } from './ImportDataPreviewGrid';
 import { ImportCleanupOptions, type ImportCleanupOptionsState } from './ImportCleanupOptions';
-import { formatFileSizeKb } from './importFileSize';
 
-/** One file of the review: being read, ready to be edited, or unreadable */
+/** One table of the review (a CSV file, or a sheet of a workbook): being read, ready to be edited, or unreadable */
 export type FileReview = {
+  /** The file (the workbook for a sheet) */
   file: File;
+  /** What the tab says and what the settings are keyed by: the file name, or the sheet name */
+  name: string;
+  /** What is shown beside the name once it is known: the size of a file, the rows of a sheet */
+  detail: string;
   status: 'reading' | 'ready' | 'error';
-  /** Bytes read so far, for the progress bar */
+  /** Bytes read so far, for the progress bar, out of `size` (0 when the source cannot say: no bar is shown then) */
   bytesRead: number;
+  size: number;
   preview?: ImportPreview;
   mappings?: Record<string, ImportColumnMapping>;
   error?: string;
@@ -24,6 +29,8 @@ export type FileReview = {
 type Props = {
   reviews: FileReview[];
   selectedName: string;
+  /** What the tables are called in the tab row: "FILES" for CSV files, "SHEETS" for a workbook */
+  unitLabel?: string;
   onSelect: (fileName: string) => void;
   onMappingChange: (fileName: string, key: string, patch: Partial<ImportColumnMapping>) => void;
   /** The cleaning switches of a file (the shared ones while they apply to all tables) */
@@ -38,8 +45,8 @@ type Props = {
  * The review of the Multiple CSV import: a tab per file, and for the selected file the columns to import (the include
  * checkbox, title, type and default value, as in the Single review) and the first rows of the data.
  */
-export const ImportCsvReview: React.FC<Props> = ({ reviews, selectedName, onSelect, onMappingChange, cleanupOf, onCleanupChange, applyToAll, onApplyToAllChange }) => {
-  const selected = reviews.find((r) => r.file.name === selectedName) ?? reviews[0];
+export const ImportCsvReview: React.FC<Props> = ({ reviews, selectedName, unitLabel = 'FILES', onSelect, onMappingChange, cleanupOf, onCleanupChange, applyToAll, onApplyToAllChange }) => {
+  const selected = reviews.find((r) => r.name === selectedName) ?? reviews[0];
 
   return (
     <div className="flex flex-col flex-1 min-h-0">
@@ -47,29 +54,29 @@ export const ImportCsvReview: React.FC<Props> = ({ reviews, selectedName, onSele
           bar so the selected tab can cover that line (a scroller clips whatever leaves it, so it cannot be done from the tab) */}
       <div className="shrink-0 border-b bg-gray-50">
         <div className="flex items-end gap-1 px-4 pt-3 overflow-x-auto -mb-px" role="tablist" aria-label="Files">
-          <span className="self-center pb-2 pr-2 text-xs font-semibold text-secondary shrink-0">FILES ({reviews.length})</span>
+          <span className="self-center pb-2 pr-2 text-xs font-semibold text-secondary shrink-0">{unitLabel} ({reviews.length})</span>
           {reviews.map((review) => {
-            const active = review.file.name === selected?.file.name;
-            const percent = review.file.size > 0 ? Math.min(100, Math.round((review.bytesRead / review.file.size) * 100)) : 100;
+            const active = review.name === selected?.name;
+            const percent = review.size > 0 ? Math.min(100, Math.round((review.bytesRead / review.size) * 100)) : 100;
             return (
               <button
-                key={review.file.name}
+                key={review.name}
                 type="button"
                 role="tab"
                 aria-selected={active}
-                onClick={() => onSelect(review.file.name)}
+                onClick={() => onSelect(review.name)}
                 className={`relative shrink-0 flex items-center gap-2 rounded-t-xl border px-4 py-2 text-sm ${
                   active
-                    ? 'border-green-200 border-t-[3px] border-t-green-600 border-b-green-50 bg-green-50 text-green-800 font-semibold shadow-[0_-3px_8px_-2px_rgba(0,0,0,0.14)]'
+                    ? 'border-green-200 border-t-[3px] border-t-green-600 border-b-(--color-card) bg-(--color-card) text-green-600 font-semibold shadow-[0_-3px_8px_-2px_rgba(0,0,0,0.14)]'
                     : 'border-transparent text-secondary hover:bg-(--color-hover-bg) hover:text-foreground'
                 }`}
               >
-                <span className="max-w-[200px] truncate">{review.file.name}</span>
-                <span className="text-xs text-secondary font-normal">{formatFileSizeKb(review.file.size)}</span>
+                <span className="max-w-[200px] truncate">{review.name}</span>
+                {review.detail && <span className="text-xs text-secondary font-normal">{review.detail}</span>}
                 {review.status === 'ready' && <Check className="w-3.5 h-3.5 text-green-600" aria-label="Ready" />}
                 {review.status === 'reading' && <Loader2 className="w-3.5 h-3.5 animate-spin text-secondary" aria-label="Reading" />}
                 {review.status === 'error' && <AlertTriangle className="w-3.5 h-3.5 text-amber-600" aria-label="Cannot be read" />}
-                {review.status === 'reading' && (
+                {review.status === 'reading' && review.size > 0 && (
                   <span className="absolute left-3 right-3 bottom-1 h-[3px] rounded bg-gray-200 overflow-hidden" aria-hidden="true">
                     <span className="block h-full bg-green-500" style={{ width: `${percent}%` }} />
                   </span>
@@ -84,8 +91,8 @@ export const ImportCsvReview: React.FC<Props> = ({ reviews, selectedName, onSele
         <div className="flex-1 grid grid-cols-1 gap-6 lg:gap-0 min-h-0 overflow-y-auto lg:overflow-hidden lg:grid-cols-[44%_56%] lg:grid-rows-[minmax(0,1fr)]">
           <div className="p-6 bg-(--color-card) lg:min-h-0 lg:overflow-y-auto lg:overflow-x-hidden lg:border-r">
             <ImportCleanupOptions
-              value={cleanupOf(selected.file.name)}
-              onChange={(next) => onCleanupChange(selected.file.name, next)}
+              value={cleanupOf(selected.name)}
+              onChange={(next) => onCleanupChange(selected.name, next)}
               scope={
                 reviews.length > 1
                   ? { all: applyToAll, onChange: onApplyToAllChange }
@@ -96,15 +103,15 @@ export const ImportCsvReview: React.FC<Props> = ({ reviews, selectedName, onSele
             <ImportColumnMapper
               preview={selected.preview}
               mappings={selected.mappings}
-              onChange={(key, patch) => onMappingChange(selected.file.name, key, patch)}
+              onChange={(key, patch) => onMappingChange(selected.name, key, patch)}
             />
           </div>
           <div className="p-6 bg-(--color-card) border-t lg:border-t-0 min-h-0 flex flex-col overflow-hidden">
             <ImportDataPreviewGrid
               preview={selected.preview}
               mappings={selected.mappings}
-              removeDuplicateRecords={cleanupOf(selected.file.name).removeDuplicateRecords}
-              removeEmptyRows={cleanupOf(selected.file.name).removeEmptyRows}
+              removeDuplicateRecords={cleanupOf(selected.name).removeDuplicateRecords}
+              removeEmptyRows={cleanupOf(selected.name).removeEmptyRows}
               fillHeight
             />
           </div>
@@ -113,11 +120,11 @@ export const ImportCsvReview: React.FC<Props> = ({ reviews, selectedName, onSele
         <div className="flex-1 p-6">
           {selected?.status === 'error' ? (
             <div className="border border-red-200 bg-red-50/50 rounded-xl p-4 text-sm text-red-700" role="alert">
-              {selected.file.name} could not be read: {selected.error || 'it is not a valid CSV file'}. Go back and remove it to continue.
+              {selected.name} could not be read: {selected.error || 'it is not a valid CSV file'}. Go back and remove it to continue.
             </div>
           ) : (
             <div className="border rounded-xl bg-card p-4 text-sm text-secondary">
-              Reading {selected?.file.name}… {selected && selected.file.size > 0 ? Math.min(100, Math.round((selected.bytesRead / selected.file.size) * 100)) : 0}%
+              Reading {selected?.name}…{selected && selected.size > 0 ? ` ${Math.min(100, Math.round((selected.bytesRead / selected.size) * 100))}%` : ''}
             </div>
           )}
         </div>

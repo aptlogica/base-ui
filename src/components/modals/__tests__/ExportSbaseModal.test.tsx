@@ -13,7 +13,6 @@ const open = async (format?: 'sbase' | 'csv' | 'xlsx') => {
   const onExport = vi.fn();
   render(<ExportSbaseModal isOpen base={base} onClose={() => {}} onExport={onExport} format={format} />);
   await screen.findByText('Customers');
-  fireEvent.click(screen.getByText('Advanced Options'));
   return onExport;
 };
 
@@ -28,7 +27,7 @@ describe('ExportSbaseModal in csv format', () => {
 
   it('shows the delimiter choice and the UTF-8 encoding, and no triggers or system columns', async () => {
     await open('csv');
-    // the word "Delimiter" is not shown; the separator is a radio group, visible without opening Advanced Options
+    // the word "Delimiter" is not shown; the separator is a radio group, visible without any toggle
     expect(screen.queryByText(/delimiter/i)).toBeNull();
     expect(screen.getByRole('radiogroup')).toBeTruthy();
     for (const label of [/Comma \( , \)/, /Semicolon \( ; \)/, /Tab \( \\t \)/, /Pipe \( \| \)/]) {
@@ -36,8 +35,8 @@ describe('ExportSbaseModal in csv format', () => {
     }
     expect((screen.getByRole('radio', { name: /Comma/ }) as HTMLInputElement).checked).toBe(true);
     expect(screen.getByText('UTF-8')).toBeTruthy();
-    expect(screen.queryByText(/Triggers & Functions/)).toBeNull();
-    expect(screen.queryByText(/System columns/)).toBeNull();
+    expect(screen.queryByText(/Export triggers and functions/)).toBeNull();
+    expect(screen.queryByText(/Export system columns/)).toBeNull();
     expect(screen.getByText('Export CSV')).toBeTruthy();
   });
 
@@ -82,8 +81,8 @@ describe('ExportSbaseModal in the default (sbase) format', () => {
 
   it('keeps triggers and system columns, has no delimiter, and exports as sbase', async () => {
     const onExport = await open();
-    expect(screen.getByText(/Triggers & Functions/)).toBeTruthy();
-    expect(screen.getByText(/System columns/)).toBeTruthy();
+    expect(screen.getByText(/Export triggers and functions/)).toBeTruthy();
+    expect(screen.getByText(/Export system columns/)).toBeTruthy();
     expect(screen.queryByRole('radiogroup')).toBeNull();
     fireEvent.click(screen.getByText('Export Base'));
     await waitFor(() => expect(onExport).toHaveBeenCalled());
@@ -113,10 +112,10 @@ describe('ExportSbaseModal in xlsx format', () => {
   it('has no delimiter, triggers or system columns, and says Excel', async () => {
     await open('xlsx');
     expect(screen.queryByRole('radiogroup')).toBeNull();
-    expect(screen.queryByText(/Triggers & Functions/)).toBeNull();
-    expect(screen.queryByText(/System columns/)).toBeNull();
+    expect(screen.queryByText(/Export triggers and functions/)).toBeNull();
+    expect(screen.queryByText(/Export system columns/)).toBeNull();
     expect(screen.getByText('Export Excel')).toBeTruthy();
-    expect(screen.getByText('Attachments')).toBeTruthy();
+    expect(screen.getByText('Export attachments')).toBeTruthy();
   });
 
   it('exports with format xlsx, no delimiter, and without automations or system columns', async () => {

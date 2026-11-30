@@ -184,7 +184,8 @@ export function AdvancedDropdown<T extends string | number>({
         setFocusedIndex(-1);
         setTimeout(() => {
           if (searchable && searchRef.current) {
-            searchRef.current.focus();
+            // the menu is fixed in place: the browser must not scroll the page (or the dialog) to show the search box
+            searchRef.current.focus({ preventScroll: true });
           }
         }, 0);
       } else {
@@ -342,15 +343,30 @@ export function AdvancedDropdown<T extends string | number>({
       frame = requestAnimationFrame(track);
     });
 
+    // The menu of an import dialog closes when the list it belongs to is scrolled: the list scrolls under a menu that is
+    // outside it (in the page), so the menu would follow its row out of the visible part of the list and over the dialog.
+    // Only the scroll of an element that holds the trigger counts. The page itself (the document) scrolling does not: the
+    // browser can scroll it by itself when the menu opens (focusing its search box), and that must not close the menu.
+    // A scroll inside the menu (its own options) does not close it either.
+    const closeOnOutsideScroll = (event: Event) => {
+      const scrolled = event.target;
+      if (!(scrolled instanceof Element) || !triggerRef.current || !scrolled.contains(triggerRef.current)) return;
+      setIsOpen(false);
+      setSearchQuery('');
+      setFocusedIndex(-1);
+    };
+
     // Capture scroll from any ancestor scroller.
     window.addEventListener('scroll', update, true);
     window.addEventListener('resize', update);
+    if (isImport) window.addEventListener('scroll', closeOnOutsideScroll, true);
     return () => {
       cancelAnimationFrame(frame);
       window.removeEventListener('scroll', update, true);
       window.removeEventListener('resize', update);
+      window.removeEventListener('scroll', closeOnOutsideScroll, true);
     };
-  }, [isOpen, portal, dropdownPosition, computePortalStyle]);
+  }, [isOpen, portal, isImport, dropdownPosition, computePortalStyle]);
 
   const menuNode = isOpen ? (
     <div

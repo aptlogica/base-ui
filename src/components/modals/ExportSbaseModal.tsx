@@ -3,7 +3,7 @@
 // Websites: https://www.aptlogica.com | https://www.serenibase.com
 // Support: support@aptlogica.com | support@serenibase.com
 import React, { useEffect, useMemo, useState } from 'react';
-import { X, Search, AlertCircle, ChevronDown, Database, Paperclip, Zap, Filter, Hash, Settings } from 'lucide-react';
+import { X, Search, AlertCircle, Filter } from 'lucide-react';
 import { getTablesByBaseIdService } from '../../service/clientService';
 import { getExportDependencies, type CsvDelimiter, type ExportBaseOptions, type ExportFormat, type ExportDependency, type ExportFilterCondition, type ExportTableInfo } from '../../service/baseExportService';
 import { getDefaultOperator, isFilterComplete } from '../../utils/filterUtils';
@@ -57,7 +57,6 @@ export const ExportSbaseModal: React.FC<ExportSbaseModalProps> = ({ isOpen, base
   const [selectedTableIds, setSelectedTableIds] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(false);
   const [search, setSearch] = useState('');
-  const [showAdvanced, setShowAdvanced] = useState(false);
   const [includeData, setIncludeData] = useState(true);
   const [includeAttachments, setIncludeAttachments] = useState(true);
   const [includeAutomations, setIncludeAutomations] = useState(true);
@@ -324,48 +323,27 @@ export const ExportSbaseModal: React.FC<ExportSbaseModalProps> = ({ isOpen, base
             </div>
           )}
 
-          <div>
-            <button
-              type="button"
-              onClick={() => setShowAdvanced((v) => !v)}
-              aria-expanded={showAdvanced}
-              className="inline-flex items-center gap-2 px-3 py-2 text-sm font-semibold text-green-700 bg-card border border-green-200 rounded-lg cursor-pointer hover:bg-gray-50"
-            >
-              <Settings className="w-5 h-5 text-green-600" />
-              Advanced Options
-              <ChevronDown className={`w-4 h-4 text-green-600 transition-transform ${showAdvanced ? 'rotate-180' : ''}`} />
-            </button>
-            {showAdvanced && (
-              <div className="mt-3 flex flex-col gap-y-3">
-                <label className="flex items-start gap-3 cursor-pointer select-none">
-                  <input type="checkbox" checked={includeData} onChange={(e) => setIncludeData(e.target.checked)} className="mt-0.5 rounded h-4 w-4" />
-                  <div>
-                    <span className="text-sm font-medium text-gray-800 flex items-center gap-1.5"><Database className="w-4 h-4 text-gray-500" />Data (records / rows)<InfoTip label="data" text={isFlat ? 'Include all data rows. Turn off to export headers only.' : 'Include all records. Turn off to export empty tables.'} /></span>
-                  </div>
+          <div className="flex flex-col gap-y-2.5">
+            <h3 className="text-sm font-medium text-gray-800">Advanced Settings</h3>
+            <label className="flex items-center gap-2 text-sm text-gray-700 cursor-pointer select-none">
+              <input type="checkbox" checked={includeData} onChange={(e) => setIncludeData(e.target.checked)} />
+              Export table data<InfoTip label="data" text={isFlat ? 'Include all data rows. Turn off to export headers only.' : 'Include all records. Turn off to export empty tables.'} />
+            </label>
+            <label className="flex items-center gap-2 text-sm text-gray-700 cursor-pointer select-none">
+              <input type="checkbox" checked={includeAttachments} onChange={(e) => setIncludeAttachments(e.target.checked)} />
+              {isFlat ? 'Export attachments' : 'Export attachments and cover image'}<InfoTip label="attachments" text={isCsv ? 'Saves files in attachments/.' : isXlsx ? 'Saves files in attachments/ and downloads a .xlsx.zip. Without it you get a plain .xlsx.' : isJson ? 'Saves files in attachments/.' : 'Includes files and the base cover.'} />
+            </label>
+            {!isFlat && (
+              <>
+                <label className="flex items-center gap-2 text-sm text-gray-700 cursor-pointer select-none">
+                  <input type="checkbox" checked={includeAutomations} onChange={(e) => setIncludeAutomations(e.target.checked)} />
+                  Export triggers and functions<InfoTip label="triggers and functions" text="Includes triggers and functions." />
                 </label>
-                <label className="flex items-start gap-3 cursor-pointer select-none">
-                  <input type="checkbox" checked={includeAttachments} onChange={(e) => setIncludeAttachments(e.target.checked)} className="mt-0.5 rounded h-4 w-4" />
-                  <div>
-                    <span className="text-sm font-medium text-gray-800 flex items-center gap-1.5"><Paperclip className="w-4 h-4 text-gray-500" />{isFlat ? 'Attachments' : 'Attachments & Cover Image'}<InfoTip label="attachments" text={isCsv ? 'Saves files in attachments/.' : isXlsx ? 'Saves files in attachments/ and downloads a .xlsx.zip. Without it you get a plain .xlsx.' : isJson ? 'Saves files in attachments/.' : 'Includes files and the base cover.'} /></span>
-                  </div>
+                <label className={`flex items-center gap-2 text-sm text-gray-700 select-none ${includeData ? 'cursor-pointer' : 'opacity-50 cursor-not-allowed'}`}>
+                  <input type="checkbox" checked={includeData && includeSystemColumns} disabled={!includeData} onChange={(e) => setIncludeSystemColumns(e.target.checked)} />
+                  Export system columns<InfoTip label="system columns" text="Adds id, dates and users. Needs Data." />
                 </label>
-                {!isFlat && (
-                  <>
-                  <label className="flex items-start gap-3 cursor-pointer select-none">
-                    <input type="checkbox" checked={includeAutomations} onChange={(e) => setIncludeAutomations(e.target.checked)} className="mt-0.5 rounded h-4 w-4" />
-                    <div>
-                      <span className="text-sm font-medium text-gray-800 flex items-center gap-1.5"><Zap className="w-4 h-4 text-gray-500" />Triggers &amp; Functions<InfoTip label="triggers and functions" text="Includes triggers and functions." /></span>
-                    </div>
-                  </label>
-                  <label className={`flex items-start gap-3 select-none ${includeData ? 'cursor-pointer' : 'opacity-50 cursor-not-allowed'}`}>
-                    <input type="checkbox" checked={includeData && includeSystemColumns} disabled={!includeData} onChange={(e) => setIncludeSystemColumns(e.target.checked)} className="mt-0.5 rounded h-4 w-4" />
-                    <div>
-                      <span className="text-sm font-medium text-gray-800 flex items-center gap-1.5"><Hash className="w-4 h-4 text-gray-500" />System columns (Id, created / modified time and user)<InfoTip label="system columns" text="Adds id, dates and users. Needs Data." /></span>
-                    </div>
-                  </label>
-                  </>
-                )}
-              </div>
+              </>
             )}
           </div>
 

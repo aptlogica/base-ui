@@ -222,19 +222,53 @@ const createCleaningCounter = (keep: number) => {
 };
 
 /**
- * The preview of a CSV file of any size. The file is read in pieces and almost nothing of it is kept: the first
+ * Collects the preview of one table while its rows go by (a CSV file read in pieces, or a sheet of a workbook): the first
  * STREAM_PREVIEW_ROWS rows to show, the first STREAM_SAMPLE_VALUES non-empty values of each column to guess its type with
  * (the same guess, from the same number of values, as the preview of the Single review), the number of rows, and, for each
- * combination of "remove empty rows" and "remove duplicate records", the first rows it leaves and how many rows that is
- * in all, counted over the whole file (a fingerprint of each distinct row is held to find the repeats).
+ * combination of "remove empty rows" and "remove duplicate records", the first rows it leaves and how many rows that is in
+ * all, counted over every row (a fingerprint of each distinct row is held to find the repeats). Rows are passed in as
+ * they come and are not kept past that.
  */
+export const createPreviewCollector = () => {
+  let labels: string[] = [];
+  const rows: Record<string, unknown>[] = [];
+  const samples = new Map<string, string[]>();
+  const counter = createCleaningCounter(STREAM_PREVIEW_ROWS);
+  let total = 0;
+  return {
+    hasLabels: () => labels.length > 0,
+    setLabels(next: string[]) {
+      labels = next;
+      labels.forEach((label) => samples.set(label, []));
+    },
+    add(row: Record<string, unknown>) {
+      total += 1;
+      if (rows.length < STREAM_PREVIEW_ROWS) rows.push(row);
+      counter.add(row, labels);
+      for (const label of labels) {
+        const values = samples.get(label);
+        if (values && values.length < STREAM_SAMPLE_VALUES) {
+          const value = normalizeImportCellValue(row[label]);
+          if (value) values.push(value);
+        }
+      }
+    },
+    finish(): ImportPreview {
+      const preview = assemblePreview(rows, labels, (label) => samples.get(label) ?? [], total);
+      const counted = counter.result();
+      const cleaned = {} as Record<ImportCleanedKey, ImportCleanedView>;
+      for (const key of Object.keys(counted) as ImportCleanedKey[]) {
+        cleaned[key] = { rows: mapPreviewRows(preview.columns, counted[key].rows), count: counted[key].count };
+      }
+      return { ...preview, cleaned };
+    },
+  };
+};
+
+/** The preview of a CSV file of any size. The file is read in pieces; see createPreviewCollector for what is kept. */
 export const buildImportPreviewStreaming = (file: File, options: StreamingOptions = {}): Promise<ImportPreview> => {
   return new Promise((resolve, reject) => {
-    let labels: string[] = [];
-    const rows: Record<string, unknown>[] = [];
-    const samples = new Map<string, string[]>();
-    const counter = createCleaningCounter(STREAM_PREVIEW_ROWS);
-    let total = 0;
+    const collector = createPreviewCollector();
     let failed = false;
 
     Papa.parse<Record<string, unknown>>(file, {
@@ -261,35 +295,19 @@ export const buildImportPreviewStreaming = (file: File, options: StreamingOption
           reject(new Error(fatalError.message || 'Failed to parse CSV file'));
           return;
         }
-        if (labels.length === 0 && results.meta.fields) {
-          labels = results.meta.fields;
-          labels.forEach((label) => samples.set(label, []));
+        if (!collector.hasLabels() && results.meta.fields) {
+          collector.setLabels(results.meta.fields);
         }
         for (const row of results.data) {
           if (row === null || typeof row !== 'object') continue;
-          total += 1;
-          if (rows.length < STREAM_PREVIEW_ROWS) rows.push(row);
-          counter.add(row, labels);
-          for (const label of labels) {
-            const values = samples.get(label);
-            if (values && values.length < STREAM_SAMPLE_VALUES) {
-              const value = normalizeImportCellValue(row[label]);
-              if (value) values.push(value);
-            }
-          }
+          collector.add(row);
         }
         options.onProgress?.(results.meta.cursor ?? 0);
       },
       complete: () => {
         if (failed) return;
         options.onProgress?.(file.size);
-        const preview = assemblePreview(rows, labels, (label) => samples.get(label) ?? [], total);
-        const counted = counter.result();
-        const cleaned = {} as Record<ImportCleanedKey, ImportCleanedView>;
-        for (const key of Object.keys(counted) as ImportCleanedKey[]) {
-          cleaned[key] = { rows: mapPreviewRows(preview.columns, counted[key].rows), count: counted[key].count };
-        }
-        resolve({ ...preview, cleaned });
+        resolve(collector.finish());
       },
       error: (error: Error) => {
         failed = true;
