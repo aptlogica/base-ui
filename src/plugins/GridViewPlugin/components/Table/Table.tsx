@@ -38,7 +38,7 @@ import UpdateFieldConfirmModal from '../../../../components/modals/UpdateFieldCo
 import { useAllViews, usePrimaryKey, useUpsertRow } from '../../../../hooks/useApi';
 import { useRequiredKeyFields } from '../../../../hooks/useRequiredKeyFields';
 import { useDraftRows, isDraftRowId } from '../../hooks/useDraftRows';
-import { isEmptyKeyValue, isPrimaryIdColumn } from '../../../../utils/primaryKeyFields';
+import { isEmptyKeyValue } from '../../../../utils/primaryKeyFields';
 import { getFieldTypeIconComponent, getRelationTypeFromField } from '../../../../types/fieldTypes';
 import { ColumnDropdown } from './components/ColumnDropdown';
 import { Loader } from '../../../../components/ui/Loader';
@@ -1204,7 +1204,7 @@ export const Table: React.FC<TableProps> = ({
   }, [editModalOpen, editColumnIndex, dragColumnIndex, hoverColumnIndex]);
 
   const canShowColumnDropdown = useCallback((column: ColumnConfig) => (
-    !column.isSystem && !isPrimaryIdColumn(column) && !isBaseReadOnly() && (canUpdateColumn() || canDeleteColumn())
+    !column.isSystem && !isBaseReadOnly() && (canUpdateColumn() || canDeleteColumn())
   ), [isBaseReadOnly, canUpdateColumn, canDeleteColumn]);
 
   const renderColumnHeader = useCallback((column: ColumnConfig, index: number) => {
@@ -1216,7 +1216,7 @@ export const Table: React.FC<TableProps> = ({
     const isLocked = Boolean(column.isSystem);
 
     const handleColumnContextMenu = (e: React.MouseEvent) => {
-      if (column.isSystem || column.system || isPrimaryIdColumn(column)) {
+      if (column.isSystem || column.system) {
         return;
       }
       e.preventDefault();
