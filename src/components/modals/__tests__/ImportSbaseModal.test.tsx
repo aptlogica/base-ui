@@ -10,6 +10,12 @@ vi.mock('../../common/Toast', () => ({ useToast: () => toast }));
 const { download } = vi.hoisted(() => ({ download: vi.fn() }));
 vi.mock('../importer/importDownload', () => ({ downloadTextContent: download, downloadLinkedFile: vi.fn() }));
 
+const { streamMock } = vi.hoisted(() => ({ streamMock: vi.fn() }));
+vi.mock('../importer/importPreviewBuilder', async (orig) => ({
+  ...(await orig<typeof import('../importer/importPreviewBuilder')>()),
+  buildImportPreviewStreaming: streamMock,
+}));
+
 import { ImportSbaseModal } from '../ImportSbaseModal';
 import { JOBS_FLY_EVENT, claimFinishedJobs, clearTrackedJobs } from '../../../service/jobsEvents';
 
@@ -303,7 +309,7 @@ describe('ImportSbaseModal in csv format', () => {
     });
   };
 
-  it('takes several csv files, lists them, and sends them all', async () => {
+  it('takes several csv files, lists them, and offers Next (a zip still has Import Base)', async () => {
     const { container } = render(<ImportSbaseModal isOpen workspaceId="ws" format="csv" onClose={vi.fn()} onImported={vi.fn()} />);
     await pickMany(container, [new File(['Name\nA\n'], 'a.csv'), new File(['No\n1\n'], 'b.csv')]);
     await waitFor(() => expect(screen.getByText('b.csv')).toBeTruthy());
@@ -311,11 +317,18 @@ describe('ImportSbaseModal in csv format', () => {
     expect(screen.getByText(/2 files/)).toBeTruthy();
     expect(screen.getByText('Leave empty to use “Imported CSV”.')).toBeTruthy();
     expect((screen.getByLabelText(/Import attachment/) as HTMLInputElement).disabled).toBe(true);
+    expect(screen.getByText('Next')).toBeTruthy();
+    expect(screen.queryByText('Import Base')).toBeNull();
+  });
 
-    fireEvent.click(screen.getByText('Import Base'));
-    const [, files, options] = importMock.mock.calls[0];
-    expect((files as File[]).map((f) => f.name)).toEqual(['a.csv', 'b.csv']);
-    expect(options).toMatchObject({ format: 'csv' });
+  it('shows the size of each csv file and the total in KB, never as 0.0 MB', async () => {
+    const { container } = render(<ImportSbaseModal isOpen workspaceId="ws" format="csv" onClose={vi.fn()} onImported={vi.fn()} />);
+    await pickMany(container, [new File(['x'.repeat(410)], 'tiny.csv'), new File(['y'.repeat(4096)], 'small.csv')]);
+    await waitFor(() => expect(screen.getByText('small.csv')).toBeTruthy());
+    expect(screen.getByText('0.4 KB')).toBeTruthy();
+    expect(screen.getByText('4.0 KB')).toBeTruthy();
+    expect(screen.getByText(/2 files, 4\.4 KB in total/)).toBeTruthy();
+    expect(screen.queryByText(/ MB/)).toBeNull();
   });
 
   it('refuses a file that is not a csv with a message naming it, and does not list it', async () => {
@@ -594,5 +607,156 @@ describe('ImportSbaseModal tells the Jobs icon when it is closed on a running im
     } finally {
       window.removeEventListener(JOBS_FLY_EVENT, flew);
     }
+  });
+});
+
+
+describe('ImportSbaseModal reviews the loose csv files before importing', () => {
+  const previewOf = (...labels: string[]) => ({
+    columns: labels.map((label) => ({ key: label, label, sampleValue: '1', inferredFieldType: label === 'instructions' ? 'number' : 'text', inferredDefaultValue: label === 'instructions' ? '0' : '' })),
+    rows: [Object.fromEntries(labels.map((l) => [l, 'v']))],
+    totalRows: 1001,
+  });
+
+  beforeEach(() => {
+    importMock.mockReset();
+    streamMock.mockReset();
+    importMock.mockImplementation(() => new Promise(() => {}));
+    streamMock.mockImplementation(async (file: File) => (file.name === 'sources.csv' ? previewOf('id', 'instructions', 'method', 'setting') : previewOf('code', 'name')));
+  });
+
+  const open = () => render(<ImportSbaseModal isOpen workspaceId="ws" format="csv" onClose={vi.fn()} onImported={vi.fn()} />);
+
+  const toReview = async (files: File[]) => {
+    const { container } = open();
+    const input = container.querySelector('input[type="file"]') as HTMLInputElement;
+    await act(async () => { fireEvent.change(input, { target: { files } }); });
+    await waitFor(() => expect(screen.getByText('Next')).toBeTruthy());
+    fireEvent.click(screen.getByText('Next'));
+    return container;
+  };
+
+  const sources = () => new File(['id,instructions,method,setting\n1,2,3,4\n'], 'sources.csv');
+  const other = () => new File(['code,name\nx,y\n'], 'other.csv');
+
+  it('Next opens the review with a tab per file, the columns and the data, and reads every file in pieces', async () => {
+    await toReview([sources(), other()]);
+    expect(await screen.findByText('Review and clean your data')).toBeTruthy();
+    expect(screen.getAllByRole('tab')).toHaveLength(2);
+    await screen.findByText(/4 columns detected/);
+    expect(screen.getByText('Data preview')).toBeTruthy();
+    expect(streamMock).toHaveBeenCalledTimes(2);
+    // the radio is not shown in the review
+    expect(screen.queryByText('Single CSV file')).toBeNull();
+  });
+
+  it('Import Base sends only the columns that are checked, with their titles and types, per file', async () => {
+    await toReview([sources(), other()]);
+    await screen.findByText(/4 columns detected/);
+    fireEvent.click(screen.getByLabelText('Exclude setting'));
+    await waitFor(() => expect(screen.getByText(/3 columns selected for import/)).toBeTruthy());
+    await waitFor(() => expect((screen.getByText('Import Base') as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(screen.getByText('Import Base'));
+
+    const [, files, options] = importMock.mock.calls[0];
+    expect((files as File[]).map((f) => f.name)).toEqual(['sources.csv', 'other.csv']);
+    expect(options.format).toBe('csv');
+    const columns = options.config.tables['sources.csv'].columns;
+    expect(columns.map((c: { column_name: string }) => c.column_name)).toEqual(['id', 'instructions', 'method']);
+    const id = columns[0];
+    expect(id).toMatchObject({ column_name: 'id', title: 'id (1)', uidt: 'text' });
+    expect(columns[1]).toMatchObject({ column_name: 'instructions', uidt: 'number' });
+    // the other file is sent with all its columns
+    expect(options.config.tables['other.csv'].columns).toHaveLength(2);
+  });
+
+  it('sends the cleaning switches of the review: the same for every table while "All tables" is chosen', async () => {
+    await toReview([sources(), other()]);
+    await screen.findByText(/4 columns detected/);
+    expect((screen.getByLabelText('Apply Cleanup Settings to All Tables') as HTMLInputElement).checked).toBe(true);
+    fireEvent.click(screen.getByText('Trim extra spaces'));
+    fireEvent.click(screen.getByText('Remove duplicate records'));
+    await waitFor(() => expect((screen.getByText('Import Base') as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(screen.getByText('Import Base'));
+
+    const { tables } = importMock.mock.calls[0][2].config;
+    const expected = { remove_duplicate_records: true, trim_extra_spaces: true, remove_empty_rows: false };
+    expect(tables['sources.csv'].settings).toEqual(expected);
+    expect(tables['other.csv'].settings).toEqual(expected);
+  });
+
+  it('with "Apply to all tables" turned off every table keeps its own switches', async () => {
+    await toReview([sources(), other()]);
+    await screen.findByText(/4 columns detected/);
+    fireEvent.click(screen.getByText('Remove empty rows'));
+    fireEvent.click(screen.getByLabelText('Apply Cleanup Settings to All Tables'));
+    // the switches stay as they were for each file, and a change now is only for the file being looked at
+    fireEvent.click(screen.getByText('Trim extra spaces'));
+    fireEvent.click(screen.getAllByRole('tab')[1]);
+    await screen.findByText(/2 columns detected/);
+    await waitFor(() => expect((screen.getByText('Import Base') as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(screen.getByText('Import Base'));
+
+    const { tables } = importMock.mock.calls[0][2].config;
+    expect(tables['sources.csv'].settings).toEqual({ remove_duplicate_records: false, trim_extra_spaces: true, remove_empty_rows: true });
+    expect(tables['other.csv'].settings).toEqual({ remove_duplicate_records: false, trim_extra_spaces: false, remove_empty_rows: true });
+  });
+
+  it('does not import a file with no column checked, and says which file', async () => {
+    await toReview([other()]);
+    await screen.findByText(/2 columns detected/);
+    fireEvent.click(screen.getByLabelText('Exclude code'));
+    fireEvent.click(screen.getByLabelText('Exclude name'));
+    fireEvent.click(screen.getByText('Import Base'));
+    expect((await screen.findByRole('alert')).textContent).toContain('Please include at least one column of other.csv');
+    expect(importMock).not.toHaveBeenCalled();
+  });
+
+  it('Import Base waits until every file has been read', async () => {
+    let finish: (preview: unknown) => void = () => {};
+    streamMock.mockImplementation(() => new Promise((resolve) => { finish = resolve; }));
+    await toReview([sources()]);
+    expect((screen.getByText('Import Base') as HTMLButtonElement).disabled).toBe(true);
+    await act(async () => finish(previewOf('id')));
+    await waitFor(() => expect((screen.getByText('Import Base') as HTMLButtonElement).disabled).toBe(false));
+  });
+
+  it('a file that cannot be read shows its error and blocks the import', async () => {
+    streamMock.mockRejectedValue(new Error('bad quote'));
+    await toReview([sources()]);
+    expect((await screen.findByRole('alert')).textContent).toContain('sources.csv could not be read: bad quote');
+    expect((screen.getByText('Import Base') as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('Back returns to the files with them kept, and Next again does not read them twice', async () => {
+    await toReview([sources()]);
+    await screen.findByText(/4 columns detected/);
+    fireEvent.click(screen.getByText('Back'));
+    expect(screen.getByText('sources.csv')).toBeTruthy();
+    expect(screen.getByText('Name of Base')).toBeTruthy();
+    fireEvent.click(screen.getByText('Next'));
+    await screen.findByText(/4 columns detected/);
+    expect(streamMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('going Back builds a new dialog box instead of reusing the large one, so it does not shrink slowly', async () => {
+    await toReview([sources()]);
+    await screen.findByText(/4 columns detected/);
+    const reviewBox = screen.getByRole('dialog', { name: 'Review and clean your data' });
+    fireEvent.click(screen.getByText('Back'));
+    const filesBox = screen.getByRole('dialog', { name: 'Import Sereni Base CSV' });
+    expect(filesBox).not.toBe(reviewBox);
+    expect(document.body.contains(reviewBox)).toBe(false);
+  });
+
+  it('a zip has no review: Import Base starts the import with every column', async () => {
+    const { container } = open();
+    const input = container.querySelector('input[type="file"]') as HTMLInputElement;
+    await act(async () => { fireEvent.change(input, { target: { files: [new File(['x'], 'all.zip')] } }); });
+    fireEvent.click(screen.getByText('Import Base'));
+    const [, files, options] = importMock.mock.calls[0];
+    expect((files as File).name).toBe('all.zip');
+    expect(options.config).toBeUndefined();
+    expect(streamMock).not.toHaveBeenCalled();
   });
 });

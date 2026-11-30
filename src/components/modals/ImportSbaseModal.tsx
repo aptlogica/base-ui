@@ -11,8 +11,16 @@ import { InfoTip } from './InfoTip';
 import { ImportSuccessModal, type ImportSuccessSummary } from './importer/ImportSuccessModal';
 import { CSV_DIALOG_SIZE, CSV_IMPORT_SUBTITLE, CSV_IMPORT_TITLE } from './importer/CsvModeRadio';
 import { pickCsvFiles, pickCsvZip } from './importer/csvFileCheck';
+import { ImportCsvReview, type FileReview } from './importer/ImportCsvReview';
+import { buildCleanupSettings, buildImportColumns } from './importer/importPayload';
+import type { ImportCleanupOptionsState } from './importer/ImportCleanupOptions';
+import { formatFileSizeKb } from './importer/importFileSize';
+import { buildImportPreviewStreaming, buildInitialMappings } from './importer/importPreviewBuilder';
+import type { ImportColumnMapping, ImportCsvConfig } from './importer/ImportTypes';
 import { buildFailedImportLog } from './importer/importErrorLog';
 import { announceJobInBackground, trackJob } from '../../service/jobsEvents';
+
+const NO_CLEANUP: ImportCleanupOptionsState = { removeDuplicateRecords: false, trimExtraSpaces: false, removeEmptyRows: false };
 
 interface ImportSbaseModalProps {
   isOpen: boolean;
@@ -54,6 +62,16 @@ export const ImportSbaseModal: React.FC<ImportSbaseModalProps> = ({ isOpen, work
   const [file, setFile] = useState<File | null>(null);
   // a csv import also takes several loose .csv files (instead of a zip): they are listed here, and file stays empty
   const [csvFiles, setCsvFiles] = useState<File[]>([]);
+  // The Multiple CSV option has a second step that reviews each loose .csv file: the columns to import and their settings
+  const [step, setStep] = useState<'pick' | 'review'>('pick');
+  const [reviews, setReviews] = useState<FileReview[]>([]);
+  const [selectedReview, setSelectedReview] = useState('');
+  const [reviewError, setReviewError] = useState('');
+  // The cleaning switches of the review: one set for every file while "Apply to all tables" is on, otherwise one per file
+  const [applyToAll, setApplyToAll] = useState(true);
+  const [sharedCleanup, setSharedCleanup] = useState<ImportCleanupOptionsState>(NO_CLEANUP);
+  const [cleanupByFile, setCleanupByFile] = useState<Record<string, ImportCleanupOptionsState>>({});
+  const readAbortRef = useRef<AbortController | null>(null);
   const [title, setTitle] = useState('');
   const [includeData, setIncludeData] = useState(true);
   const [includeAttachments, setIncludeAttachments] = useState(true);
@@ -88,6 +106,7 @@ export const ImportSbaseModal: React.FC<ImportSbaseModalProps> = ({ isOpen, work
       : '';
 
   const resetForm = () => {
+    readAbortRef.current?.abort(); setStep('pick'); setReviews([]); setSelectedReview(''); setReviewError(''); setApplyToAll(true); setSharedCleanup(NO_CLEANUP); setCleanupByFile({});
     setFile(null); setCsvFiles([]); setTitle(''); setIncludeData(true); setIncludeAttachments(true); setIncludeAutomations(false); setIncludeSystemColumns(false); setDragging(false); setFileError(''); setPhase('pick'); setPercent(0); setJob(null); setError(''); setProblems([]);;
   };
 
@@ -143,8 +162,103 @@ export const ImportSbaseModal: React.FC<ImportSbaseModalProps> = ({ isOpen, work
   };
 
   const removeCsv = (index: number) => {
+    const removed = csvFiles[index];
     setCsvFiles((prev) => prev.filter((_, i) => i !== index));
+    if (removed) setReviews((prev) => prev.filter((r) => r.file !== removed));
     setFileError('');
+  };
+
+  // Next: every loose .csv file is read in pieces (any size) for its review; the files that were already read are kept
+  const startReview = () => {
+    setReviewError('');
+    const known = new Map(reviews.map((r) => [r.file, r]));
+    const next: FileReview[] = csvFiles.map((f) => known.get(f) ?? { file: f, status: 'reading', bytesRead: 0 });
+    setReviews(next);
+    setSelectedReview((current) => (next.some((r) => r.file.name === current) ? current : next[0]?.file.name ?? ''));
+    setStep('review');
+
+    const toRead = next.filter((r) => r.status === 'reading').map((r) => r.file);
+    if (toRead.length === 0) return;
+    readAbortRef.current?.abort();
+    const controller = new AbortController();
+    readAbortRef.current = controller;
+    const update = (f: File, patch: Partial<FileReview>) =>
+      setReviews((prev) => prev.map((r) => (r.file === f ? { ...r, ...patch } : r)));
+    void (async () => {
+      for (const f of toRead) {
+        try {
+          const preview = await buildImportPreviewStreaming(f, {
+            signal: controller.signal,
+            onProgress: (bytesRead) => update(f, { bytesRead }),
+          });
+          update(f, { status: 'ready', bytesRead: f.size, preview, mappings: buildInitialMappings(preview) });
+        } catch (e: any) {
+          if (e?.name === 'AbortError') return;
+          update(f, { status: 'error', error: e?.message || 'Failed to read the file' });
+        }
+      }
+    })();
+  };
+
+  const changeMapping = (fileName: string, key: string, patch: Partial<ImportColumnMapping>) => {
+    setReviews((prev) =>
+      prev.map((r) => {
+        if (r.file.name !== fileName || !r.mappings) return r;
+        const before = r.mappings[key];
+        return {
+          ...r,
+          mappings: {
+            ...r.mappings,
+            [key]: {
+              sourceName: before?.sourceName || key,
+              include: before?.include ?? true,
+              fieldType: before?.fieldType || 'text',
+              defaultValue: before?.defaultValue || '',
+              ...patch,
+            },
+          },
+        };
+      })
+    );
+    setReviewError('');
+  };
+
+  const cleanupOf = (fileName: string): ImportCleanupOptionsState =>
+    applyToAll ? sharedCleanup : cleanupByFile[fileName] ?? NO_CLEANUP;
+
+  const changeCleanup = (fileName: string, next: ImportCleanupOptionsState) => {
+    if (applyToAll) setSharedCleanup(next);
+    else setCleanupByFile((prev) => ({ ...prev, [fileName]: next }));
+  };
+
+  // Turning "Apply to all tables" on gives every file the switches of the file being looked at; turning it off lets every
+  // file keep the switches it has now, to be changed on its own
+  const changeApplyToAll = (value: boolean) => {
+    if (value) {
+      setSharedCleanup(cleanupOf(selectedReview));
+    } else {
+      setCleanupByFile(Object.fromEntries(reviews.map((r) => [r.file.name, sharedCleanup])));
+    }
+    setApplyToAll(value);
+  };
+
+  // Import Base of the review: every file must be read, and keep at least one column; the columns chosen go to the server
+  const importReviewed = () => {
+    if (reviews.some((r) => r.status !== 'ready')) {
+      setReviewError('Wait until every file has been read, or go back and remove the file that cannot be read.');
+      return;
+    }
+    const config: ImportCsvConfig = { tables: {} };
+    for (const r of reviews) {
+      const columns = buildImportColumns(r.preview, r.mappings ?? {});
+      if (columns.length === 0) {
+        setSelectedReview(r.file.name);
+        setReviewError(`Please include at least one column of ${r.file.name} before importing.`);
+        return;
+      }
+      config.tables[r.file.name] = { columns, settings: buildCleanupSettings(cleanupOf(r.file.name)) };
+    }
+    void start(config);
   };
 
   const looseCsv = isCsv && csvFiles.length > 0;
@@ -155,9 +269,9 @@ export const ImportSbaseModal: React.FC<ImportSbaseModalProps> = ({ isOpen, work
   const defaultBaseName = !isFlat ? '' : csvFiles.length > 1 ? 'Imported CSV' : baseNameFromFile(file?.name || csvFiles[0]?.name || '');
   const attachmentsOff = looseCsv || (isFlat && !includeData);
   const chosenName = file?.name || (looseCsv ? csvFiles.map((f) => f.name).join(', ') : undefined);
-  const csvTotalMb = csvFiles.reduce((sum, f) => sum + f.size, 0) / 1024 / 1024;
+  const csvTotalBytes = csvFiles.reduce((sum, f) => sum + f.size, 0);
 
-  const start = async () => {
+  const start = async (config?: ImportCsvConfig) => {
     if (!hasFile || !workspaceId || nameError) return;
     const controller = new AbortController();
     abortRef.current = controller;
@@ -170,7 +284,7 @@ export const ImportSbaseModal: React.FC<ImportSbaseModalProps> = ({ isOpen, work
       const finished = await importBaseFromSbase(
         workspaceId,
         looseCsv ? csvFiles : (file as File),
-        { title, includeData, includeAttachments: includeAttachments && !attachmentsOff, includeAutomations: !isFlat && includeAutomations, includeSystemColumns: !isFlat && includeData && includeSystemColumns, format },
+        { title, includeData, includeAttachments: includeAttachments && !attachmentsOff, includeAutomations: !isFlat && includeAutomations, includeSystemColumns: !isFlat && includeData && includeSystemColumns, format, ...(config ? { config } : {}) },
         (value) => { if (attached()) setPercent(value); },
         controller.signal,
         (started) => {
@@ -263,12 +377,72 @@ export const ImportSbaseModal: React.FC<ImportSbaseModalProps> = ({ isOpen, work
     return <ImportSuccessModal open summary={summary} onClose={close} onRetry={() => setPhase('pick')} />;
   }
 
+  // The second step of the Multiple CSV option: the review of each file (large layout, as the Single review)
+  if (isCsv && step === 'review' && phase === 'pick') {
+    const allReady = reviews.length > 0 && reviews.every((r) => r.status === 'ready');
+    return (
+      <div className="bg-modal-backdrop" onKeyDown={(e) => e.key === 'Escape' && close()}>
+        {/* its own key: going between this step and the files step builds a new box, so the dialog does not slowly grow or shrink between the two sizes */}
+        <div
+          key="review-step"
+          className="bg-(--color-card) border border-(--color-border-primary) rounded-xl shadow-2xl w-[94vw] max-w-[1500px] h-[90vh] flex flex-col relative overflow-hidden"
+          role="dialog"
+          aria-label="Review and clean your data"
+        >
+          <div className="flex items-center justify-between p-4 border-b shrink-0">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-10 h-10 bg-brand-100 text-brand-800 rounded-xl flex items-center justify-center shrink-0">
+                <Upload className="text-green-600 h-5 w-5" />
+              </div>
+              <div className="min-w-0">
+                <h2 className="text-xl font-semibold text-primary truncate">Review and clean your data</h2>
+                <p className="text-sm text-secondary truncate">Check each file, choose which columns to import, and fix any columns. The import runs in the background.</p>
+              </div>
+            </div>
+            <button onClick={close} className="w-8 h-8 rounded-xl hover:bg-gray-100 flex items-center justify-center shrink-0" aria-label="Close">
+              <X className="text-gray-400 h-5 w-5" />
+            </button>
+          </div>
+
+          <ImportCsvReview
+            reviews={reviews}
+            selectedName={selectedReview}
+            onSelect={setSelectedReview}
+            onMappingChange={changeMapping}
+            cleanupOf={cleanupOf}
+            onCleanupChange={changeCleanup}
+            applyToAll={applyToAll}
+            onApplyToAllChange={changeApplyToAll}
+          />
+
+          <div className="flex items-center justify-between gap-3 p-4 border-t shrink-0">
+            <p className="text-xs min-w-0 truncate" role={reviewError ? 'alert' : undefined}>
+              {reviewError ? <span className="text-red-600">{reviewError}</span> : <span className="text-secondary">Import runs as a background job. You can minimize this dialog and follow it in Jobs.</span>}
+            </p>
+            <div className="flex items-center gap-3 shrink-0">
+              <button type="button" onClick={close} className="px-8 py-2 rounded-xl border bg-card hover:bg-gray-50 text-gray-700">Cancel</button>
+              <button type="button" onClick={() => { setReviewError(''); setStep('pick'); }} className="px-8 py-2 rounded-xl border bg-card hover:bg-gray-50 text-gray-700">Back</button>
+              <button
+                type="button"
+                onClick={importReviewed}
+                disabled={!allReady || !workspaceId || !!nameError}
+                className="px-8 py-2 rounded-xl btn-primary font-medium disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                Import Base
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   // The CSV Single / Multiple dialog look (shared header, size, radio) is only for choosing a file; a running import looks as it always did
   const csvPick = !!modeSwitcher && phase === 'pick';
 
   return (
     <div className="bg-modal-backdrop" onKeyDown={(e) => e.key === 'Escape' && close()}>
-      <div className={`bg-modal max-w-lg! p-0! flex flex-col relative overflow-hidden ${csvPick ? CSV_DIALOG_SIZE : ''}`} role="dialog" aria-label={isCsv ? 'Import Sereni Base CSV' : isXlsx ? 'Import Sereni Base Excel' : isJson ? 'Import Sereni Base JSON' : 'Import Sereni Base'}>
+      <div key={csvPick ? 'files-step' : 'other-step'} className={`bg-modal max-w-lg! p-0! flex flex-col relative overflow-hidden ${csvPick ? CSV_DIALOG_SIZE : ''}`} role="dialog" aria-label={isCsv ? 'Import Sereni Base CSV' : isXlsx ? 'Import Sereni Base Excel' : isJson ? 'Import Sereni Base JSON' : 'Import Sereni Base'}>
         <div className="flex items-center justify-between p-4 border-b shrink-0">
           <div className="flex items-center gap-3 min-w-0">
             {csvPick && (
@@ -328,7 +502,7 @@ export const ImportSbaseModal: React.FC<ImportSbaseModalProps> = ({ isOpen, work
                 ) : file ? (
                   <>
                     <span className="text-sm text-gray-700 font-medium">{file.name}</span>
-                    <span className="text-xs text-gray-500">{(file.size / 1024 / 1024).toFixed(1)} MB</span>
+                    <span className="text-xs text-gray-500">{formatFileSizeKb(file.size)}</span>
                   </>
                 ) : (
                   <>
@@ -349,14 +523,14 @@ export const ImportSbaseModal: React.FC<ImportSbaseModalProps> = ({ isOpen, work
                       <li key={f.name} className="flex items-center gap-2 text-sm text-gray-700 border rounded-lg px-3 py-1.5">
                         <FileText className="w-4 h-4 text-green-600 shrink-0" />
                         <span className="truncate flex-1">{f.name}</span>
-                        <span className="text-xs text-gray-500 shrink-0">{(f.size / 1024).toFixed(f.size < 1024 * 100 ? 1 : 0)} KB</span>
+                        <span className="text-xs text-gray-500 shrink-0">{formatFileSizeKb(f.size)}</span>
                         <button type="button" onClick={() => removeCsv(i)} className="w-6 h-6 rounded hover:bg-gray-100 flex items-center justify-center shrink-0" aria-label={`Remove ${f.name}`}>
                           <X className="w-3.5 h-3.5 text-gray-500" />
                         </button>
                       </li>
                     ))}
                   </ul>
-                  <span className="text-xs text-gray-500">{csvFiles.length} {csvFiles.length === 1 ? 'file' : 'files'}, {csvTotalMb.toFixed(1)} MB in total</span>
+                  <span className="text-xs text-gray-500">{csvFiles.length} {csvFiles.length === 1 ? 'file' : 'files'}, {formatFileSizeKb(csvTotalBytes)} in total</span>
                 </div>
               )}
 
@@ -444,11 +618,11 @@ export const ImportSbaseModal: React.FC<ImportSbaseModalProps> = ({ isOpen, work
           {phase === 'pick' && (
             <button
               type="button"
-              onClick={start}
+              onClick={looseCsv ? startReview : () => void start()}
               disabled={!hasFile || !workspaceId || !!nameError}
               className="px-10 py-2 rounded-xl btn-primary font-medium disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              Import Base
+              {looseCsv ? 'Next' : 'Import Base'}
             </button>
           )}
         </div>

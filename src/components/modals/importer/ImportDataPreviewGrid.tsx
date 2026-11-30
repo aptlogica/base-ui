@@ -12,15 +12,31 @@ type Props = {
   mappings: Record<string, ImportColumnMapping>;
   removeDuplicateRecords?: boolean;
   removeEmptyRows?: boolean;
+  /**
+   * Fill the height of the box the grid is in (the box must have a height), and scroll the rows inside it. The Single review
+   * does not use it: its height is worked out from the window for its own layout.
+   */
+  fillHeight?: boolean;
 };
 
 export const ImportDataPreviewGrid: React.FC<Props> = ({
   preview,
   mappings,
   removeDuplicateRecords = false,
-  removeEmptyRows = false
+  removeEmptyRows = false,
+  fillHeight = false,
 }) => {
+  // A preview of a large file holds only its first rows but has counted the whole file for each combination of the two
+  // row switches (see ImportPreview.cleaned): it shows that view. Otherwise the rows held are all the rows, and they are
+  // cleaned here.
+  const cleanedView = useMemo(() => {
+    if (!preview.cleaned) return null;
+    const key = removeEmptyRows ? (removeDuplicateRecords ? 'both' : 'empty') : removeDuplicateRecords ? 'duplicates' : 'plain';
+    return preview.cleaned[key];
+  }, [preview.cleaned, removeDuplicateRecords, removeEmptyRows]);
+
   const filteredRows = useMemo(() => {
+    if (cleanedView) return cleanedView.rows;
     const rows = preview.rows ?? [];
     const seen = new Set<string>();
 
@@ -37,15 +53,18 @@ export const ImportDataPreviewGrid: React.FC<Props> = ({
       }
       return true;
     })
-  }, [preview.rows, preview.columns, removeDuplicateRecords, removeEmptyRows]);
+  }, [cleanedView, preview.rows, preview.columns, removeDuplicateRecords, removeEmptyRows]);
 
   const visibleColumns = useMemo(() => {
     return preview.columns.filter((c) => mappings[c.key]?.include !== false);
   }, [preview.columns, mappings]);
 
   const previewRows = useMemo(() => filteredRows.slice(0, 100), [filteredRows]);
-  const filteredTotalRows = filteredRows.length;
   const totalRows = preview.totalRows ?? preview.rows.length;
+  // How many rows the file has with the switches applied. A preview of a large file counted them over the whole file;
+  // otherwise the rows held are all the rows.
+  const cleaning = removeDuplicateRecords || removeEmptyRows;
+  const filteredTotalRows = cleanedView ? cleanedView.count : cleaning ? filteredRows.length : Math.max(filteredRows.length, totalRows);
 
   const formatCell = (value: unknown) => {
     const text = stringifyImportCellValue(value).trim();
@@ -54,15 +73,15 @@ export const ImportDataPreviewGrid: React.FC<Props> = ({
   };
 
   return (
-    <div className="bg-card overflow-hidden h-full">
-      <div className="mb-3">
+    <div className={fillHeight ? 'bg-card h-full flex flex-col min-h-0' : 'bg-card overflow-hidden h-full'}>
+      <div className="mb-3 shrink-0">
         <div className="text-sm font-semibold text-primary">Data preview</div>
         <div className="text-xs text-secondary mt-1">
           Showing {previewRows.length.toLocaleString()} of {filteredTotalRows.toLocaleString()} rows <Dot className="h-8 w-8 inline-block" /> {totalRows.toLocaleString()} total records in CSV file.
         </div>
       </div>
 
-      <div className="border rounded-xl overflow-auto lg:h-[calc(100vh-243px)] xl:h-[calc(100vh-280px)]">
+      <div className={fillHeight ? 'border rounded-xl overflow-auto flex-1 min-h-0 max-h-[60vh] lg:max-h-none' : 'border rounded-xl overflow-auto lg:h-[calc(100vh-243px)] xl:h-[calc(100vh-280px)]'}>
         <table className="min-w-full table-fixed text-sm">
           <thead className="sticky top-0 bg-gray-100 border-b">
             <tr>

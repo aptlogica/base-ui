@@ -13,8 +13,9 @@ import { ImportDataPreviewGrid } from './importer/ImportDataPreviewGrid';
 import { CSV_DIALOG_SIZE, CSV_IMPORT_SUBTITLE, CSV_IMPORT_TITLE } from './importer/CsvModeRadio';
 import { ImportCleanupOptions } from './importer/ImportCleanupOptions';
 import type { ImportCleanupOptionsState } from './importer/ImportCleanupOptions';
-import { avoidSystemColumnTitle, buildImportPreview, buildInitialMappings } from './importer/importPreviewBuilder';
-import { getImportFieldMeta, normalizeImportFieldType } from './importer/importFieldConfig';
+import { buildImportPreview, buildInitialMappings } from './importer/importPreviewBuilder';
+import { buildImportPayload } from './importer/importPayload';
+import { formatFileSizeKb } from './importer/importFileSize';
 import { useImportData } from '../../hooks/useApi';
 import { useLocation, useNavigate } from 'react-router-dom';
 
@@ -83,54 +84,6 @@ const getFileUploadStateClass = (isDragOver: boolean, fileError: string | null, 
 };
 
 type ImportUiStep = 'select' | 'review';
-
-const normalizeDefaultValue = (fieldType: string, value: string): string => {
-  const normalizedType = normalizeImportFieldType(fieldType);
-
-  if (normalizedType === 'boolean') {
-    return value === 'true' || value === '1' || value.toLowerCase() === 'yes' ? 'true' : 'false';
-  }
-
-  if (normalizedType === 'rating') {
-    const parsed = Number.parseInt(value, 10);
-    return Number.isFinite(parsed) ? String(Math.max(0, Math.min(parsed, 5))) : '0';
-  }
-
-  return value;
-};
-
-const buildFieldMeta = (fieldType: string, defaultValue: string): Record<string, unknown> => {
-  const normalizedType = normalizeImportFieldType(fieldType);
-  const baseMeta = { ...getImportFieldMeta(normalizedType) };
-
-  if (normalizedType === 'boolean') {
-    return {
-      ...baseMeta,
-      defaultValue: defaultValue === 'true',
-    };
-  }
-
-  if (normalizedType === 'rating') {
-    const parsed = Number.parseInt(defaultValue, 10);
-    const ratingDefault = Number.isFinite(parsed) ? Math.max(0, Math.min(parsed, 5)) : 0;
-    return {
-      ...baseMeta,
-      ratingDefault,
-      // The backend only reads defaultValue; 0 means no default
-      ...(ratingDefault > 0 ? { defaultValue: ratingDefault } : {}),
-    };
-  }
-
-  // Add default value to meta for all other field types
-  if (defaultValue) {
-    return {
-      ...baseMeta,
-      defaultValue,
-    };
-  }
-
-  return baseMeta;
-};
 
 export const ImportModal: React.FC<ImportModalProps> = ({
   isOpen,
@@ -211,27 +164,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
     }
   }, [isOpen]);
 
-  const buildImportPayload = (): ImportPayload => {
-    const includedColumns = preview?.columns.filter((column) => mappings[column.key]?.include !== false) || [];
-
-    return {
-      settings: {
-        remove_duplicate_records: cleanupOptions.removeDuplicateRecords,
-        trim_extra_spaces: cleanupOptions.trimExtraSpaces,
-        remove_empty_rows: cleanupOptions.removeEmptyRows,
-      },
-      columns: includedColumns.map((column) => {
-        const mapping = mappings[column.key];
-        const fieldType = normalizeImportFieldType(mapping?.fieldType || 'text');
-        return {
-          column_name: column.label,
-          title: avoidSystemColumnTitle(mapping?.sourceName || column.label),
-          uidt: fieldType,
-          meta: buildFieldMeta(fieldType, normalizeDefaultValue(fieldType, mapping?.defaultValue || '')),
-        };
-      }),
-    };
-  };
+  const buildPayload = (): ImportPayload => buildImportPayload(preview, mappings, cleanupOptions);
 
   const formatFileSize = (bytes: number): string => {
     if (bytes === 0) return '0 Bytes';
@@ -360,7 +293,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
     }
 
     try {
-      const payload = buildImportPayload();
+      const payload = buildPayload();
       if (isSubmittingRef.current || isSubmitting || importTableMutation.isPending) {
         return;
       }
@@ -450,6 +383,8 @@ export const ImportModal: React.FC<ImportModalProps> = ({
   const fileUploadStateClass = getFileUploadStateClass(isDragOver, fileError, selectedFile);
   // In the CSV Single / Multiple dialog the first step is as small as the zip popup, so switching the radio does not resize it
   const compact = !!modeSwitcher && uiStep === 'select';
+  // The review has one fixed size, so unchecking columns (a narrower table) does not make the dialog shrink
+  const reviewing = uiStep === 'review';
 
   return (
     <div // NOSONAR
@@ -466,7 +401,9 @@ export const ImportModal: React.FC<ImportModalProps> = ({
         }}
       />
       <div // NOSONAR
-        className={`bg-(--color-card) border border-(--color-border-primary) rounded-xl shadow-2xl ${compact ? CSV_DIALOG_SIZE : 'max-w-[94vw]'} max-h-[94vh] flex flex-col relative overflow-hidden transform transition-all duration-200`}
+        // its own key per step: going between the steps builds a new box, so the dialog does not slowly grow or shrink
+        key={reviewing ? 'review-step' : 'select-step'}
+        className={`bg-(--color-card) border border-(--color-border-primary) rounded-xl shadow-2xl ${compact ? CSV_DIALOG_SIZE : reviewing ? 'w-[94vw] max-w-[1500px] h-[90vh]' : 'max-w-[94vw]'} max-h-[94vh] flex flex-col relative overflow-hidden transform transition-all duration-200`}
         onClick={(e) => e.stopPropagation()}
         onKeyDown={(e) => e.stopPropagation()}
       >
@@ -513,7 +450,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
               : 'overflow-y-auto overflow-x-hidden'
             }`}
         >
-          <div className={uiStep === 'review' ? 'flex-1 grid grid-cols-1 gap-6 lg:gap-0 lg:min-h-0 lg:grid-cols-[44%_56%]' : 'p-4 flex flex-col gap-y-4 overflow-y-auto overflow-x-hidden'}>
+          <div className={uiStep === 'review' ? 'flex-1 grid grid-cols-1 gap-6 lg:gap-0 lg:min-h-0 lg:grid-cols-[44%_56%] lg:grid-rows-[minmax(0,1fr)]' : 'p-4 flex flex-col gap-y-4 overflow-y-auto overflow-x-hidden'}>
             {uiStep === 'review' ? (
               <>
                 {/* Left: Column Mapping + Cleanup - independently scrollable */}
@@ -542,14 +479,14 @@ export const ImportModal: React.FC<ImportModalProps> = ({
                 </div>
 
                 {/* Right: Preview - independently scrollable */}
-                <div className="p-6 relative z-0 bg-(--color-card) border-t lg:border-t-0 lg:min-h-0 lg:overflow-y-auto lg:overflow-x-hidden">
+                <div className="p-6 relative z-0 bg-(--color-card) border-t lg:border-t-0 min-h-0 flex flex-col overflow-hidden">
                   {preview ? (
                     <ImportDataPreviewGrid
                       preview={preview}
                       mappings={mappings}
                       removeDuplicateRecords={cleanupOptions.removeDuplicateRecords}
                       removeEmptyRows={cleanupOptions.removeEmptyRows}
-
+                      fillHeight
                     />
                   ) : (
                     <div className="border rounded-xl bg-card p-4 text-sm text-secondary">Loading preview...</div>
@@ -594,7 +531,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
                         </div>
                         <div className="flex flex-col gap-y-1">
                           <div className="text-sm font-semibold text-primary">{selectedFile.name}</div>
-                          <div className="text-xs text-secondary">{formatFileSize(selectedFile.size)}</div>
+                          <div className="text-xs text-secondary">{formatFileSizeKb(selectedFile.size)}</div>
                         </div>
                         <button
                           type="button"
