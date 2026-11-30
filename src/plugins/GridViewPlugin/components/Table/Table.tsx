@@ -1190,7 +1190,7 @@ export const Table: React.FC<TableProps> = ({
   const getColumnHeaderClassName = useCallback((column: ColumnConfig, index: number) => {
     const isEditing = editModalOpen && editColumnIndex === index;
     const isNew = (column as any).isNew !== undefined && (column as any).isNew;
-    const isLocked = column.isSystem || isAutoUuidColumn(column);
+    const isLocked = Boolean(column.isSystem);
     const isDragging = dragColumnIndex === index;
     const isHovering = hoverColumnIndex === index;
     return [
@@ -1213,7 +1213,7 @@ export const Table: React.FC<TableProps> = ({
     const isPinned = pinnedColumnIds.includes(columnIdentity);
     const isLastPinned = isPinned && lastPinnedColumnId === columnIdentity;
     const isEditing = editModalOpen && editColumnIndex === index;
-    const isLocked = column.isSystem || isAutoUuidColumn(column);
+    const isLocked = Boolean(column.isSystem);
 
     const handleColumnContextMenu = (e: React.MouseEvent) => {
       if (column.isSystem || column.system || isPrimaryIdColumn(column)) {
