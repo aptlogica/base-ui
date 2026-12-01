@@ -16,7 +16,7 @@ export const CSV_IMPORT_TITLE = 'Import CSV';
 export const CSV_IMPORT_SUBTITLE = 'Import one CSV file, or a .zip of several CSV files.';
 
 /** One size for the CSV dialog in both modes (and for its first step), so switching the radio does not resize it */
-export const CSV_DIALOG_SIZE = 'w-[32rem] max-w-[94vw] min-h-[620px] max-h-[94vh]';
+export const CSV_DIALOG_SIZE = 'w-[32rem] max-w-[94vw] h-[620px] max-h-[94vh]';
 
 const OPTIONS: { id: CsvImportMode; label: string }[] = [
   { id: 'single', label: 'Single CSV file' },

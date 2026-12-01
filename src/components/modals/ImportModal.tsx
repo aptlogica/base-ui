@@ -4,10 +4,11 @@
 // Support: support@aptlogica.com | support@serenibase.com
 /* eslint-disable sonarjs/cognitive-complexity */
 import React, { useState, useRef, useEffect } from 'react';
-import { Upload, X, Loader2, FileText } from 'lucide-react';
+import { Upload, X, Loader2, FileText, ArrowLeft } from 'lucide-react';
 import { useToast } from '../common/Toast';
 import { validateTableName } from '../../utils/nameValidation';
 import type { ImportColumnMapping, ImportPreview, ImportPayload } from './importer/ImportTypes';
+import { findColumnTitleProblem } from './importer/importColumnTitle';
 import { ImportColumnMapper } from './importer/ImportColumnMapper';
 import { ImportDataPreviewGrid } from './importer/ImportDataPreviewGrid';
 import { CSV_DIALOG_SIZE, CSV_IMPORT_SUBTITLE, CSV_IMPORT_TITLE } from './importer/CsvModeRadio';
@@ -29,6 +30,8 @@ interface ImportModalProps {
   existingTables?: any[];
   /** Optional: shown under the header on the first step (the CSV Single / Multiple radio). Not shown on the review step. */
   modeSwitcher?: React.ReactNode;
+  /** Optional: shows a back arrow on the first step, to go back to the choice of what to import */
+  onBack?: () => void;
 }
 
 const IMPORT_CONFIG = {
@@ -94,6 +97,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
   workspaceId,
   existingTables = [],
   modeSwitcher,
+  onBack,
 }) => {
   const [uiStep, setUiStep] = useState<ImportUiStep>('select');
   const [title, setTitle] = useState('');
@@ -292,6 +296,12 @@ export const ImportModal: React.FC<ImportModalProps> = ({
       return;
     }
 
+    const titleProblem = findColumnTitleProblem(preview, mappings);
+    if (titleProblem) {
+      setError(titleProblem);
+      return;
+    }
+
     try {
       const payload = buildPayload();
       if (isSubmittingRef.current || isSubmitting || importTableMutation.isPending) {
@@ -410,6 +420,11 @@ export const ImportModal: React.FC<ImportModalProps> = ({
         {/* Header */}
         <div className="flex items-center justify-between p-4 border-b shrink-0">
           <div className="flex items-center gap-3 min-w-0">
+            {onBack && uiStep === 'select' && !isImporting && (
+              <button type="button" onClick={onBack} className="w-8 h-8 rounded-xl hover:bg-gray-100 flex items-center justify-center shrink-0 cursor-pointer" aria-label="Back to import types" title="Back">
+                <ArrowLeft className="text-gray-500 h-5 w-5" />
+              </button>
+            )}
             <div className="w-10 h-10 bg-brand-100 text-brand-800 rounded-xl flex items-center justify-center shrink-0">
               <Upload className="text-green-600 h-5 w-5" />
             </div>

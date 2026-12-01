@@ -31,6 +31,8 @@ type Props = {
   selectedName: string;
   /** What the tables are called in the tab row: "FILES" for CSV files, "SHEETS" for a workbook */
   unitLabel?: string;
+  /** Leave out the tab row while there is only one table: a tab that says "FILES (1)" tells nothing */
+  hideSingleTab?: boolean;
   onSelect: (fileName: string) => void;
   onMappingChange: (fileName: string, key: string, patch: Partial<ImportColumnMapping>) => void;
   /** The cleaning switches of a file (the shared ones while they apply to all tables) */
@@ -45,14 +47,14 @@ type Props = {
  * The review of the Multiple CSV import: a tab per file, and for the selected file the columns to import (the include
  * checkbox, title, type and default value, as in the Single review) and the first rows of the data.
  */
-export const ImportCsvReview: React.FC<Props> = ({ reviews, selectedName, unitLabel = 'FILES', onSelect, onMappingChange, cleanupOf, onCleanupChange, applyToAll, onApplyToAllChange }) => {
+export const ImportCsvReview: React.FC<Props> = ({ reviews, selectedName, unitLabel = 'FILES', hideSingleTab = false, onSelect, onMappingChange, cleanupOf, onCleanupChange, applyToAll, onApplyToAllChange }) => {
   const selected = reviews.find((r) => r.name === selectedName) ?? reviews[0];
 
   return (
     <div className="flex flex-col flex-1 min-h-0">
       {/* Browser-style tabs: the selected one is joined to the panel below it. The scroller sits 1px over the line of the
           bar so the selected tab can cover that line (a scroller clips whatever leaves it, so it cannot be done from the tab) */}
-      <div className="shrink-0 border-b bg-gray-50">
+      {!(hideSingleTab && reviews.length === 1) && <div className="shrink-0 border-b bg-gray-50">
         <div className="flex items-end gap-1 px-4 pt-3 overflow-x-auto -mb-px" role="tablist" aria-label="Files">
           <span className="self-center pb-2 pr-2 text-xs font-semibold text-secondary shrink-0">{unitLabel} ({reviews.length})</span>
           {reviews.map((review) => {
@@ -85,7 +87,7 @@ export const ImportCsvReview: React.FC<Props> = ({ reviews, selectedName, unitLa
             );
           })}
         </div>
-      </div>
+      </div>}
 
       {selected?.status === 'ready' && selected.preview && selected.mappings ? (
         <div className="flex-1 grid grid-cols-1 gap-6 lg:gap-0 min-h-0 overflow-y-auto lg:overflow-hidden lg:grid-cols-[44%_56%] lg:grid-rows-[minmax(0,1fr)]">

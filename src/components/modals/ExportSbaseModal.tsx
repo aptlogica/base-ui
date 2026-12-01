@@ -190,7 +190,7 @@ export const ExportSbaseModal: React.FC<ExportSbaseModalProps> = ({ isOpen, base
         <div className="flex items-center justify-between p-4 border-b shrink-0">
           <div className="min-w-0">
             <h2 className="text-xl font-semibold text-primary truncate">Export “{baseTitle}”</h2>
-            <p className="text-sm text-secondary truncate">Choose the tables and what to include ({isCsv ? '.csv' : isXlsx ? '.xlsx' : isJson ? '.json' : '.sbase'}).</p>
+            <p className="text-[12px] text-secondary truncate">Choose the tables and what to include ({isCsv ? '.csv' : isXlsx ? '.xlsx' : isJson ? '.json' : '.sbase'}).</p>
           </div>
           <button onClick={onClose} className="w-8 h-8 rounded-xl hover:bg-gray-100 flex items-center justify-center shrink-0" aria-label="Close">
             <X className="text-gray-400 h-5 w-5" />
@@ -216,7 +216,7 @@ export const ExportSbaseModal: React.FC<ExportSbaseModalProps> = ({ isOpen, base
             <div className="py-2 text-sm text-gray-500">No tables found in this base.</div>
           ) : (
             <div className="flex flex-col gap-y-2.5">
-              <label className="flex items-center gap-2.5 text-sm text-gray-800 cursor-pointer select-none">
+              <label className="flex items-center gap-2.5 text-xs text-gray-800 cursor-pointer select-none">
                 <input
                   type="checkbox"
                   checked={allSelected}
@@ -224,8 +224,8 @@ export const ExportSbaseModal: React.FC<ExportSbaseModalProps> = ({ isOpen, base
                   onChange={toggleSelectAll}
                   className="rounded h-4 w-4"
                 />
-                <span className="font-medium">Select all</span>
-                <span className="text-gray-500">({selectedCount} of {tables.length} tables selected)</span>
+                <span className="text-sm font-medium">Select all</span>
+                <span className="text-gray-500 text-[12px]">({selectedCount} of {tables.length} tables selected)</span>
               </label>
               {visibleTables.length === 0 && <p className="text-sm text-gray-500">No table matches “{search}”.</p>}
               {visibleTables.map((t) => {

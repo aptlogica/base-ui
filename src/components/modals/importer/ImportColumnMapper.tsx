@@ -9,6 +9,7 @@ import AdvancedDropdown from '../../common/dropdown/AdvancedDropdown';
 import { DefaultValueEditor } from './DefaultValueEditor';
 import { getAllowedImportFieldOptions } from './importFieldConfig';
 import { getSingleDropdownValue } from './importDropdownValue';
+import { MAX_COLUMN_TITLE_LENGTH, validateColumnTitle } from './importColumnTitle';
 
 type Props = {
   preview: ImportPreview;
@@ -19,7 +20,7 @@ type Props = {
 export const ImportColumnMapper: React.FC<Props> = ({ preview, mappings, onChange }) => {
   const columns = preview.columns;
   const includedCount = columns.filter((col) => mappings[col.key]?.include !== false).length;
-  const rowTemplate = 'grid-cols-[20px_minmax(0,1fr)_minmax(0,0.9fr)_minmax(0,0.95fr)_minmax(0,0.9fr)] items-center';
+  const rowTemplate = 'grid-cols-[20px_minmax(0,0.85fr)_minmax(0,1.6fr)_minmax(0,0.85fr)_minmax(0,0.85fr)] items-center';
   const fieldTypeOptions = useMemo(
     () =>
       getAllowedImportFieldOptions().map((ft) => ({
@@ -39,7 +40,7 @@ export const ImportColumnMapper: React.FC<Props> = ({ preview, mappings, onChang
         </div>
       </div>
 
-      <div className={`grid border-t border-x ${rowTemplate} text-xs text-secondary p-3 bg-gray-100 rounded-tl-xl rounded-tr-xl`}>
+      <div className={`grid gap-3 border-t border-x ${rowTemplate} text-xs text-secondary p-3 bg-gray-100 rounded-tl-xl rounded-tr-xl`}>
         <div aria-hidden="true" />
         <div className="font-medium">Column Name</div>
         <div className="font-medium">Column Title</div>
@@ -54,6 +55,8 @@ export const ImportColumnMapper: React.FC<Props> = ({ preview, mappings, onChang
           const include = m?.include !== false;
           const fieldType = m?.fieldType || 'text';
           const defaultValue = m?.defaultValue || '';
+          const title = m?.sourceName ?? col.label;
+          const titleError = include ? validateColumnTitle(title) : '';
 
           return (
             <div
@@ -76,14 +79,28 @@ export const ImportColumnMapper: React.FC<Props> = ({ preview, mappings, onChang
                 </div>
               </div>
 
-              <input
-                type="text"
-                value={m?.sourceName || col.label}
-                onChange={(e) => onChange(key, { sourceName: e.target.value })}
-                disabled={!include}
-                className="w-full text-sm text-primary h-10 rounded-xl bg-card border border-gray-200 px-3 outline-none focus:border-brand-600 disabled:opacity-60 disabled:cursor-not-allowed"
-                placeholder="Column title"
-              />
+              <div className="min-w-0">
+                <div className="relative">
+                  <input
+                    type="text"
+                    value={title}
+                    title={title}
+                    onChange={(e) => onChange(key, { sourceName: e.target.value })}
+                    disabled={!include}
+                    maxLength={MAX_COLUMN_TITLE_LENGTH}
+                    style={{ paddingRight: 48 }}
+                    aria-invalid={titleError ? true : undefined}
+                    className={`w-full text-sm text-primary h-10 rounded-xl bg-card border pl-3 outline-none disabled:opacity-60 disabled:cursor-not-allowed ${titleError ? 'border-red-500 focus:border-red-500' : 'border-gray-200 focus:border-brand-600'}`}
+                    placeholder="Column title"
+                  />
+                  {include && (
+                    <span className={`pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[11px] tabular-nums ${titleError ? 'text-red-600 font-semibold' : 'text-gray-500'}`}>
+                      {title.length}/{MAX_COLUMN_TITLE_LENGTH}
+                    </span>
+                  )}
+                </div>
+                {titleError && <p className="mt-1 text-xs text-red-600" role="alert">{titleError}</p>}
+              </div>
 
               <div className="relative">
                 <AdvancedDropdown
@@ -94,7 +111,7 @@ export const ImportColumnMapper: React.FC<Props> = ({ preview, mappings, onChang
                   }}
                   disabled={!include}
                   placeholder="Select field type"
-                  className="text-xs"
+                  className="text-xs [&>button]:h-10 [&>button]:py-0"
                   searchable={true}
                   maxHeight={120}
                   portal={true}

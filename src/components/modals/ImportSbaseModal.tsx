@@ -4,19 +4,21 @@
 // Support: support@aptlogica.com | support@serenibase.com
 import React, { useEffect, useRef, useState } from 'react';
 import { useToast } from '../common/Toast';
-import { X, Minus, Upload, FileArchive, FileText, Loader2, HelpCircle } from 'lucide-react';
+import { ArrowLeft, X, Minus, Upload, FileArchive, FileText, Loader2, HelpCircle } from 'lucide-react';
 import { importBaseFromSbase, type ExportFormat, type ImportJob } from '../../service/baseExportService';
 import { isNameDuplicate, validateBaseName, type ExistingItem } from '../../utils/nameValidation';
 import { InfoTip } from './InfoTip';
 import { ImportSuccessModal, type ImportSuccessSummary } from './importer/ImportSuccessModal';
 import { CSV_DIALOG_SIZE, CSV_IMPORT_SUBTITLE, CSV_IMPORT_TITLE } from './importer/CsvModeRadio';
-import { pickCsvFiles, pickCsvZip } from './importer/csvFileCheck';
+import { pickLooseFiles, pickLooseZip, type LooseKind } from './importer/looseFileCheck';
+import { findColumnTitleProblem } from './importer/importColumnTitle';
 import { ImportCsvReview, type FileReview } from './importer/ImportCsvReview';
 import { buildCleanupSettings, buildImportColumns } from './importer/importPayload';
 import type { ImportCleanupOptionsState } from './importer/ImportCleanupOptions';
 import { formatFileSizeKb } from './importer/importFileSize';
 import { buildImportPreviewStreaming, buildInitialMappings } from './importer/importPreviewBuilder';
 import { readWorkbookPreviews } from './importer/importExcelPreview';
+import { jsonTableName, readJsonPreview } from './importer/importJsonPreview';
 import type { ImportColumnMapping, ImportCsvConfig } from './importer/ImportTypes';
 import { buildFailedImportLog } from './importer/importErrorLog';
 import { announceJobInBackground, trackJob } from '../../service/jobsEvents';
@@ -37,6 +39,8 @@ interface ImportSbaseModalProps {
   format?: ExportFormat;
   /** Optional: shown under the header before a file is imported (the CSV Single / Multiple radio) */
   modeSwitcher?: React.ReactNode;
+  /** Optional: shows a back arrow while a file is being chosen, to go back to the choice of what to import */
+  onBack?: () => void;
 }
 
 // "Sales.csv.zip", "Sales.zip", "Sales.csv", "Sales.xlsx" and "Sales.json" all give "Sales"
@@ -55,15 +59,21 @@ const stageLabel = (percent: number): string => {
   return 'Finishing up…';
 };
 
-export const ImportSbaseModal: React.FC<ImportSbaseModalProps> = ({ isOpen, workspaceId, existingBases = [], onClose, onImported, format = 'sbase', modeSwitcher }) => {
+// One size for every import dialog (Sereni Base, Excel, JSON and CSV) while a file is chosen
+const PICK_DIALOG_SIZE = CSV_DIALOG_SIZE;
+
+export const ImportSbaseModal: React.FC<ImportSbaseModalProps> = ({ isOpen, workspaceId, existingBases = [], onClose, onImported, format = 'sbase', modeSwitcher, onBack }) => {
   const isCsv = format === 'csv';
   const isXlsx = format === 'xlsx';
   const isJson = format === 'json';
   const isFlat = isCsv || isXlsx || isJson;
+  // the kind of loose files this format takes several of (see looseFileCheck.ts); null for the others
+  const looseKind: LooseKind | null = isCsv ? 'csv' : isJson ? 'json' : null;
+  const looseLabel = isJson ? 'JSON' : 'CSV';
   const [file, setFile] = useState<File | null>(null);
-  // a csv import also takes several loose .csv files (instead of a zip): they are listed here, and file stays empty
-  const [csvFiles, setCsvFiles] = useState<File[]>([]);
-  // The Multiple CSV option has a second step that reviews each loose .csv file: the columns to import and their settings
+  // a csv or a json import also takes several loose files (instead of a zip): they are listed here, and file stays empty
+  const [looseFiles, setLooseFiles] = useState<File[]>([]);
+  // The Multiple CSV and the JSON options have a second step that reviews each loose file: the columns to import and their settings
   const [step, setStep] = useState<'pick' | 'review'>('pick');
   const [reviews, setReviews] = useState<FileReview[]>([]);
   const [selectedReview, setSelectedReview] = useState('');
@@ -111,7 +121,7 @@ export const ImportSbaseModal: React.FC<ImportSbaseModalProps> = ({ isOpen, work
 
   const resetForm = () => {
     readAbortRef.current?.abort(); setStep('pick'); setReviews([]); setSelectedReview(''); setReviewError(''); setApplyToAll(true); setSharedCleanup(NO_CLEANUP); setCleanupByFile({});
-    setFile(null); setCsvFiles([]); setTitle(''); setIncludeData(true); setIncludeAttachments(true); setIncludeAutomations(false); setIncludeSystemColumns(false); setDragging(false); setFileError(''); setPhase('pick'); setPercent(0); setJob(null); setError(''); setProblems([]);;
+    setFile(null); setLooseFiles([]); setTitle(''); setIncludeData(true); setIncludeAttachments(true); setIncludeAutomations(false); setIncludeSystemColumns(false); setDragging(false); setFileError(''); setPhase('pick'); setPercent(0); setJob(null); setError(''); setProblems([]);;
   };
 
   // The Jobs panel follows the import from now on: it is tracked there, and this dialog stops asking the server for it
@@ -140,43 +150,44 @@ export const ImportSbaseModal: React.FC<ImportSbaseModalProps> = ({ isOpen, work
     onClose();
   };
 
-  // Only a .zip can be imported (an export is always one), or for xlsx an .xlsx workbook, or for json one .json file, as well
+  // Only a .zip can be imported (an export is always one), or for xlsx an .xlsx workbook, as well
   const pickFile = (picked: File | null) => {
     if (inputRef.current) inputRef.current.value = '';
     const lower = picked?.name.toLowerCase() || '';
-    if (picked && !lower.endsWith('.zip') && !(isXlsx && lower.endsWith('.xlsx')) && !(isJson && lower.endsWith('.json'))) {
+    if (picked && !lower.endsWith('.zip') && !(isXlsx && lower.endsWith('.xlsx'))) {
       setFile(null);
-      setFileError(isXlsx ? 'Only .xlsx or .zip files are supported.' : isJson ? 'Only .zip or .json files are supported.' : 'Only .zip files are supported.');
+      setFileError(isXlsx ? 'Only .xlsx or .zip files are supported.' : 'Only .zip files are supported.');
       return;
     }
     setFileError('');
     setFile(picked);
   };
 
-  // The Multiple CSV option: several .csv files or one .zip (see pickCsvFiles for the rules and the checks)
-  const pickCsv = async (picked: File[]) => {
+  // The Multiple CSV and the JSON options: several loose files or one .zip (see pickLooseFiles for the rules and the checks)
+  const pickLoose = async (picked: File[]) => {
     if (inputRef.current) inputRef.current.value = '';
-    if (picked.length === 0) return;
-    // a zip is answered at once; .csv files are read (to check they are text) first
-    const current = { csvFiles, zip: file };
-    const result = pickCsvZip(picked, current) ?? (await pickCsvFiles(picked, current));
-    setCsvFiles(result.csvFiles);
+    if (picked.length === 0 || !looseKind) return;
+    // a zip is answered at once; loose files are read (to check them) first
+    const current = { files: looseFiles, zip: file };
+    const result = pickLooseZip(looseKind, picked, current) ?? (await pickLooseFiles(looseKind, picked, current));
+    setLooseFiles(result.files);
     setFile(result.zip);
     setFileError(result.error);
   };
 
-  const removeCsv = (index: number) => {
-    const removed = csvFiles[index];
-    setCsvFiles((prev) => prev.filter((_, i) => i !== index));
+  const removeLoose = (index: number) => {
+    const removed = looseFiles[index];
+    setLooseFiles((prev) => prev.filter((_, i) => i !== index));
     if (removed) setReviews((prev) => prev.filter((r) => r.file !== removed));
     setFileError('');
   };
 
-  // Next: every loose .csv file is read in pieces (any size) for its review; the files that were already read are kept
+  // Next: every loose file is read for its review (a csv in pieces, any size; a json whole); the files that were already read are kept
   const startReview = () => {
     setReviewError('');
     const known = new Map(reviews.map((r) => [r.file, r]));
-    const next: FileReview[] = csvFiles.map((f) => known.get(f) ?? { file: f, name: f.name, size: f.size, detail: formatFileSizeKb(f.size), status: 'reading', bytesRead: 0 });
+    // a csv file is a table named by its file name; a json file by its file name without the extension (as the server names it)
+    const next: FileReview[] = looseFiles.map((f) => known.get(f) ?? { file: f, name: isJson ? jsonTableName(f.name) : f.name, size: f.size, detail: formatFileSizeKb(f.size), status: 'reading', bytesRead: 0 });
     setReviews(next);
     setSelectedReview((current) => (next.some((r) => r.name === current) ? current : next[0]?.name ?? ''));
     setStep('review');
@@ -191,10 +202,12 @@ export const ImportSbaseModal: React.FC<ImportSbaseModalProps> = ({ isOpen, work
     void (async () => {
       for (const f of toRead) {
         try {
-          const preview = await buildImportPreviewStreaming(f, {
-            signal: controller.signal,
-            onProgress: (bytesRead) => update(f, { bytesRead }),
-          });
+          const preview = isJson
+            ? await readJsonPreview(f, { signal: controller.signal })
+            : await buildImportPreviewStreaming(f, {
+                signal: controller.signal,
+                onProgress: (bytesRead) => update(f, { bytesRead }),
+              });
           update(f, { status: 'ready', bytesRead: f.size, preview, mappings: buildInitialMappings(preview) });
         } catch (e: any) {
           if (e?.name === 'AbortError') return;
@@ -283,6 +296,12 @@ export const ImportSbaseModal: React.FC<ImportSbaseModalProps> = ({ isOpen, work
     }
     const config: ImportCsvConfig = { tables: {} };
     for (const r of reviews) {
+      const titleProblem = findColumnTitleProblem(r.preview, r.mappings ?? {});
+      if (titleProblem) {
+        setSelectedReview(r.name);
+        setReviewError(`${r.name}: ${titleProblem}`);
+        return;
+      }
       const columns = buildImportColumns(r.preview, r.mappings ?? {});
       if (columns.length === 0) {
         setSelectedReview(r.name);
@@ -294,15 +313,15 @@ export const ImportSbaseModal: React.FC<ImportSbaseModalProps> = ({ isOpen, work
     void start(config);
   };
 
-  const looseCsv = isCsv && csvFiles.length > 0;
+  const hasLoose = looseFiles.length > 0;
   // a loose .xlsx workbook is reviewed before it is imported; a .zip (a workbook with its attachments) is not
   const looseXlsx = isXlsx && !!file && file.name.toLowerCase().endsWith('.xlsx');
-  const hasFile = !!file || looseCsv;
+  const hasFile = !!file || hasLoose;
   // Files belong to rows: for a csv, xlsx or json import, attachments are off while the table data is off (and for loose CSV files, which carry none)
   // The name the new base gets when the name field is left empty: the file name without .csv, .xlsx, .json or .zip (the
-  // server does the same); several loose CSV files are named "Imported CSV"
-  const defaultBaseName = !isFlat ? '' : csvFiles.length > 1 ? 'Imported CSV' : baseNameFromFile(file?.name || csvFiles[0]?.name || '');
-  const attachmentsOff = looseCsv || (isFlat && !includeData);
+  // server does the same); several loose files are named "Imported CSV" or "Imported JSON"
+  const defaultBaseName = !isFlat ? '' : looseFiles.length > 1 ? `Imported ${looseLabel}` : baseNameFromFile(file?.name || looseFiles[0]?.name || '');
+  const attachmentsOff = hasLoose || (isFlat && !includeData);
   // The name of the new base follows the rules of the create base dialog: 3 to 50 characters. A name typed must also not be the
   // name of another base (case does not matter). With none typed, a csv, a workbook or a json file is named after the file: only
   // the length of that name is checked (the user is asked to type one when it cannot be used), and a name that is already used
@@ -325,8 +344,8 @@ export const ImportSbaseModal: React.FC<ImportSbaseModalProps> = ({ isOpen, work
   let nameUsed = defaultBaseName;
   for (let n = 2; nameUsed && isNameDuplicate(nameUsed, existingBases); n += 1) nameUsed = `${defaultBaseName} (${n})`;
 
-  const chosenName = file?.name || (looseCsv ? csvFiles.map((f) => f.name).join(', ') : undefined);
-  const csvTotalBytes = csvFiles.reduce((sum, f) => sum + f.size, 0);
+  const chosenName = file?.name || (hasLoose ? looseFiles.map((f) => f.name).join(', ') : undefined);
+  const looseTotalBytes = looseFiles.reduce((sum, f) => sum + f.size, 0);
 
   const start = async (config?: ImportCsvConfig) => {
     if (!hasFile || !workspaceId || nameError) return;
@@ -340,7 +359,7 @@ export const ImportSbaseModal: React.FC<ImportSbaseModalProps> = ({ isOpen, work
     try {
       const finished = await importBaseFromSbase(
         workspaceId,
-        looseCsv ? csvFiles : (file as File),
+        hasLoose ? looseFiles : (file as File),
         { title, includeData, includeAttachments: includeAttachments && !attachmentsOff, includeAutomations: !isFlat && includeAutomations, includeSystemColumns: !isFlat && includeData && includeSystemColumns, format, ...(config ? { config } : {}) },
         (value) => { if (attached()) setPercent(value); },
         controller.signal,
@@ -435,7 +454,7 @@ export const ImportSbaseModal: React.FC<ImportSbaseModalProps> = ({ isOpen, work
   }
 
   // The second step of the Multiple CSV option: the review of each file (large layout, as the Single review)
-  if ((isCsv || isXlsx) && step === 'review' && phase === 'pick') {
+  if ((isCsv || isXlsx || isJson) && step === 'review' && phase === 'pick') {
     const allReady = reviews.length > 0 && reviews.every((r) => r.status === 'ready');
     return (
       <div className="bg-modal-backdrop" onKeyDown={(e) => e.key === 'Escape' && close()}>
@@ -465,6 +484,7 @@ export const ImportSbaseModal: React.FC<ImportSbaseModalProps> = ({ isOpen, work
             reviews={reviews}
             selectedName={selectedReview}
             unitLabel={isXlsx ? 'SHEETS' : 'FILES'}
+            hideSingleTab={isJson}
             onSelect={setSelectedReview}
             onMappingChange={changeMapping}
             cleanupOf={cleanupOf}
@@ -497,12 +517,19 @@ export const ImportSbaseModal: React.FC<ImportSbaseModalProps> = ({ isOpen, work
 
   // The CSV Single / Multiple dialog look (shared header, size, radio) is only for choosing a file; a running import looks as it always did
   const csvPick = !!modeSwitcher && phase === 'pick';
+  // Sereni Base, Excel and JSON pick dialogs all share one fixed size (their content scrolls if it does not fit)
+  const fixedPick = !csvPick && phase === 'pick';
 
   return (
     <div className="bg-modal-backdrop" onKeyDown={(e) => e.key === 'Escape' && close()}>
-      <div key={csvPick ? 'files-step' : 'other-step'} className={`bg-modal max-w-lg! p-0! flex flex-col relative overflow-hidden ${csvPick ? CSV_DIALOG_SIZE : ''}`} role="dialog" aria-label={isCsv ? 'Import Sereni Base CSV' : isXlsx ? 'Import Sereni Base Excel' : isJson ? 'Import Sereni Base JSON' : 'Import Sereni Base'}>
+      <div key={csvPick ? 'files-step' : 'other-step'} className={`bg-modal max-w-lg! p-0! flex flex-col relative overflow-hidden ${csvPick ? CSV_DIALOG_SIZE : fixedPick ? PICK_DIALOG_SIZE : ''}`} role="dialog" aria-label={isCsv ? 'Import Sereni Base CSV' : isXlsx ? 'Import Sereni Base Excel' : isJson ? 'Import Sereni Base JSON' : 'Import Sereni Base'}>
         <div className="flex items-center justify-between p-4 border-b shrink-0">
           <div className="flex items-center gap-3 min-w-0">
+            {onBack && phase === 'pick' && (
+              <button type="button" onClick={onBack} className="w-8 h-8 rounded-xl hover:bg-gray-100 flex items-center justify-center shrink-0 cursor-pointer" aria-label="Back to import types" title="Back">
+                <ArrowLeft className="text-gray-500 h-5 w-5" />
+              </button>
+            )}
             {csvPick && (
               <div className="w-10 h-10 bg-brand-100 text-brand-800 rounded-xl flex items-center justify-center shrink-0">
                 <Upload className="text-green-600 h-5 w-5" />
@@ -518,7 +545,7 @@ export const ImportSbaseModal: React.FC<ImportSbaseModalProps> = ({ isOpen, work
           </button>
         </div>
 
-        <div className={`${csvPick ? 'p-4 flex-1 overflow-y-auto' : 'p-6'} flex flex-col gap-y-4`}>
+        <div className={`${csvPick ? 'p-4 flex-1 overflow-y-auto' : fixedPick ? 'p-6 flex-1 min-h-0 overflow-y-auto' : 'p-6'} flex flex-col gap-y-4`}>
           {csvPick && modeSwitcher}
           {phase === 'pick' && (
             <>
@@ -527,8 +554,8 @@ export const ImportSbaseModal: React.FC<ImportSbaseModalProps> = ({ isOpen, work
                 type="file"
                 accept={isCsv ? '.csv,.zip' : isXlsx ? '.xlsx,.zip' : isJson ? '.json,.zip' : '.zip'}
                 className="hidden"
-                multiple={isCsv}
-                onChange={(e) => (isCsv ? pickCsv(Array.from(e.target.files || [])) : pickFile(e.target.files?.[0] || null))}
+                multiple={!!looseKind}
+                onChange={(e) => (looseKind ? pickLoose(Array.from(e.target.files || [])) : pickFile(e.target.files?.[0] || null))}
               />
               <div
                 role="button"
@@ -540,8 +567,8 @@ export const ImportSbaseModal: React.FC<ImportSbaseModalProps> = ({ isOpen, work
                 onDrop={(e) => {
                   e.preventDefault();
                   setDragging(false);
-                  if (isCsv) {
-                    pickCsv(Array.from(e.dataTransfer.files || []));
+                  if (looseKind) {
+                    pickLoose(Array.from(e.dataTransfer.files || []));
                     return;
                   }
                   const dropped = e.dataTransfer.files?.[0];
@@ -550,12 +577,12 @@ export const ImportSbaseModal: React.FC<ImportSbaseModalProps> = ({ isOpen, work
                 className={`w-full border-2 border-dashed rounded-xl p-8 flex flex-col items-center gap-2 cursor-pointer transition-colors ${dragging ? 'bg-green-50 border-green-400' : 'hover:bg-gray-50'}`}
               >
                 <span className="w-12 h-12 rounded-xl border bg-card shadow-sm flex items-center justify-center">
-                  {file ? <FileArchive className="w-6 h-6 text-green-600" /> : looseCsv ? <FileText className="w-6 h-6 text-green-600" /> : <Upload className="w-6 h-6 text-gray-600" />}
+                  {file ? <FileArchive className="w-6 h-6 text-green-600" /> : hasLoose ? <FileText className="w-6 h-6 text-green-600" /> : <Upload className="w-6 h-6 text-gray-600" />}
                 </span>
-                {looseCsv ? (
+                {hasLoose ? (
                   <>
-                    <span className="text-sm text-gray-700 text-center">Drag &amp; Drop more CSV files here, or <span className="text-green-600 font-medium">click to add</span></span>
-                    <span className="text-xs text-gray-500 text-center">Several .csv files, or one .zip of .csv files</span>
+                    <span className="text-sm text-gray-700 text-center">Drag &amp; Drop more {looseLabel} files here, or <span className="text-green-600 font-medium">click to add</span></span>
+                    <span className="text-xs text-gray-500 text-center">Several .{looseLabel.toLowerCase()} files, or one .zip of .{looseLabel.toLowerCase()} files</span>
                   </>
                 ) : file ? (
                   <>
@@ -565,30 +592,30 @@ export const ImportSbaseModal: React.FC<ImportSbaseModalProps> = ({ isOpen, work
                 ) : (
                   <>
                     <span className="text-sm text-gray-700 text-center">
-                      {isCsv ? 'Drag & Drop CSV files or a .zip here, or ' : 'Drag & Drop your zip file here, or '}<span className="text-green-600 font-medium">click to add</span>
+                      {looseKind ? `Drag & Drop ${looseLabel} files or a .zip here, or ` : 'Drag & Drop your zip file here, or '}<span className="text-green-600 font-medium">click to add</span>
                     </span>
-                    <span className="text-xs text-gray-500 text-center">{isCsv ? 'Several .csv files, or one .zip of .csv files' : isXlsx ? 'Only an .xlsx file or a .zip of it is supported' : isJson ? 'Only .json files or a .zip of them are supported' : 'Only .zip files are supported'}</span>
+                    <span className="text-xs text-gray-500 text-center">{looseKind ? `Several .${looseKind} files, or one .zip of .${looseKind} files` : isXlsx ? 'Only an .xlsx file or a .zip of it is supported' : 'Only .zip files are supported'}</span>
                   </>
                 )}
               </div>
 
               {fileError && <p className="text-xs text-red-600 -mt-2" role="alert">{fileError}</p>}
 
-              {looseCsv && (
-                <div className="flex flex-col gap-y-1.5" aria-label="Chosen CSV files">
+              {hasLoose && (
+                <div className="flex flex-col gap-y-1.5" aria-label={`Chosen ${looseLabel} files`}>
                   <ul className="flex flex-col gap-y-1 max-h-40 overflow-y-auto">
-                    {csvFiles.map((f, i) => (
+                    {looseFiles.map((f, i) => (
                       <li key={f.name} className="flex items-center gap-2 text-sm text-gray-700 border rounded-lg px-3 py-1.5">
                         <FileText className="w-4 h-4 text-green-600 shrink-0" />
                         <span className="truncate flex-1">{f.name}</span>
                         <span className="text-xs text-gray-500 shrink-0">{formatFileSizeKb(f.size)}</span>
-                        <button type="button" onClick={() => removeCsv(i)} className="w-6 h-6 rounded hover:bg-gray-100 flex items-center justify-center shrink-0" aria-label={`Remove ${f.name}`}>
+                        <button type="button" onClick={() => removeLoose(i)} className="w-6 h-6 rounded hover:bg-gray-100 flex items-center justify-center shrink-0" aria-label={`Remove ${f.name}`}>
                           <X className="w-3.5 h-3.5 text-gray-500" />
                         </button>
                       </li>
                     ))}
                   </ul>
-                  <span className="text-xs text-gray-500">{csvFiles.length} {csvFiles.length === 1 ? 'file' : 'files'}, {formatFileSizeKb(csvTotalBytes)} in total</span>
+                  <span className="text-xs text-gray-500">{looseFiles.length} {looseFiles.length === 1 ? 'file' : 'files'}, {formatFileSizeKb(looseTotalBytes)} in total</span>
                 </div>
               )}
 
@@ -648,7 +675,7 @@ export const ImportSbaseModal: React.FC<ImportSbaseModalProps> = ({ isOpen, work
                     disabled={attachmentsOff}
                     onChange={(e) => setIncludeAttachments(e.target.checked)}
                   />
-                  Import attachment<InfoTip label="import attachment" text={looseCsv ? 'CSV files carry no attachments. Use a .zip with an attachments folder to import them.' : isFlat && !includeData ? 'Needs table data.' : 'Restores the uploaded files.'} />
+                  Import attachment<InfoTip label="import attachment" text={hasLoose ? `${looseLabel} files carry no attachments. Use a .zip with an attachments folder to import them.` : isFlat && !includeData ? 'Needs table data.' : 'Restores the uploaded files.'} />
                 </label>
                 {!isFlat && (
                   <>
@@ -697,11 +724,11 @@ export const ImportSbaseModal: React.FC<ImportSbaseModalProps> = ({ isOpen, work
           {phase === 'pick' && (
             <button
               type="button"
-              onClick={looseCsv ? startReview : looseXlsx ? startExcelReview : () => void start()}
+              onClick={hasLoose ? startReview : looseXlsx ? startExcelReview : () => void start()}
               disabled={!hasFile || !workspaceId || !!nameError}
               className="px-10 py-2 rounded-xl btn-primary font-medium disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              {looseCsv || looseXlsx ? 'Next' : 'Import Base'}
+              {hasLoose || looseXlsx ? 'Next' : 'Import Base'}
             </button>
           )}
         </div>

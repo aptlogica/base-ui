@@ -260,7 +260,7 @@ export async function importBaseFromSbase(
     includeSystemColumns?: boolean;
     /** sbase (default), csv for a zip of .csv files (one table per file), xlsx for a workbook (one table per sheet) or a zip of one, or json for a zip of .json files (one table per file) */
     format?: ExportFormat;
-    /** csv only: the columns chosen in the review, per file (the SDK sends it as the `config` form field) */
+    /** csv, xlsx or json: the columns chosen in the review, per file or sheet (the SDK sends it as the `config` form field) */
     config?: ImportCsvConfig;
   },
   onProgress?: (percent: number) => void,

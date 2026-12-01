@@ -359,6 +359,12 @@ const HomePage: React.FC = () => {
     }
   };
 
+  // the back arrow of an import dialog: close it and show the choice of what to import again
+  const backToImportTypes = (close: (open: boolean) => void) => {
+    close(false);
+    setShowImportData(true);
+  };
+
   const handleImportTypeSelect = (importType: string) => {
     if (importType === 'csv') {
       setShowImportCsv(true);
@@ -720,6 +726,7 @@ const HomePage: React.FC = () => {
 
       <ImportSbaseModal
         isOpen={showImportSbase}
+        onBack={() => backToImportTypes(setShowImportSbase)}
         workspaceId={selectedWorkspaceId || ''}
         existingBases={allBases || []}
         onClose={() => setShowImportSbase(false)}
@@ -728,6 +735,7 @@ const HomePage: React.FC = () => {
 
       <ImportCsvModal
         isOpen={showImportCsv}
+        onBack={() => backToImportTypes(setShowImportCsv)}
         workspaceId={selectedWorkspaceId || ''}
         existingBases={allBases || []}
         existingTables={[]}
@@ -738,6 +746,7 @@ const HomePage: React.FC = () => {
 
       <ImportSbaseModal
         isOpen={showImportXlsx}
+        onBack={() => backToImportTypes(setShowImportXlsx)}
         format="xlsx"
         workspaceId={selectedWorkspaceId || ''}
         existingBases={allBases || []}
@@ -747,6 +756,7 @@ const HomePage: React.FC = () => {
 
       <ImportSbaseModal
         isOpen={showImportJson}
+        onBack={() => backToImportTypes(setShowImportJson)}
         format="json"
         workspaceId={selectedWorkspaceId || ''}
         existingBases={allBases || []}

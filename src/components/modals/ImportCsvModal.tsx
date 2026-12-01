@@ -19,6 +19,8 @@ interface ImportCsvModalProps {
   onSuccess?: () => void;
   /** Multiple: called once the new base exists */
   onImported: (job: any) => void;
+  /** Shows a back arrow on the file step, to go back to the choice of what to import */
+  onBack?: () => void;
 }
 
 /**
@@ -27,7 +29,7 @@ interface ImportCsvModalProps {
  *  - multiple: ImportSbaseModal (format csv), the background import job API
  * The radio itself calls no API.
  */
-export const ImportCsvModal: React.FC<ImportCsvModalProps> = ({ isOpen, onClose, workspaceId, existingBases, existingTables, onSuccess, onImported }) => {
+export const ImportCsvModal: React.FC<ImportCsvModalProps> = ({ isOpen, onClose, workspaceId, existingBases, existingTables, onSuccess, onImported, onBack }) => {
   const [mode, setMode] = useState<CsvImportMode>('single');
 
   useEffect(() => {
@@ -46,6 +48,7 @@ export const ImportCsvModal: React.FC<ImportCsvModalProps> = ({ isOpen, onClose,
       workspaceId={workspaceId}
       existingTables={existingTables}
       modeSwitcher={switcher}
+      onBack={onBack}
     />
   ) : (
     <ImportSbaseModal
@@ -56,6 +59,7 @@ export const ImportCsvModal: React.FC<ImportCsvModalProps> = ({ isOpen, onClose,
       onClose={onClose}
       onImported={onImported}
       modeSwitcher={switcher}
+      onBack={onBack}
     />
   );
 };

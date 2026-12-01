@@ -92,6 +92,24 @@ export interface BuildColumnPayloadParams {
   backfill?: boolean;
 }
 
+// The database name of a field is made from its title (spaces become _, other symbols are dropped, a title that starts
+// with a digit gets "table_" in front) plus 16 characters the server adds, and Postgres allows 63. So a title can have
+// at most 47 letters, digits and spaces. The inputs stop at 47 characters; a name that starts with a digit gets 6 more
+// ("table_"), so it can still be over, and the server refuses it (the same rule).
+export const MAX_FIELD_NAME_LENGTH = 47;
+const DB_NAME_LIMIT = 63;
+const DB_NAME_SUFFIX_LENGTH = 16;
+
+/** The problem with a field title ('' when it can be used): too long for the database name. */
+export const getFieldNameLengthError = (name: string): string => {
+  const slug = name.trim().replace(/ /g, '_').replace(/[^a-zA-Z0-9_]+/g, '');
+  const base = slug === '' || /^[0-9]/.test(slug) ? `table_${slug}` : slug;
+  const over = base.length + DB_NAME_SUFFIX_LENGTH - DB_NAME_LIMIT;
+  // a name that starts with a digit has "table_" in front, so it gets 6 characters less
+  const limit = DB_NAME_LIMIT - DB_NAME_SUFFIX_LENGTH - (base.length - slug.length);
+  return over > 0 ? `Too long: max ${limit} characters` : '';
+};
+
 export const isDuplicateFieldName = (params: {
   fieldName: string;
   fields: any[];

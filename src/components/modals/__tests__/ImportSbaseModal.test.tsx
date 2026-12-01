@@ -374,7 +374,6 @@ describe('ImportSbaseModal in csv format', () => {
   it.each([
     ['csv', 'Sales 2026.csv.zip', 'Sales 2026'],
     ['xlsx', 'Budget.xlsx', 'Budget'],
-    ['json', 'Orders.json', 'Orders'],
     ['json', 'Orders.json.zip', 'Orders'],
   ] as const)('names the base after the %s file without its extension: %s', (format, fileName, expected) => {
     const { container } = render(<ImportSbaseModal isOpen workspaceId="ws" format={format} onClose={vi.fn()} onImported={vi.fn()} />);
@@ -485,25 +484,109 @@ describe('ImportSbaseModal in json format', () => {
     importMock.mockImplementation(() => new Promise(() => {}));
   });
 
-  it('takes a .zip or one .json file, and sends format json without automations or system columns', () => {
-    for (const name of ['Sales.json.zip', 'Customers.json']) {
-      importMock.mockClear();
-      const { container, unmount } = render(<ImportSbaseModal isOpen workspaceId="ws" format="json" onClose={vi.fn()} onImported={vi.fn()} />);
-      expect((container.querySelector('input[type="file"]') as HTMLInputElement).accept).toBe('.json,.zip');
-      pickAndStart(container, name);
-      expect(importMock).toHaveBeenCalledTimes(1);
-      const [, file, options] = importMock.mock.calls[0];
-      expect((file as File).name).toBe(name);
-      expect(options).toMatchObject({ format: 'json', includeData: true, includeAutomations: false, includeSystemColumns: false });
-      unmount();
-    }
+  const open = () => render(<ImportSbaseModal isOpen workspaceId="ws" format="json" onClose={vi.fn()} onImported={vi.fn()} />);
+  const pick = async (container: HTMLElement, files: File[]) => {
+    const input = container.querySelector('input[type="file"]') as HTMLInputElement;
+    // reading the head of a file takes a moment (a FileReader), so wait for it
+    await act(async () => { fireEvent.change(input, { target: { files } }); await new Promise((r) => setTimeout(r, 30)); });
+  };
+  const students = () => new File(['[{"name":"Ana","age":31},{"name":"Bob","age":"x"},{"name":"Ana","age":31}]'], 'students.json');
+  const classes = () => new File(['{"title":"Maths","room":"A1"}'], 'classes.json');
+
+  it('takes several .json files or one .zip, and says so', () => {
+    const { container } = open();
+    expect((container.querySelector('input[type="file"]') as HTMLInputElement).accept).toBe('.json,.zip');
+    expect((container.querySelector('input[type="file"]') as HTMLInputElement).multiple).toBe(true);
+    expect(screen.getByText('Several .json files, or one .zip of .json files')).toBeTruthy();
   });
 
-  it('refuses any other file', () => {
-    const { container } = render(<ImportSbaseModal isOpen workspaceId="ws" format="json" onClose={vi.fn()} onImported={vi.fn()} />);
-    pickAndStart(container, 'Sales.xlsx');
-    expect(screen.getByText('Only .zip or .json files are supported.')).toBeTruthy();
+  it('a .zip has no review: Import Base sends it as it is, with format json and no settings', async () => {
+    const { container } = open();
+    await pick(container, [new File(['x'], 'Sales.json.zip')]);
+    expect(screen.queryByText('Next')).toBeNull();
+    fireEvent.click(screen.getByText('Import Base'));
+    const [, file, options] = importMock.mock.calls[0];
+    expect((file as File).name).toBe('Sales.json.zip');
+    expect(options).toMatchObject({ format: 'json', includeData: true, includeAutomations: false, includeSystemColumns: false });
+    expect(options.config).toBeUndefined();
+  });
+
+  it('refuses a file that is not json, a mix with a zip, and says which', async () => {
+    const { container } = open();
+    await pick(container, [new File(['x'], 'Sales.xlsx')]);
+    expect(screen.getByText('Sales.xlsx is not a JSON file. Only .json files or a .zip are supported.')).toBeTruthy();
+    await pick(container, [students(), new File(['x'], 'all.zip')]);
+    expect(screen.getByText('Choose either JSON files or one .zip, not both.')).toBeTruthy();
     expect(importMock).not.toHaveBeenCalled();
+  });
+
+  it('names the base after the one file, and "Imported JSON" for several', async () => {
+    const { container } = open();
+    await pick(container, [students()]);
+    expect(screen.getByText('Leave empty to use “students”.')).toBeTruthy();
+    await pick(container, [classes()]);
+    expect(screen.getByText('Leave empty to use “Imported JSON”.')).toBeTruthy();
+    expect(screen.getByLabelText('Chosen JSON files')).toBeTruthy();
+  });
+
+  it('Next reads every file and shows a tab per table, named after the file without .json', async () => {
+    const { container } = open();
+    await pick(container, [students(), classes()]);
+    fireEvent.click(screen.getByText('Next'));
+    expect(await screen.findByText('Review and clean your data')).toBeTruthy();
+    await waitFor(() => expect(screen.getAllByRole('tab')).toHaveLength(2));
+    expect(screen.getByRole('tab', { name: /students/ })).toBeTruthy();
+    expect(screen.getByRole('tab', { name: /classes/ })).toBeTruthy();
+    await screen.findByText(/2 columns detected/);
+    expect(screen.getByText('Data preview')).toBeTruthy();
+  });
+
+  it('with one file the tab row is left out, and the review shows the table', async () => {
+    const { container } = open();
+    await pick(container, [students()]);
+    fireEvent.click(screen.getByText('Next'));
+    await screen.findByText(/2 columns detected/);
+    expect(screen.queryAllByRole('tab')).toHaveLength(0);
+    expect(screen.queryByText(/FILES \(1\)/)).toBeNull();
+  });
+
+  it('Import Base sends the files and the columns and switches chosen, under the table name of each file', async () => {
+    const { container } = open();
+    await pick(container, [students(), classes()]);
+    fireEvent.click(screen.getByText('Next'));
+    await screen.findByText(/2 columns detected/);
+    fireEvent.click(screen.getByLabelText('Exclude age'));
+    await waitFor(() => expect(screen.getByText(/1 columns selected for import/)).toBeTruthy());
+    await waitFor(() => expect((screen.getByText('Import Base') as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(screen.getByText('Import Base'));
+
+    const [, files, options] = importMock.mock.calls[0];
+    expect((files as File[]).map((f) => f.name)).toEqual(['students.json', 'classes.json']);
+    expect(options.format).toBe('json');
+    expect(options.config.tables.students.columns.map((c: { column_name: string }) => c.column_name)).toEqual(['name']);
+    expect(options.config.tables.classes.columns).toHaveLength(2);
+    expect(options.config.tables.students.settings).toBeDefined();
+  });
+
+  it('a file that is not valid JSON shows its error and blocks the import', async () => {
+    const { container } = open();
+    await pick(container, [new File(['[{"a":1},'], 'broken.json')]);
+    fireEvent.click(screen.getByText('Next'));
+    expect(await screen.findByText(/broken.json is not valid JSON/)).toBeTruthy();
+    expect((screen.getByText('Import Base') as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('Back keeps the files, and removing a file leaves one table', async () => {
+    const { container } = open();
+    await pick(container, [students(), classes()]);
+    fireEvent.click(screen.getByText('Next'));
+    await waitFor(() => expect(screen.getAllByRole('tab')).toHaveLength(2));
+    fireEvent.click(screen.getByText('Back'));
+    expect(screen.getByLabelText('Chosen JSON files')).toBeTruthy();
+    fireEvent.click(screen.getByLabelText('Remove classes.json'));
+    fireEvent.click(screen.getByText('Next'));
+    await screen.findByText(/2 columns detected/);
+    expect(screen.queryAllByRole('tab')).toHaveLength(0);
   });
 
   it('a .json is not a file of the sbase format', () => {
@@ -851,14 +934,21 @@ describe('ImportSbaseModal checks the name of the new base', () => {
   const existing = [{ id: 'b1', title: 'Sales CRM' }];
   const open = (format?: 'csv' | 'xlsx' | 'json') =>
     render(<ImportSbaseModal isOpen workspaceId="ws" format={format} existingBases={existing as never} onClose={vi.fn()} onImported={vi.fn()} />);
-  const choose = (container: HTMLElement, name: string) =>
-    fireEvent.change(container.querySelector('input[type="file"]') as HTMLInputElement, { target: { files: [new File(['x'], name)] } });
+  // a loose .json file is read to be checked, so it holds a table
+  const choose = async (container: HTMLElement, name: string) => {
+    const content = /\.json$/i.test(name) && !/\.sbase\.json$/i.test(name) ? '[{"a":1}]' : 'x';
+    await act(async () => {
+      fireEvent.change(container.querySelector('input[type="file"]') as HTMLInputElement, { target: { files: [new File([content], name)] } });
+      await new Promise((r) => setTimeout(r, 30));
+    });
+  };
   const nameField = () => screen.getByLabelText('Name of Base') as HTMLInputElement;
-  const importButton = () => screen.getByText('Import Base') as HTMLButtonElement;
+  // a loose .json file goes to the review first, so its button is Next
+  const importButton = () => screen.getByText(/^(Import Base|Next)$/) as HTMLButtonElement;
 
-  it('stops the name at 50 characters, shows the counter, and puts the requirement in a help tooltip as Create Base does', () => {
+  it('stops the name at 50 characters, shows the counter, and puts the requirement in a help tooltip as Create Base does', async () => {
     const { container } = open('json');
-    choose(container, 'students.json');
+    await choose(container, 'students.json');
     expect(nameField().maxLength).toBe(50);
     expect(screen.getByText('Base name requirements:')).toBeTruthy();
     expect(screen.getByText(/Minimum 3 characters/)).toBeTruthy();
@@ -867,9 +957,9 @@ describe('ImportSbaseModal checks the name of the new base', () => {
     expect(screen.getByText('5/50')).toBeTruthy();
   });
 
-  it('refuses a typed name of fewer than 3 characters, and one that is already used', () => {
+  it('refuses a typed name of fewer than 3 characters, and one that is already used', async () => {
     const { container } = open('json');
-    choose(container, 'students.json');
+    await choose(container, 'students.json');
     fireEvent.change(nameField(), { target: { value: 'ab' } });
     expect(screen.getByRole('alert').textContent).toBe('Base name must be at least 3 characters');
     expect(importButton().disabled).toBe(true);
@@ -881,9 +971,9 @@ describe('ImportSbaseModal checks the name of the new base', () => {
     expect(importButton().disabled).toBe(false);
   });
 
-  it('with no name typed, a file name that cannot be used asks for a name in words about the file', () => {
+  it('with no name typed, a file name that cannot be used asks for a name in words about the file', async () => {
     const { container } = open('json');
-    choose(container, 'a.json');
+    await choose(container, 'a.json');
     expect(screen.getByRole('alert').textContent).toBe('The file name is shorter than 3 characters. Enter a name.');
     expect(screen.queryByText(/Leave empty to use/)).toBeNull();
     expect(importButton().disabled).toBe(true);
@@ -895,30 +985,30 @@ describe('ImportSbaseModal checks the name of the new base', () => {
     expect(importButton().disabled).toBe(false);
   });
 
-  it('with no name typed, a file named after a base that exists is not an error: the name is numbered and shown', () => {
+  it('with no name typed, a file named after a base that exists is not an error: the name is numbered and shown', async () => {
     const { container } = open('xlsx');
-    choose(container, 'Sales CRM.xlsx.zip');
+    await choose(container, 'Sales CRM.xlsx.zip');
     expect(screen.queryByRole('alert')).toBeNull();
     expect(screen.getByText('Leave empty to use “Sales CRM (2)”.')).toBeTruthy();
     expect(importButton().disabled).toBe(false);
   });
 
-  it('with no name typed, a free file name is shown as it is', () => {
+  it('with no name typed, a free file name is shown as it is', async () => {
     const { container } = open('json');
-    choose(container, 'students.json');
+    await choose(container, 'students.json');
     expect(screen.getByText('Leave empty to use “students”.')).toBeTruthy();
   });
 
-  it('the number goes on to the next free one', () => {
+  it('the number goes on to the next free one', async () => {
     const many = [{ id: 'b1', title: 'Sales CRM' }, { id: 'b2', title: 'Sales CRM (2)' }];
     const { container } = render(<ImportSbaseModal isOpen workspaceId="ws" format="json" existingBases={many as never} onClose={vi.fn()} onImported={vi.fn()} />);
-    choose(container, 'Sales CRM.json');
+    await choose(container, 'Sales CRM.json');
     expect(screen.getByText('Leave empty to use “Sales CRM (3)”.')).toBeTruthy();
   });
 
-  it('a file name of more than 50 characters asks for a name, and is never offered as the name to use', () => {
+  it('a file name of more than 50 characters asks for a name, and is never offered as the name to use', async () => {
     const { container } = open('xlsx');
-    choose(container, `${'x'.repeat(51)}.xlsx.zip`);
+    await choose(container, `${'x'.repeat(51)}.xlsx.zip`);
     expect(screen.getByRole('alert').textContent).toBe('The file name is longer than 50 characters. Enter a name.');
     expect(importButton().disabled).toBe(true);
     fireEvent.change(nameField(), { target: { value: 'Sales' } });
@@ -927,9 +1017,9 @@ describe('ImportSbaseModal checks the name of the new base', () => {
     expect(screen.queryByText(/Leave empty to use/)).toBeNull();
   });
 
-  it('a Sereni Base file is not checked when no name is typed: it keeps the name stored in it', () => {
+  it('a Sereni Base file is not checked when no name is typed: it keeps the name stored in it', async () => {
     const { container } = open();
-    choose(container, 'a.sbase.zip');
+    await choose(container, 'a.sbase.zip');
     expect(screen.queryByRole('alert')).toBeNull();
     expect(importButton().disabled).toBe(false);
     // a name typed for it is checked
