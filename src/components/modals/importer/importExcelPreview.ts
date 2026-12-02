@@ -34,7 +34,7 @@ export const excelCellText = (value: unknown): string => {
  * counted and the first ones held, as for a CSV file. A sheet with no cell with a value is not a table (the import leaves it
  * out), so the result is null for it.
  */
-export const buildSheetPreview = (rows: unknown[][]): ImportPreview | null => {
+export const buildSheetPreview = (rows: unknown[][], attachmentPaths?: ReadonlySet<string>): ImportPreview | null => {
   const texts = rows.map((row) => row.map(excelCellText));
   if (texts.every((row) => row.every((cell) => cell === ''))) return null;
 
@@ -43,7 +43,7 @@ export const buildSheetPreview = (rows: unknown[][]): ImportPreview | null => {
   // an empty title is named like the import names it
   const labels = Array.from({ length: width }, (_, i) => header[i] || `Column ${i + 1}`);
 
-  const collector = createPreviewCollector();
+  const collector = createPreviewCollector(attachmentPaths);
   collector.setLabels(labels);
   for (let r = 1; r < texts.length; r += 1) {
     const record: Record<string, unknown> = {};
@@ -55,7 +55,7 @@ export const buildSheetPreview = (rows: unknown[][]): ImportPreview | null => {
   return collector.finish();
 };
 
-type ReadOptions = { signal?: AbortSignal };
+type ReadOptions = { signal?: AbortSignal; /** The files in the attachments/ folder of the zip the workbook came from */ attachmentPaths?: ReadonlySet<string> };
 
 /**
  * The previews of the sheets of a .xlsx workbook, read in the browser. The library (read-excel-file) is only loaded when this
@@ -77,7 +77,7 @@ export const readWorkbookPreviews = async (file: File, options: ReadOptions = {}
 
   const previews: SheetPreview[] = [];
   for (const { sheet, data } of sheets) {
-    const preview = buildSheetPreview(data as unknown[][]);
+    const preview = buildSheetPreview(data as unknown[][], options.attachmentPaths);
     if (preview) previews.push({ name: sheet, preview });
   }
   if (previews.length === 0) throw new Error('the workbook has no sheet with data');

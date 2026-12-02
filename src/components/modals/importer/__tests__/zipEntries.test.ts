@@ -48,6 +48,11 @@ describe('openZipTables', () => {
     expect(zip.names).toEqual(['a.csv', 'b.csv']);
   });
 
+  it('lists the files of attachments/ for the attachment columns of the tables', async () => {
+    const zip = await openZipTables(await makeZip({ 'a.csv': 'x', 'attachments/a1_x.pdf': 'PDF', 'attachments/sub/y.png': 'PNG' }), 'csv');
+    expect([...zip.attachmentPaths]).toEqual(['attachments/a1_x.pdf']);
+  });
+
   it('unpacks one entry to a file named by the last part of its path', async () => {
     const zip = await openZipTables(await makeZip({ 'tables/a.csv': 'name\nAna' }), 'csv');
     const file = await zip.open('tables/a.csv');

@@ -269,7 +269,7 @@ export const ImportSbaseModal: React.FC<ImportSbaseModalProps> = ({ isOpen, work
         if (controller.signal.aborted) return;
         if (isXlsx) {
           const book = await zip.open(zip.names[0]);
-          const sheets = await readWorkbookPreviews(book, { signal: controller.signal });
+          const sheets = await readWorkbookPreviews(book, { signal: controller.signal, attachmentPaths: zip.attachmentPaths });
           const next: FileReview[] = sheets.map(({ name, preview }) => ({
             file: book, name, size: 0, bytesRead: 0, status: 'ready', preview, mappings: buildInitialMappings(preview),
             detail: `${(preview.totalRows ?? preview.rows.length).toLocaleString()} rows`,
@@ -291,8 +291,8 @@ export const ImportSbaseModal: React.FC<ImportSbaseModalProps> = ({ isOpen, work
             if (controller.signal.aborted) return;
             update(names[i], { file: f, size: f.size, detail: formatFileSizeKb(f.size) });
             const preview = isJson
-              ? await readJsonPreview(f, { signal: controller.signal })
-              : await buildImportPreviewStreaming(f, { signal: controller.signal, onProgress: (bytesRead) => update(names[i], { bytesRead }) });
+              ? await readJsonPreview(f, { signal: controller.signal, attachmentPaths: zip.attachmentPaths })
+              : await buildImportPreviewStreaming(f, { signal: controller.signal, attachmentPaths: zip.attachmentPaths, onProgress: (bytesRead) => update(names[i], { bytesRead }) });
             update(names[i], { status: 'ready', bytesRead: f.size, preview, mappings: buildInitialMappings(preview) });
           } catch (e: any) {
             if (e?.name === 'AbortError') return;
@@ -546,6 +546,7 @@ export const ImportSbaseModal: React.FC<ImportSbaseModalProps> = ({ isOpen, work
             selectedName={selectedReview}
             unitLabel={isXlsx ? 'SHEETS' : 'FILES'}
             hideSingleTab={isJson}
+            allowAttachment={zipReview}
             onSelect={setSelectedReview}
             onMappingChange={changeMapping}
             cleanupOf={cleanupOf}

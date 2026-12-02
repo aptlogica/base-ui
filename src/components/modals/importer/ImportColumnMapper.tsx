@@ -15,20 +15,22 @@ type Props = {
   preview: ImportPreview;
   mappings: Record<string, ImportColumnMapping>;
   onChange: (key: string, patch: Partial<ImportColumnMapping>) => void;
+  /** Offer the Attachment type (a review of a zip, whose attachments/ folder holds the files) */
+  allowAttachment?: boolean;
 };
 
-export const ImportColumnMapper: React.FC<Props> = ({ preview, mappings, onChange }) => {
+export const ImportColumnMapper: React.FC<Props> = ({ preview, mappings, onChange, allowAttachment = false }) => {
   const columns = preview.columns;
   const includedCount = columns.filter((col) => mappings[col.key]?.include !== false).length;
   const rowTemplate = 'grid-cols-[20px_minmax(0,0.85fr)_minmax(0,1.6fr)_minmax(0,0.85fr)_minmax(0,0.85fr)] items-center';
   const fieldTypeOptions = useMemo(
     () =>
-      getAllowedImportFieldOptions().map((ft) => ({
+      getAllowedImportFieldOptions(allowAttachment).map((ft) => ({
         label: ft.label,
         value: String(ft.key),
         icon: getFieldTypeIconComponent(String(ft.key), 'w-4 h-4 text-gray-400'),
       })),
-    []
+    [allowAttachment]
   );
 
   return (
@@ -120,12 +122,16 @@ export const ImportColumnMapper: React.FC<Props> = ({ preview, mappings, onChang
               </div>
 
               <div className="relative">
-                <DefaultValueEditor
-                  fieldType={fieldType}
-                  value={defaultValue}
-                  disabled={!include}
-                  onChange={(v) => onChange(key, { defaultValue: v })}
-                />
+                {fieldType === 'attachment' ? (
+                  <div className="h-10 flex items-center px-3 text-xs text-gray-400" title="An attachment column has no default value">—</div>
+                ) : (
+                  <DefaultValueEditor
+                    fieldType={fieldType}
+                    value={defaultValue}
+                    disabled={!include}
+                    onChange={(v) => onChange(key, { defaultValue: v })}
+                  />
+                )}
               </div>
             </div>
           );

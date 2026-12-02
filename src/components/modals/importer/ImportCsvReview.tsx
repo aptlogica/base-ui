@@ -33,6 +33,8 @@ type Props = {
   unitLabel?: string;
   /** Leave out the tab row while there is only one table: a tab that says "FILES (1)" tells nothing */
   hideSingleTab?: boolean;
+  /** Offer the Attachment type in the column types (a review of a zip) */
+  allowAttachment?: boolean;
   onSelect: (fileName: string) => void;
   onMappingChange: (fileName: string, key: string, patch: Partial<ImportColumnMapping>) => void;
   /** The cleaning switches of a file (the shared ones while they apply to all tables) */
@@ -47,7 +49,7 @@ type Props = {
  * The review of the Multiple CSV import: a tab per file, and for the selected file the columns to import (the include
  * checkbox, title, type and default value, as in the Single review) and the first rows of the data.
  */
-export const ImportCsvReview: React.FC<Props> = ({ reviews, selectedName, unitLabel = 'FILES', hideSingleTab = false, onSelect, onMappingChange, cleanupOf, onCleanupChange, applyToAll, onApplyToAllChange }) => {
+export const ImportCsvReview: React.FC<Props> = ({ reviews, selectedName, unitLabel = 'FILES', hideSingleTab = false, allowAttachment = false, onSelect, onMappingChange, cleanupOf, onCleanupChange, applyToAll, onApplyToAllChange }) => {
   const selected = reviews.find((r) => r.name === selectedName) ?? reviews[0];
 
   return (
@@ -105,6 +107,7 @@ export const ImportCsvReview: React.FC<Props> = ({ reviews, selectedName, unitLa
             <ImportColumnMapper
               preview={selected.preview}
               mappings={selected.mappings}
+              allowAttachment={allowAttachment}
               onChange={(key, patch) => onMappingChange(selected.name, key, patch)}
             />
           </div>

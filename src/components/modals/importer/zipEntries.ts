@@ -3,6 +3,8 @@
 // Websites: https://www.aptlogica.com | https://www.serenibase.com
 // Support: support@aptlogica.com | support@serenibase.com
 
+import { attachmentFilePaths } from './attachmentColumns';
+
 /** What a zip holds for each import option: one .csv or .json per table, or one .xlsx workbook */
 export type ZipKind = 'csv' | 'json' | 'xlsx';
 
@@ -30,6 +32,8 @@ export const isTableEntry = (name: string, kind: ZipKind): boolean => {
 export type OpenedZip = {
   /** The names (paths) of the table entries, sorted as the server sorts them */
   names: string[];
+  /** The files directly in the zip's attachments/ folder: an attachment column of a table names them */
+  attachmentPaths: Set<string>;
   /** Unpacks one entry to a file named by the last part of its path */
   open: (name: string) => Promise<File>;
 };
@@ -58,6 +62,7 @@ export async function openZipTables(file: File, kind: ZipKind): Promise<OpenedZi
   let unpacked = 0;
   return {
     names,
+    attachmentPaths: attachmentFilePaths(entries.filter((e) => !e.dir).map((e) => e.name)),
     open: async (name) => {
       const entry = zip.file(name);
       if (!entry) throw new Error(`${name} is not in the zip`);

@@ -6,6 +6,7 @@ import Papa, { type ParseError, type ParseResult } from 'papaparse';
 import { FieldType } from '../../../types/fieldTypes';
 import type { ImportCleanedKey, ImportCleanedView, ImportColumnMapping, ImportPreview, ImportPreviewColumn } from './ImportTypes';
 import { normalizeImportFieldType } from './importFieldConfig';
+import { isAttachmentColumn } from './attachmentColumns';
 import { normalizeImportCellValue } from './importCellValue';
 import { inferImportDefaultValue, inferImportFieldType } from './importTypeInference';
 
@@ -60,14 +61,16 @@ const assemblePreview = (
   rawRows: Record<string, unknown>[],
   labels: string[],
   valuesOf: (label: string) => string[],
-  totalRows: number
+  totalRows: number,
+  attachmentPaths?: ReadonlySet<string>
 ): ImportPreview => {
   const seenKeys = new Set<string>();
 
   const columns: ImportPreviewColumn[] = labels.map((label, index) => {
     const key = makeUniqueKey(label, seenKeys, index);
     const values = valuesOf(label);
-    const inferredFieldType = inferImportFieldType(label, values);
+    // in a zip, a column whose values are all files of its attachments/ folder is an attachment column, as the import makes it
+    const inferredFieldType = isAttachmentColumn(values, attachmentPaths) ? FieldType.Attachment : inferImportFieldType(label, values);
 
     return {
       key,
@@ -210,6 +213,8 @@ type StreamingOptions = {
   /** Called with the bytes read so far, for a progress bar */
   onProgress?: (bytesRead: number) => void;
   signal?: AbortSignal;
+  /** The files in the attachments/ folder of the zip the file came from: a column that names them is an attachment column */
+  attachmentPaths?: ReadonlySet<string>;
 };
 
 /** A 53-bit hash of a text (cyrb53): a row is told apart from the rows before it by this, so they need not be kept */
@@ -271,7 +276,7 @@ const createCleaningCounter = (keep: number) => {
  * all, counted over every row (a fingerprint of each distinct row is held to find the repeats). Rows are passed in as
  * they come and are not kept past that.
  */
-export const createPreviewCollector = () => {
+export const createPreviewCollector = (attachmentPaths?: ReadonlySet<string>) => {
   let labels: string[] = [];
   const rows: Record<string, unknown>[] = [];
   const samples = new Map<string, string[]>();
@@ -296,7 +301,7 @@ export const createPreviewCollector = () => {
       }
     },
     finish(): ImportPreview {
-      const preview = assemblePreview(rows, labels, (label) => samples.get(label) ?? [], total);
+      const preview = assemblePreview(rows, labels, (label) => samples.get(label) ?? [], total, attachmentPaths);
       const counted = counter.result();
       const cleaned = {} as Record<ImportCleanedKey, ImportCleanedView>;
       for (const key of Object.keys(counted) as ImportCleanedKey[]) {
@@ -311,7 +316,7 @@ export const createPreviewCollector = () => {
 export const buildImportPreviewStreaming = async (file: File, options: StreamingOptions = {}): Promise<ImportPreview> => {
   const delimiter = await detectFileDelimiter(file);
   return new Promise((resolve, reject) => {
-    const collector = createPreviewCollector();
+    const collector = createPreviewCollector(options.attachmentPaths);
     let failed = false;
 
     Papa.parse<Record<string, unknown>>(file, {

@@ -26,6 +26,9 @@ export const buildFieldMeta = (fieldType: string, defaultValue: string): Record<
   const normalizedType = normalizeImportFieldType(fieldType);
   const baseMeta = { ...getImportFieldMeta(normalizedType) };
 
+  // an attachment column names files of the zip: it has no default value
+  if (normalizedType === 'attachment') return baseMeta;
+
   if (normalizedType === 'boolean') {
     return {
       ...baseMeta,

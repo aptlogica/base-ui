@@ -47,7 +47,7 @@ const isObject = (value: unknown): value is Record<string, unknown> => !!value &
  * the order they first appear, and a key a row does not have is an empty cell. An envelope such as { "data": [...] } is not
  * opened: it is one row with a column "data", as the import reads it.
  */
-export const buildJsonPreview = (text: string, fileName: string): ImportPreview => {
+export const buildJsonPreview = (text: string, fileName: string, attachmentPaths?: ReadonlySet<string>): ImportPreview => {
   let doc: unknown;
   try {
     doc = JSON.parse(text.replace(/^﻿/, ''));
@@ -82,7 +82,7 @@ export const buildJsonPreview = (text: string, fileName: string): ImportPreview 
 
   // an empty key is named like the import names an empty title
   const labels = keys.map((key, i) => key || `Column ${i + 1}`);
-  const collector = createPreviewCollector();
+  const collector = createPreviewCollector(attachmentPaths);
   collector.setLabels(labels);
   for (const row of rows) {
     const record: Record<string, unknown> = {};
@@ -110,8 +110,8 @@ const readText = (file: File): Promise<string> => {
  * pieces); only the small preview is kept, and the text is dropped once it is counted. A file that cannot be read rejects
  * with a message in the words of the import.
  */
-export const readJsonPreview = async (file: File, options: { signal?: AbortSignal } = {}): Promise<ImportPreview> => {
+export const readJsonPreview = async (file: File, options: { signal?: AbortSignal; attachmentPaths?: ReadonlySet<string> } = {}): Promise<ImportPreview> => {
   const text = await readText(file);
   if (options.signal?.aborted) throw new DOMException('Cancelled', 'AbortError');
-  return buildJsonPreview(text, file.name);
+  return buildJsonPreview(text, file.name, options.attachmentPaths);
 };
