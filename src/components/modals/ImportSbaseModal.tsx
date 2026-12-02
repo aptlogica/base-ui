@@ -19,6 +19,7 @@ import { formatFileSizeKb } from './importer/importFileSize';
 import { buildImportPreviewStreaming, buildInitialMappings } from './importer/importPreviewBuilder';
 import { readWorkbookPreviews } from './importer/importExcelPreview';
 import { jsonTableName, readJsonPreview } from './importer/importJsonPreview';
+import { openZipTables, type ZipKind } from './importer/zipEntries';
 import type { ImportColumnMapping, ImportCsvConfig } from './importer/ImportTypes';
 import { buildFailedImportLog } from './importer/importErrorLog';
 import { announceJobInBackground, trackJob } from '../../service/jobsEvents';
@@ -84,14 +85,14 @@ export const ImportSbaseModal: React.FC<ImportSbaseModalProps> = ({ isOpen, work
   const [cleanupByFile, setCleanupByFile] = useState<Record<string, ImportCleanupOptionsState>>({});
   const readAbortRef = useRef<AbortController | null>(null);
 
-  // Choosing another workbook (or none) throws away what was read of the one before
+  // Choosing another workbook or zip (or none) throws away what was read of the one before
   useEffect(() => {
-    if (!isXlsx) return;
+    if (!isFlat) return;
     readAbortRef.current?.abort();
     setReviews([]);
     setSelectedReview('');
     setStep('pick');
-  }, [file, isXlsx]);
+  }, [file, isFlat]);
   const [title, setTitle] = useState('');
   const [includeData, setIncludeData] = useState(true);
   const [includeAttachments, setIncludeAttachments] = useState(true);
@@ -246,6 +247,65 @@ export const ImportSbaseModal: React.FC<ImportSbaseModalProps> = ({ isOpen, work
     })();
   };
 
+  // Next, for a .zip: it is opened in the browser, and each .csv or .json in it (or each sheet of its one workbook) becomes a table
+  // of the review, as for loose files. The tables are keyed as the server reads them: a csv by its path in the zip, a json by its
+  // name without the extension, a sheet by its name. The zip itself is what is uploaded, so its attachments travel with it.
+  const startZipReview = () => {
+    if (!file) return;
+    setReviewError('');
+    setStep('review');
+    if (reviews.length > 0) return;
+    readAbortRef.current?.abort();
+    const controller = new AbortController();
+    readAbortRef.current = controller;
+    const placeholder: FileReview = { file, name: file.name, size: 0, detail: formatFileSizeKb(file.size), status: 'reading', bytesRead: 0 };
+    setReviews([placeholder]);
+    setSelectedReview(file.name);
+    const update = (name: string, patch: Partial<FileReview>) =>
+      setReviews((prev) => prev.map((r) => (r.name === name ? { ...r, ...patch } : r)));
+    void (async () => {
+      try {
+        const zip = await openZipTables(file, format as ZipKind);
+        if (controller.signal.aborted) return;
+        if (isXlsx) {
+          const book = await zip.open(zip.names[0]);
+          const sheets = await readWorkbookPreviews(book, { signal: controller.signal });
+          const next: FileReview[] = sheets.map(({ name, preview }) => ({
+            file: book, name, size: 0, bytesRead: 0, status: 'ready', preview, mappings: buildInitialMappings(preview),
+            detail: `${(preview.totalRows ?? preview.rows.length).toLocaleString()} rows`,
+          }));
+          setReviews(next);
+          setSelectedReview(next[0]?.name ?? '');
+          return;
+        }
+        const tableName = (entry: string) => (isJson ? jsonTableName(entry) : entry);
+        const names = zip.names.map(tableName);
+        // the settings are keyed by the table name, so two entries that give the same name could not be told apart
+        if (new Set(names).size !== names.length) throw new Error('two files in the zip give the same table name: rename one of them');
+        const initial: FileReview[] = zip.names.map((_entry, i) => ({ file, name: names[i], size: 0, detail: '', status: 'reading', bytesRead: 0 }));
+        setReviews(initial);
+        setSelectedReview(names[0]);
+        for (let i = 0; i < zip.names.length; i += 1) {
+          try {
+            const f = await zip.open(zip.names[i]);
+            if (controller.signal.aborted) return;
+            update(names[i], { file: f, size: f.size, detail: formatFileSizeKb(f.size) });
+            const preview = isJson
+              ? await readJsonPreview(f, { signal: controller.signal })
+              : await buildImportPreviewStreaming(f, { signal: controller.signal, onProgress: (bytesRead) => update(names[i], { bytesRead }) });
+            update(names[i], { status: 'ready', bytesRead: f.size, preview, mappings: buildInitialMappings(preview) });
+          } catch (e: any) {
+            if (e?.name === 'AbortError') return;
+            update(names[i], { status: 'error', error: e?.message || 'Failed to read the file' });
+          }
+        }
+      } catch (e: any) {
+        if (e?.name === 'AbortError') return;
+        setReviews([{ ...placeholder, status: 'error', error: e?.message || 'Failed to read the zip' }]);
+      }
+    })();
+  };
+
   const changeMapping = (fileName: string, key: string, patch: Partial<ImportColumnMapping>) => {
     setReviews((prev) =>
       prev.map((r) => {
@@ -291,7 +351,7 @@ export const ImportSbaseModal: React.FC<ImportSbaseModalProps> = ({ isOpen, work
   // Import Base of the review: every file must be read, and keep at least one column; the columns chosen go to the server
   const importReviewed = () => {
     if (reviews.some((r) => r.status !== 'ready')) {
-      setReviewError(isXlsx ? 'Wait until the workbook has been read, or go back and choose another file.' : 'Wait until every file has been read, or go back and remove the file that cannot be read.');
+      setReviewError(file ? 'Wait until the file has been read, or go back and choose another one.' : 'Wait until every file has been read, or go back and remove the file that cannot be read.');
       return;
     }
     const config: ImportCsvConfig = { tables: {} };
@@ -314,8 +374,9 @@ export const ImportSbaseModal: React.FC<ImportSbaseModalProps> = ({ isOpen, work
   };
 
   const hasLoose = looseFiles.length > 0;
-  // a loose .xlsx workbook is reviewed before it is imported; a .zip (a workbook with its attachments) is not
+  // a loose .xlsx workbook is reviewed before it is imported, and so is a .zip (of csv or json files, or a workbook with its attachments)
   const looseXlsx = isXlsx && !!file && file.name.toLowerCase().endsWith('.xlsx');
+  const zipReview = isFlat && !!file && file.name.toLowerCase().endsWith('.zip');
   const hasFile = !!file || hasLoose;
   // Files belong to rows: for a csv, xlsx or json import, attachments are off while the table data is off (and for loose CSV files, which carry none)
   // The name the new base gets when the name field is left empty: the file name without .csv, .xlsx, .json or .zip (the
@@ -724,11 +785,11 @@ export const ImportSbaseModal: React.FC<ImportSbaseModalProps> = ({ isOpen, work
           {phase === 'pick' && (
             <button
               type="button"
-              onClick={hasLoose ? startReview : looseXlsx ? startExcelReview : () => void start()}
+              onClick={hasLoose ? startReview : looseXlsx ? startExcelReview : zipReview ? startZipReview : () => void start()}
               disabled={!hasFile || !workspaceId || !!nameError}
               className="px-10 py-2 rounded-xl btn-primary font-medium disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              {hasLoose || looseXlsx ? 'Next' : 'Import Base'}
+              {hasLoose || looseXlsx || zipReview ? 'Next' : 'Import Base'}
             </button>
           )}
         </div>

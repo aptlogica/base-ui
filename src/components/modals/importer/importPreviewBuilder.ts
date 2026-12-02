@@ -130,9 +130,51 @@ const parseJsonPreview = async (file: File): Promise<ImportPreview> => {
   return buildPreviewFromRows(normalizedRows, labels);
 };
 
-const parseCsvPreview = (file: File): Promise<ImportPreview> => {
+const CSV_DELIMITERS = [',', ';', '\t', '|'];
+const DELIMITER_PEEK_BYTES = 4096;
+
+/**
+ * Finds the delimiter of a CSV file from its first line: the one of , ; tab | that appears most outside double quotes.
+ * A tie, or none of them (a single column), gives the comma. The server applies the same rule when it imports the
+ * file, so the preview and the import agree.
+ */
+export const detectCsvDelimiter = (text: string): string => {
+  const firstLine = text.replace(/^\uFEFF/, '').split(/\r\n|\r|\n/, 1)[0] ?? '';
+  const counts: Record<string, number> = {};
+  let inQuotes = false;
+  for (const ch of firstLine) {
+    if (ch === '"') {
+      inQuotes = !inQuotes;
+    } else if (!inQuotes) {
+      counts[ch] = (counts[ch] ?? 0) + 1;
+    }
+  }
+  let best = ',';
+  let bestCount = 0;
+  for (const candidate of CSV_DELIMITERS) {
+    if ((counts[candidate] ?? 0) > bestCount) {
+      best = candidate;
+      bestCount = counts[candidate];
+    }
+  }
+  return best;
+};
+
+/** Reads the start of a file and detects its delimiter */
+const detectFileDelimiter = (file: File): Promise<string> =>
+  new Promise((resolve) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(detectCsvDelimiter(typeof reader.result === 'string' ? reader.result : ''));
+    // a file that can't be peeked is read with the comma, as before
+    reader.onerror = () => resolve(',');
+    reader.readAsText(file.slice(0, DELIMITER_PEEK_BYTES));
+  });
+
+const parseCsvPreview = async (file: File): Promise<ImportPreview> => {
+  const delimiter = await detectFileDelimiter(file);
   return new Promise((resolve, reject) => {
     Papa.parse<Record<string, unknown>>(file, {
+      delimiter,
       header: true,
       skipEmptyLines: false,
       dynamicTyping: false,
@@ -266,12 +308,14 @@ export const createPreviewCollector = () => {
 };
 
 /** The preview of a CSV file of any size. The file is read in pieces; see createPreviewCollector for what is kept. */
-export const buildImportPreviewStreaming = (file: File, options: StreamingOptions = {}): Promise<ImportPreview> => {
+export const buildImportPreviewStreaming = async (file: File, options: StreamingOptions = {}): Promise<ImportPreview> => {
+  const delimiter = await detectFileDelimiter(file);
   return new Promise((resolve, reject) => {
     const collector = createPreviewCollector();
     let failed = false;
 
     Papa.parse<Record<string, unknown>>(file, {
+      delimiter,
       header: true,
       skipEmptyLines: false,
       dynamicTyping: false,

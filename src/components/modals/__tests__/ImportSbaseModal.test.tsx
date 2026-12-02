@@ -17,6 +17,13 @@ vi.mock('../importer/importPreviewBuilder', async (orig) => ({
   buildImportPreviewStreaming: streamMock,
 }));
 
+// A .zip is opened in the browser for its review; the tests give it the entries a zip would hold
+const { zipMock } = vi.hoisted(() => ({ zipMock: vi.fn() }));
+vi.mock('../importer/zipEntries', async (orig) => ({
+  ...(await orig<typeof import('../importer/zipEntries')>()),
+  openZipTables: zipMock,
+}));
+
 import { ImportSbaseModal } from '../ImportSbaseModal';
 import { JOBS_FLY_EVENT, claimFinishedJobs, clearTrackedJobs } from '../../../service/jobsEvents';
 
@@ -26,6 +33,28 @@ const resolvers: Resolve[] = [];
 const pickAndStart = (container: HTMLElement, name = 'a.sbase.zip') => {
   const input = container.querySelector('input[type="file"]') as HTMLInputElement;
   fireEvent.change(input, { target: { files: [new File(['x'], name)] } });
+  fireEvent.click(screen.getByText('Import Base'));
+};
+
+const onePreview = { columns: [{ key: 'a', label: 'a', sampleValue: '1', inferredFieldType: 'text', inferredDefaultValue: '' }], rows: [{ a: '1' }], totalRows: 1 };
+
+beforeEach(() => {
+  // by default a zip holds one table file (one workbook for xlsx), which reads as a one-column table
+  zipMock.mockReset();
+  zipMock.mockImplementation(async (_zip: File, kind: string) => {
+    const name = kind === 'xlsx' ? 'book.xlsx' : kind === 'json' ? 'a.json' : 'a.csv';
+    return { names: [name], open: async () => new File([kind === 'json' ? '[{"a":1}]' : 'a\n1'], name) };
+  });
+  streamMock.mockImplementation(async () => onePreview);
+  workbookMock.mockResolvedValue([{ name: 'Sheet1', preview: onePreview }]);
+});
+
+// A .zip of a csv, xlsx or json import has a review: Next, then Import Base
+const pickZipAndStart = async (container: HTMLElement, name: string) => {
+  const input = container.querySelector('input[type="file"]') as HTMLInputElement;
+  await act(async () => { fireEvent.change(input, { target: { files: [new File(['x'], name)] } }); });
+  fireEvent.click(screen.getByText('Next'));
+  await waitFor(() => expect((screen.getByText('Import Base') as HTMLButtonElement).disabled).toBe(false));
   fireEvent.click(screen.getByText('Import Base'));
 };
 
@@ -193,15 +222,16 @@ describe('ImportSbaseModal in xlsx format', () => {
     expect(screen.queryByText('Import system columns')).toBeNull();
   });
 
-  it('takes an .xlsx or a .zip; a .zip imports at once, sending format xlsx without automations or system columns', () => {
+  it('takes an .xlsx or a .zip; a .zip is reviewed, then sent with format xlsx without automations or system columns', async () => {
     const { container } = render(<ImportSbaseModal isOpen workspaceId="ws" format="xlsx" onClose={vi.fn()} onImported={vi.fn()} />);
     expect((container.querySelector('input[type="file"]') as HTMLInputElement).accept).toBe('.xlsx,.zip');
-    pickAndStart(container, 'Sales.xlsx.zip');
+    await pickZipAndStart(container, 'Sales.xlsx.zip');
     expect(importMock).toHaveBeenCalledTimes(1);
     const [, file, options] = importMock.mock.calls[0];
     expect((file as File).name).toBe('Sales.xlsx.zip');
     expect(options).toMatchObject({ format: 'xlsx', includeData: true, includeAutomations: false, includeSystemColumns: false });
-    expect(options.config).toBeUndefined();
+    // the sheet is keyed by its name
+    expect(Object.keys(options.config.tables)).toEqual(['Sheet1']);
   });
 
   it('a loose .xlsx has Next (to review it) in place of Import Base', () => {
@@ -297,9 +327,9 @@ describe('ImportSbaseModal in csv format', () => {
     expect(screen.queryByText('Import system columns')).toBeNull();
   });
 
-  it('imports with format csv and without automations or system columns', () => {
+  it('imports with format csv and without automations or system columns', async () => {
     const { container } = render(<ImportSbaseModal isOpen workspaceId="ws" format="csv" onClose={vi.fn()} onImported={vi.fn()} />);
-    pickAndStart(container, 'Sales.csv.zip');
+    await pickZipAndStart(container, 'Sales.csv.zip');
     expect(importMock).toHaveBeenCalledTimes(1);
     const [workspace, file, options] = importMock.mock.calls[0];
     expect(workspace).toBe('ws');
@@ -422,9 +452,9 @@ describe('ImportSbaseModal in csv format', () => {
 
 describe('ImportSbaseModal shows what a csv import skipped', () => {
   const finished = (result: object) => ({ id: 'j1', status: 'completed', progress: 100, base_title: 'Shop', result });
-  const startCsv = () => {
+  const startCsv = async () => {
     const { container } = render(<ImportSbaseModal isOpen workspaceId="ws" format="csv" onClose={vi.fn()} onImported={vi.fn()} />);
-    pickAndStart(container, 'Shop.csv.zip');
+    await pickZipAndStart(container, 'Shop.csv.zip');
   };
 
   beforeEach(() => {
@@ -437,7 +467,7 @@ describe('ImportSbaseModal shows what a csv import skipped', () => {
       tables: 2, fields: 5, rows: 98, skipped_rows: 2, empty_rows: 3, duplicate_rows: 1,
       error_log: 'Import Issues Report\n[Error 1] Orders.csv, line 3\nReason: value out of range for type integer',
     }));
-    startCsv();
+    await startCsv();
 
     expect(await screen.findByText('Data Imported Successfully')).toBeTruthy();
     for (const label of ['Tables', 'Fields', 'Views', 'Rows']) expect(screen.getByText(label)).toBeTruthy();
@@ -455,7 +485,7 @@ describe('ImportSbaseModal shows what a csv import skipped', () => {
 
   it('a log with only warnings (no row was left out) still has the link', async () => {
     importMock.mockResolvedValue(finished({ tables: 1, fields: 2, rows: 5, warnings: ['a', 'b'], error_log: 'Import Issues Report\nWARNINGS:\n- a\n- b' }));
-    startCsv();
+    await startCsv();
     expect(await screen.findByText('2 warnings')).toBeTruthy();
     fireEvent.click(screen.getByText(/View data import log/));
     expect(download.mock.calls[0][0]).toContain('WARNINGS:');
@@ -463,7 +493,7 @@ describe('ImportSbaseModal shows what a csv import skipped', () => {
 
   it('without an error there is no log and no notice', async () => {
     importMock.mockResolvedValue(finished({ tables: 1, fields: 2, rows: 5, empty_rows: 2, duplicate_rows: 1 }));
-    startCsv();
+    await startCsv();
     expect(await screen.findByText('Data Imported Successfully')).toBeTruthy();
     expect(screen.getByText('0 rows with errors')).toBeTruthy();
     expect(screen.queryByText(/View data import log/)).toBeNull();
@@ -500,15 +530,17 @@ describe('ImportSbaseModal in json format', () => {
     expect(screen.getByText('Several .json files, or one .zip of .json files')).toBeTruthy();
   });
 
-  it('a .zip has no review: Import Base sends it as it is, with format json and no settings', async () => {
+  it('a .zip is reviewed: Next, then Import Base sends the zip with format json and the settings of its table', async () => {
     const { container } = open();
     await pick(container, [new File(['x'], 'Sales.json.zip')]);
-    expect(screen.queryByText('Next')).toBeNull();
+    fireEvent.click(screen.getByText('Next'));
+    await waitFor(() => expect((screen.getByText('Import Base') as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(screen.getByText('Import Base'));
     const [, file, options] = importMock.mock.calls[0];
     expect((file as File).name).toBe('Sales.json.zip');
     expect(options).toMatchObject({ format: 'json', includeData: true, includeAutomations: false, includeSystemColumns: false });
-    expect(options.config).toBeUndefined();
+    // a json table is keyed by its file name without the extension
+    expect(Object.keys(options.config.tables)).toEqual(['a']);
   });
 
   it('refuses a file that is not json, a mix with a zip, and says which', async () => {
@@ -627,7 +659,7 @@ describe('ImportSbaseModal when the import fails', () => {
     const problems = ['p1', 'p2', 'p3', 'p4', 'p5'];
     importMock.mockRejectedValue(Object.assign(new Error('the base file is not valid'), { problems }));
     const { container } = render(<ImportSbaseModal isOpen workspaceId="ws" format="csv" onClose={vi.fn()} onImported={vi.fn()} />);
-    pickAndStart(container, 'Shop.csv.zip');
+    await pickZipAndStart(container, 'Shop.csv.zip');
 
     expect(await screen.findByText('5 errors')).toBeTruthy();
     for (const p of ['p1', 'p2', 'p3']) expect(screen.getByText(p)).toBeTruthy();
@@ -678,7 +710,7 @@ describe('ImportSbaseModal tells the Jobs icon when it is closed on a running im
     importMock.mockImplementation(() => new Promise(() => {}));
   });
 
-  it('closing a running import sends the event; closing the picker does not', () => {
+  it('closing a running import sends the event; closing the picker does not', async () => {
     const flew = vi.fn();
     window.addEventListener(JOBS_FLY_EVENT, flew);
     try {
@@ -688,7 +720,7 @@ describe('ImportSbaseModal tells the Jobs icon when it is closed on a running im
       picker.unmount();
 
       const { container } = render(<ImportSbaseModal isOpen workspaceId="ws" format="csv" onClose={vi.fn()} onImported={vi.fn()} />);
-      pickAndStart(container, 'sales.csv.zip');
+      await pickZipAndStart(container, 'sales.csv.zip');
       fireEvent.click(screen.getByLabelText('Minimize'));
       expect(flew).toHaveBeenCalledTimes(1);
       expect((flew.mock.calls[0][0] as CustomEvent).detail.kind).toBe('import');
@@ -837,15 +869,33 @@ describe('ImportSbaseModal reviews the loose csv files before importing', () => 
     expect(document.body.contains(reviewBox)).toBe(false);
   });
 
-  it('a zip has no review: Import Base starts the import with every column', async () => {
+  it('a zip is reviewed: a tab per .csv in it, keyed by its path, and the zip itself is sent', async () => {
+    zipMock.mockImplementation(async () => ({
+      names: ['tables/sources.csv', 'tables/other.csv'],
+      open: async (name: string) => new File(['x'], name.split('/').pop() as string),
+    }));
     const { container } = open();
     const input = container.querySelector('input[type="file"]') as HTMLInputElement;
     await act(async () => { fireEvent.change(input, { target: { files: [new File(['x'], 'all.zip')] } }); });
+    fireEvent.click(screen.getByText('Next'));
+    await waitFor(() => expect((screen.getByText('Import Base') as HTMLButtonElement).disabled).toBe(false));
+    expect(screen.getByText('tables/sources.csv')).toBeTruthy();
+    expect(screen.getByText('tables/other.csv')).toBeTruthy();
     fireEvent.click(screen.getByText('Import Base'));
     const [, files, options] = importMock.mock.calls[0];
     expect((files as File).name).toBe('all.zip');
-    expect(options.config).toBeUndefined();
-    expect(streamMock).not.toHaveBeenCalled();
+    expect(Object.keys(options.config.tables).sort()).toEqual(['tables/other.csv', 'tables/sources.csv']);
+  });
+
+  it('a zip the review cannot open shows the reason and blocks the import', async () => {
+    zipMock.mockRejectedValue(new Error('the zip has no .csv file'));
+    const { container } = open();
+    const input = container.querySelector('input[type="file"]') as HTMLInputElement;
+    await act(async () => { fireEvent.change(input, { target: { files: [new File(['x'], 'all.zip')] } }); });
+    fireEvent.click(screen.getByText('Next'));
+    expect(await screen.findByText(/the zip has no \.csv file/)).toBeTruthy();
+    expect((screen.getByText('Import Base') as HTMLButtonElement).disabled).toBe(true);
+    expect(importMock).not.toHaveBeenCalled();
   });
 });
 
