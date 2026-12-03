@@ -21,9 +21,52 @@ export type FilterOp =
   | 'is not checked'
   | 'is not'
   | 'contains any of'
-  | 'does not contains any of';
+  | 'does not contains any of'
+  | 'range';
 
 const isEmpty = (v: any) => v === null || v === undefined || (typeof v === 'string' && v.trim() === '') || (Array.isArray(v) && v.length === 0);
+
+export interface DateRangeValue {
+  from: string;
+  to: string;
+}
+
+// Export for use in FilterPopover: date filters store a {from,to} range, never a condition
+export const parseDateRangeValue = (val: any): DateRangeValue => {
+  if (val && typeof val === 'object' && !Array.isArray(val)) {
+    return { from: String(val.from || ''), to: String(val.to || '') };
+  }
+  if (typeof val === 'string' && val.trim()) {
+    try {
+      const parsed = JSON.parse(val);
+      if (parsed && typeof parsed === 'object') {
+        return { from: String(parsed.from || ''), to: String(parsed.to || '') };
+      }
+    } catch {
+      // Not JSON: treat the raw string as a single-day value (legacy plain date values)
+      return { from: val, to: val };
+    }
+  }
+  return { from: '', to: '' };
+};
+
+// Only a non-empty "from" makes a date range filter's stored value non-empty
+export const normalizeDateRangeValue = (range: DateRangeValue): string => {
+  return range.from ? JSON.stringify({ from: range.from, to: range.to || '' }) : '';
+};
+
+// Export for use in FilterPopover: "Jan 15, 2026" for a single day, "Jan 1 – Jan 31, 2026" for a range
+export const formatDateRangeDisplay = (range: DateRangeValue): string => {
+  const formatOne = (iso: string): string => {
+    const [y, m, d] = iso.split('-').map(Number);
+    if (!y || !m || !d) return iso;
+    const date = new Date(y, m - 1, d);
+    return Number.isNaN(date.getTime()) ? iso : date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+  };
+  if (!range.from) return '';
+  const to = range.to || range.from;
+  return to === range.from ? formatOne(range.from) : `${formatOne(range.from)} – ${formatOne(to)}`;
+};
 
 // Export parseMultiSelectValue for use in FilterPopover
 export const parseMultiSelectValue = (val: any): string[] => {
@@ -175,14 +218,15 @@ export const matchesFilter = (card: any, f: any, columns: any): boolean => {
     }
     case 'date':
     case 'datetime': {
+      // No conditions for dates: the filter value is always a {from,to} range,
+      // inclusive on both ends; a blank "to" means a single-day filter.
+      const range = parseDateRangeValue(val);
+      if (!range.from) return false;
       const d = toDate(raw);
-      const td = toDate(val);
-      if (d === null || td === null) return false;
-      if (op === 'is equal') return d === td;
-      if (op === 'is not equal') return d !== td;
-      if (op === 'before') return d < td;
-      if (op === 'after') return d > td;
-      return true;
+      const fromMs = toDate(range.from);
+      const toMs = toDate(range.to || range.from);
+      if (d === null || fromMs === null || toMs === null) return false;
+      return d >= fromMs && d <= toMs;
     }
     default: {
       return evaluateStringComparison(raw, op, val);
@@ -377,20 +421,16 @@ export const FIELD_TYPE_OPERATORS: Record<string, { value: FilterOp; label: stri
     { value: 'is not checked', label: 'is not checked' },
   ],
   date: [
-    { value: 'is equal', label: 'is equal' },
-    { value: 'is not equal', label: 'is not equal' },
-    { value: 'before', label: 'before' },
-    { value: 'after', label: 'after' },
-    { value: 'is empty', label: 'is empty' },
-    { value: 'is not empty', label: 'is not empty' },
+    { value: 'range', label: 'is within' },
   ],
   datetime: [
-    { value: 'is equal', label: 'is equal' },
-    { value: 'is not equal', label: 'is not equal' },
-    { value: 'before', label: 'before' },
-    { value: 'after', label: 'after' },
-    { value: 'is empty', label: 'is empty' },
-    { value: 'is not empty', label: 'is not empty' },
+    { value: 'range', label: 'is within' },
+  ],
+  auditCreatedTime: [
+    { value: 'range', label: 'is within' },
+  ],
+  auditLastModifiedTime: [
+    { value: 'range', label: 'is within' },
   ],
   time: [
     { value: 'is equal', label: 'is equal' },

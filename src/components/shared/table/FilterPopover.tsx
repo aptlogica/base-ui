@@ -17,10 +17,12 @@ import {
   normalizeFilterValue,
   getVisibleColumns,
   parseMultiSelectValue,
-  operatorRequiresValue
+  operatorRequiresValue,
+  parseDateRangeValue,
+  normalizeDateRangeValue
 } from '../../../utils/filterUtils';
-import { DateField } from '../../common/Fields/DateField';
-import { Duration, MultiSelect, Rating, SingleSelect, Time } from '../../common/Fields';
+import { DateRangePicker, Duration, MultiSelect, Rating, SingleSelect, Time, User } from '../../common/Fields';
+import { useGetTenantUsers } from '../../../hooks/useApi';
 import { fieldsToExcludeInFilter } from '../../../types/constants';
 import { FieldSelectDropdown, FieldSelectOption } from './FieldSelectDropdown';
 
@@ -32,6 +34,9 @@ const OPERATORS = [
   { value: 'is empty', label: 'is empty' },
   { value: 'is not empty', label: 'is not empty' },
 ];
+
+const DATE_RANGE_UIDTS = ['date', 'datetime', 'auditCreatedTime', 'auditLastModifiedTime'];
+const isDateRangeColumn = (uidt: string | undefined): boolean => DATE_RANGE_UIDTS.includes(uidt || '');
 
 interface FilterPopoverProps {
   readonly columns: ColumnConfig[];
@@ -60,6 +65,21 @@ export function FilterPopover({ columns, filters, onAddFilter, onRemoveFilter, o
   const panelRef = useRef<HTMLDivElement>(null);
   // Track local input values for existing filters to avoid real-time updates
   const [localFilterValues, setLocalFilterValues] = useState<Record<number, string>>({});
+
+  // Fetch tenant users once so 'user' column filters can resolve ids to display names,
+  // the same way User.tsx and the lookup/FieldDisplay renderers already do.
+  const { data: tenantUsers = [] } = useGetTenantUsers();
+  const userDisplayNameMap = useMemo(() => {
+    const map: Record<string, string> = {};
+    (tenantUsers as any[]).forEach((user: any) => {
+      const displayName = user.display_name ||
+        `${user.first_name || ''} ${user.last_name || ''}`.trim() ||
+        user.email ||
+        'Unknown User';
+      map[user.id] = displayName;
+    });
+    return map;
+  }, [tenantUsers]);
 
   // Function to close popover and clear form values
   const handleClosePopover = () => {
@@ -537,48 +557,24 @@ export function FilterPopover({ columns, filters, onAddFilter, onRemoveFilter, o
       );
     }
 
-    if (column.uidt === 'date' || column.uidt === 'datetime' || column.uidt === 'auditCreatedTime' || column.uidt === 'auditLastModifiedTime') {
-      if (hasValue) {
-        return (
-          <div className="flex items-center gap-1 px-2 py-1 bg-blue-100 text-blue-700 rounded-full text-sm">
-            <span>{filter.value}</span>
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                if (isNewFilter) {
-                  setNewFilter(f => ({ ...f, value: '' }));
-                  setInputValue('');
-                } else {
-                  onUpdateFilter(filterIndex, { value: '' });
-                }
-              }}
-              className="hover:bg-blue-200 rounded-full p-0.5 flex-shrink-0"
-            >
-              <X className="w-3 h-3" />
-            </button>
-          </div>
-        );
-      }
+    if (isDateRangeColumn(column.uidt)) {
+      const range = parseDateRangeValue(filter.value);
       return (
         <div //NOSONAR
-          className="flex-1 min-w-0 w-full" onClick={(e) => e.stopPropagation()}>
-          <DateField
-            value={filter.value}
-            onChange={(v) => {
-              const valStr = String(v);
+          className="flex-1 min-w-0" onClick={(e) => e.stopPropagation()}>
+          <DateRangePicker
+            value={range}
+            onChange={(next) => {
+              const valueStr = normalizeDateRangeValue(next);
               if (isNewFilter) {
-                setNewFilter(f => ({ ...f, value: valStr }));
-                setInputValue(valStr);
+                setNewFilter(f => ({ ...f, value: valueStr }));
+                setInputValue(valueStr);
                 setHasUserInteracted(true);
               } else {
-                onUpdateFilter(filterIndex, { value: valStr });
+                onUpdateFilter(filterIndex, { value: valueStr });
               }
             }}
-            format={column?.config?.dateFormat || 'YYYY-MM-DD'}
-            allowEdit={true}
             isBorder={true}
-            config={column?.config || {}}
           />
         </div>
       );
@@ -731,6 +727,57 @@ export function FilterPopover({ columns, filters, onAddFilter, onRemoveFilter, o
       );
     }
 
+    if (column.uidt === 'user') {
+      if (hasValue) {
+        const displayValue = String(filter.value)
+          .split(',')
+          .map((id) => id.trim())
+          .filter(Boolean)
+          .map((id) => userDisplayNameMap[id] || id)
+          .join(', ');
+        return (
+          <div className="flex items-center gap-1 px-2 py-1 bg-blue-100 text-blue-700 rounded-full text-sm whitespace-nowrap">
+            <span className="truncate max-w-[260px]">{displayValue}</span>
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                if (isNewFilter) {
+                  setNewFilter(f => ({ ...f, value: '' }));
+                  setInputValue('');
+                } else {
+                  onUpdateFilter(filterIndex, { value: '' });
+                }
+              }}
+              className="hover:bg-blue-200 rounded-full p-0.5 flex-shrink-0"
+            >
+              <X className="w-3 h-3" />
+            </button>
+          </div>
+        );
+      }
+      return (
+        <div //NOSONAR
+          className="flex-1 min-w-[260px] w-full" onClick={(e) => e.stopPropagation()}>
+          <User
+            value={filter.value}
+            onChange={(val) => {
+              const valStr = Array.isArray(val) ? val.join(',') : (val || '');
+              if (isNewFilter) {
+                setNewFilter(f => ({ ...f, value: valStr }));
+                setInputValue(valStr);
+                setHasUserInteracted(true);
+              } else {
+                onUpdateFilter(filterIndex, { value: valStr });
+              }
+            }}
+            config={column?.config || {}}
+            isBorder={true}
+          />
+        </div>
+      );
+    }
+
     // Default text input
     if (hasValue) {
       return (
@@ -874,19 +921,21 @@ export function FilterPopover({ columns, filters, onAddFilter, onRemoveFilter, o
                   )}
                 </div>
 
-                {/* Operator dropdown */}
-                <div className="relative">
-                  {renderOperatorDropdown(
-                    idx,
-                    filterOperatorOptions,
-                    filter.operator,
-                    (value) => onUpdateFilter(idx, { operator: value }),
-                    "absolute z-50 mt-1 p-2 space-y-1 left-0 w-max bg-background border border-gray-200 rounded-xl shadow-lg max-h-72 overflow-y-auto",
-                    (op) =>
-                      `w-full flex items-center gap-2 px-3 py-2 text-sm rounded-xl hover:bg-[var(--color-bg-brand-primary)] hover:text-black transition-colors ${filter.operator === op.value ? 'bg-[var(--color-bg-brand-primary)] text-black' : 'text-primary'
-                      }`
-                  )}
-                </div>
+                {/* Operator dropdown (date fields use a range instead of a condition) */}
+                {!isDateRangeColumn(column?.uidt) && (
+                  <div className="relative">
+                    {renderOperatorDropdown(
+                      idx,
+                      filterOperatorOptions,
+                      filter.operator,
+                      (value) => onUpdateFilter(idx, { operator: value }),
+                      "absolute z-50 mt-1 p-2 space-y-1 left-0 w-max bg-background border border-gray-200 rounded-xl shadow-lg max-h-72 overflow-y-auto",
+                      (op) =>
+                        `w-full flex items-center gap-2 px-3 py-2 text-sm rounded-xl hover:bg-[var(--color-bg-brand-primary)] hover:text-black transition-colors ${filter.operator === op.value ? 'bg-[var(--color-bg-brand-primary)] text-black' : 'text-primary'
+                        }`
+                    )}
+                  </div>
+                )}
 
                 {/* Value display/input */}
                 <div className="flex-1">
@@ -949,23 +998,25 @@ export function FilterPopover({ columns, filters, onAddFilter, onRemoveFilter, o
                 )}
               </div>
 
-              {/* Operator dropdown for new filter */}
-              <div className="relative">
-                {renderOperatorDropdown(
-                  -1,
-                  newFilterOperatorOptions,
-                  newFilter.operator,
-                  (value) => {
-                    setNewFilter(f => ({ ...f, operator: value }));
-                    setHasUserInteracted(true);
-                  },
-                  "absolute z-50 mt-1 p-2 space-y-1 left-0 w-max bg-background border border-primary rounded-xl shadow-lg max-h-72 overflow-y-auto",
-                  (op) =>
-                    `w-full flex items-center gap-2 px-3 py-2 text-sm rounded-xl hover:bg-[var(--color-bg-brand-primary)] hover:text-black transition-colors group ${newFilter.operator === op.value ? 'bg-[var(--color-bg-brand-primary)] text-black' : 'text-primary'
-                    }`,
-                  (op) => (newFilter.operator === op.value ? 'text-black' : 'text-primary group-hover:text-black')
-                )}
-              </div>
+              {/* Operator dropdown for new filter (date fields use a range instead of a condition) */}
+              {!isDateRangeColumn(newFilterSelectedColumn?.uidt) && (
+                <div className="relative">
+                  {renderOperatorDropdown(
+                    -1,
+                    newFilterOperatorOptions,
+                    newFilter.operator,
+                    (value) => {
+                      setNewFilter(f => ({ ...f, operator: value }));
+                      setHasUserInteracted(true);
+                    },
+                    "absolute z-50 mt-1 p-2 space-y-1 left-0 w-max bg-background border border-primary rounded-xl shadow-lg max-h-72 overflow-y-auto",
+                    (op) =>
+                      `w-full flex items-center gap-2 px-3 py-2 text-sm rounded-xl hover:bg-[var(--color-bg-brand-primary)] hover:text-black transition-colors group ${newFilter.operator === op.value ? 'bg-[var(--color-bg-brand-primary)] text-black' : 'text-primary'
+                      }`,
+                    (op) => (newFilter.operator === op.value ? 'text-black' : 'text-primary group-hover:text-black')
+                  )}
+                </div>
+              )}
 
               {/* Value input for new filter */}
               <div className="flex-1">
