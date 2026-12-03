@@ -84,7 +84,8 @@ describe('DefaultValueEditor', () => {
 
       await user.click(screen.getByRole('checkbox'));
 
-      expect(mockOnChange).toHaveBeenCalledWith('false');
+      // unticking leaves no default (nothing is stored)
+      expect(mockOnChange).toHaveBeenCalledWith('');
     });
   });
 
@@ -190,7 +191,7 @@ describe('DefaultValueEditor', () => {
         <DefaultValueEditor fieldType={FieldType.Number} value="" onChange={mockOnChange} />
       );
 
-      await user.type(screen.getByPlaceholderText('0'), '7');
+      await user.type(screen.getByPlaceholderText('default value'), '7');
 
       expect(mockOnChange).toHaveBeenCalled();
     });

@@ -152,17 +152,5 @@ export const inferImportFieldType = (label: string, values: string[]): string =>
   return FieldType.Text;
 };
 
-export const inferImportDefaultValue = (fieldType: string): string => {
-  switch (fieldType) {
-    case FieldType.Boolean:
-      return 'false';
-    case FieldType.Number:
-    case FieldType.Decimal:
-    case FieldType.Currency:
-    case FieldType.Percent:
-    case FieldType.Year:
-      return '0';
-    default:
-      return '';
-  }
-};
+/** No column gets a default of its own: a default is only what the user types in the review */
+export const inferImportDefaultValue = (_fieldType: string): string => '';

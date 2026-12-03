@@ -1,0 +1,28 @@
+{
+  "cases": [
+    { "name": "text to number", "from": "text", "to": "number", "value": "12", "want": 12 },
+    { "name": "text to number with a thousands comma", "from": "text", "to": "number", "value": "1,200", "want": 1200 },
+    { "name": "text that is not a number", "from": "text", "to": "number", "value": "abc", "error": "cannot be read as Number" },
+    { "name": "a decimal into a whole number", "from": "text", "to": "number", "value": "1.5", "error": "cannot be read as Number" },
+    { "name": "text to decimal", "from": "text", "to": "decimal", "value": "1.5", "want": 1.5 },
+    { "name": "an empty text is an empty cell", "from": "text", "to": "number", "value": "", "want": null },
+    { "name": "text to checkbox: yes", "from": "text", "to": "boolean", "value": "Yes", "want": true },
+    { "name": "text to checkbox: 0", "from": "text", "to": "boolean", "value": "0", "want": false },
+    { "name": "text to checkbox: maybe", "from": "text", "to": "boolean", "value": "maybe", "error": "cannot be read as Checkbox" },
+    { "name": "text to year", "from": "text", "to": "year", "value": "2024", "want": 2024 },
+    { "name": "text to year out of range", "from": "text", "to": "year", "value": "12345", "error": "is not a year" },
+    { "name": "text to rating", "from": "text", "to": "rating", "value": "4", "want": 4 },
+    { "name": "text to rating out of range", "from": "text", "to": "rating", "value": "6", "error": "is not a rating" },
+    { "name": "text to email", "from": "text", "to": "email", "value": "a@b.co", "want": "a@b.co" },
+    { "name": "text that is not an email", "from": "text", "to": "email", "value": "nope", "error": "is not a valid Email" },
+    { "name": "text that is not a url", "from": "text", "to": "url", "value": "not a url", "error": "is not a valid URL" },
+    { "name": "text to json", "from": "text", "to": "json", "value": "{\"a\":1}", "want": { "a": 1 } },
+    { "name": "text that is not json", "from": "text", "to": "json", "value": "x", "error": "is not valid JSON" },
+    { "name": "number to text", "from": "number", "to": "text", "value": 10, "want": "10" },
+    { "name": "number to checkbox", "from": "number", "to": "boolean", "value": 1, "want": true },
+    { "name": "number that is not 0 or 1 to checkbox", "from": "number", "to": "boolean", "value": 2, "error": "cannot be read as Checkbox" },
+    { "name": "number to percent", "from": "number", "to": "percent", "value": 5, "want": 5 },
+    { "name": "checkbox to text", "from": "boolean", "to": "longText", "value": true, "want": "true" },
+    { "name": "checkbox to number", "from": "boolean", "to": "number", "value": true, "want": 1 }
+  ]
+}

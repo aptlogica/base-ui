@@ -93,7 +93,8 @@ export const ImportCsvReview: React.FC<Props> = ({ reviews, selectedName, unitLa
 
       {selected?.status === 'ready' && selected.preview && selected.mappings ? (
         <div className="flex-1 grid grid-cols-1 gap-6 lg:gap-0 min-h-0 overflow-y-auto lg:overflow-hidden lg:grid-cols-[44%_56%] lg:grid-rows-[minmax(0,1fr)]">
-          <div className="p-6 bg-(--color-card) lg:min-h-0 lg:overflow-y-auto lg:overflow-x-hidden lg:border-r">
+          <div className="p-6 bg-(--color-card) flex flex-col lg:min-h-0 lg:overflow-hidden lg:border-r">
+            <div className="shrink-0">
             <ImportCleanupOptions
               value={cleanupOf(selected.name)}
               onChange={(next) => onCleanupChange(selected.name, next)}
@@ -103,7 +104,8 @@ export const ImportCsvReview: React.FC<Props> = ({ reviews, selectedName, unitLa
                   : undefined
               }
             />
-            <div className="mt-4" />
+            </div>
+            <div className="mt-4 shrink-0" />
             <ImportColumnMapper
               preview={selected.preview}
               mappings={selected.mappings}
@@ -125,7 +127,7 @@ export const ImportCsvReview: React.FC<Props> = ({ reviews, selectedName, unitLa
         <div className="flex-1 p-6">
           {selected?.status === 'error' ? (
             <div className="border border-red-200 bg-red-50/50 rounded-xl p-4 text-sm text-red-700" role="alert">
-              {selected.name} could not be read: {selected.error || 'it is not a valid CSV file'}. Go back and remove it to continue.
+              The file {selected.name} cannot be read because {(selected.error || 'it is not a valid CSV file').replace(/^the zip has no (.+ file)$/, 'it does not contain a $1')}. Please go back and remove this file to continue.
             </div>
           ) : (
             <div className="border rounded-xl bg-card p-4 text-sm text-secondary">

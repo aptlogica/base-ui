@@ -469,8 +469,8 @@ export const ImportModal: React.FC<ImportModalProps> = ({
             {uiStep === 'review' ? (
               <>
                 {/* Left: Column Mapping + Cleanup - independently scrollable */}
-                <div className="p-6 relative z-10 bg-(--color-card) lg:min-h-0 lg:overflow-y-auto lg:overflow-x-hidden lg:border-r">
-                  <ImportCleanupOptions value={cleanupOptions} onChange={setCleanupOptions} />
+                <div className="p-6 relative z-10 bg-(--color-card) flex flex-col lg:min-h-0 lg:overflow-hidden lg:border-r">
+                  <div className="shrink-0"><ImportCleanupOptions value={cleanupOptions} onChange={setCleanupOptions} /></div>
                   {preview ? (
                     <ImportColumnMapper
                       preview={preview}

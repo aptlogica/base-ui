@@ -75,7 +75,7 @@ export const getImportFieldMeta = (fieldType: string): Record<string, unknown> =
     case FieldType.Decimal:
       return { precision: '1.0', showThousands: false };
     case FieldType.Boolean:
-      return { color: 'green', defaultValue: false, icon: 'check' };
+      return { color: 'green', icon: 'check' };
     case FieldType.Currency:
       return { currencyLocale: 'en-US', currencyType: 'USD', precision: '1.0' };
     case FieldType.Percent:
@@ -89,7 +89,6 @@ export const getImportFieldMeta = (fieldType: string): Record<string, unknown> =
     case FieldType.Rating:
       return {
         ratingColor: 'yellow',
-        ratingDefault: 0,
         ratingDescription: '',
         ratingIcon: 'star',
         ratingMax: 5,

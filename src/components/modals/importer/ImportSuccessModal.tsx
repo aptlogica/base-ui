@@ -30,6 +30,8 @@ export type ImportSuccessSummary = {
   subtitle?: string;
   /** How many warnings the import has; when set, the Data Quality list has a line for them */
   warnings?: number;
+  /** How many views, keys, constraints, triggers, functions and columns were left out; shown in red, each is in the log */
+  notImported?: number;
   /** The errors of a failed import: the first of them are listed, and the rest are counted (they are all in the log) */
   errors?: string[];
 };
@@ -166,6 +168,11 @@ export const ImportSuccessModal: React.FC<Props> = ({ open, summary, onClose, on
                   </ul>
                 ) : (
                   <ul className="flex flex-col gap-y-2 text-sm text-primary">
+                    {(summary.notImported ?? 0) > 0 && (
+                      <li className="text-red-700" role="alert">
+                        {summary.notImported!.toLocaleString()} {summary.notImported === 1 ? 'item' : 'items'} not imported (views, triggers, functions, constraints, keys or columns): see the import log for each reason
+                      </li>
+                    )}
                     <li>{summary.errorRows.toLocaleString()} rows with errors</li>
                     <li>{summary.emptyRows.toLocaleString()} empty rows found</li>
                     <li>{summary.duplicateRows.toLocaleString()} duplicate rows found</li>

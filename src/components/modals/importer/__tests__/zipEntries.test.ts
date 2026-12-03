@@ -68,9 +68,10 @@ describe('openZipTables', () => {
     await expect(openZipTables(await makeZip({ 'a.xlsx': 'x', 'b.xlsx': 'y' }), 'xlsx')).rejects.toThrow('the zip has more than one .xlsx file');
   });
 
-  it('refuses a Sereni Base json file inside a json zip', async () => {
+  it('reads a base.sbase.json inside a json zip as a table, like any other .json', async () => {
     const zip = await openZipTables(await makeZip({ 'base.sbase.json': '{}' }), 'json');
-    await expect(zip.open('base.sbase.json')).rejects.toThrow('Sereni Base file');
+    expect(zip.names).toEqual(['base.sbase.json']);
+    expect((await zip.open('base.sbase.json')).name).toBe('base.sbase.json');
   });
 });
 

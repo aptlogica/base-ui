@@ -10,13 +10,16 @@ import { avoidSystemColumnTitle } from './importPreviewBuilder';
 export const normalizeDefaultValue = (fieldType: string, value: string): string => {
   const normalizedType = normalizeImportFieldType(fieldType);
 
+  // nothing typed is no default: nothing is stored
+  if (value === '') return '';
+
   if (normalizedType === 'boolean') {
     return value === 'true' || value === '1' || value.toLowerCase() === 'yes' ? 'true' : 'false';
   }
 
   if (normalizedType === 'rating') {
     const parsed = Number.parseInt(value, 10);
-    return Number.isFinite(parsed) ? String(Math.max(0, Math.min(parsed, 5))) : '0';
+    return Number.isFinite(parsed) ? String(Math.max(0, Math.min(parsed, 5))) : '';
   }
 
   return value;
@@ -30,21 +33,15 @@ export const buildFieldMeta = (fieldType: string, defaultValue: string): Record<
   if (normalizedType === 'attachment') return baseMeta;
 
   if (normalizedType === 'boolean') {
-    return {
-      ...baseMeta,
-      defaultValue: defaultValue === 'true',
-    };
+    // only a default the user set is stored (true or false)
+    return defaultValue === '' ? baseMeta : { ...baseMeta, defaultValue: defaultValue === 'true' };
   }
 
   if (normalizedType === 'rating') {
     const parsed = Number.parseInt(defaultValue, 10);
     const ratingDefault = Number.isFinite(parsed) ? Math.max(0, Math.min(parsed, 5)) : 0;
-    return {
-      ...baseMeta,
-      ratingDefault,
-      // The backend only reads defaultValue; 0 means no default
-      ...(ratingDefault > 0 ? { defaultValue: ratingDefault } : {}),
-    };
+    // The backend only reads defaultValue; 0 (or nothing typed) means no default, and nothing is stored
+    return ratingDefault > 0 ? { ...baseMeta, ratingDefault, defaultValue: ratingDefault } : baseMeta;
   }
 
   // Add default value to meta for all other field types

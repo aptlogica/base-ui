@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import shared from '../importer/__tests__/sbase_selection.json';
 import { render, screen, fireEvent, act, waitFor } from '@testing-library/react';
 
 const { importMock, toast } = vi.hoisted(() => ({
@@ -24,21 +25,44 @@ vi.mock('../importer/zipEntries', async (orig) => ({
   openZipTables: zipMock,
 }));
 
+// A Sereni Base file is opened in the browser for its review; the tests give it a file with one table
+const { sbaseMock } = vi.hoisted(() => ({ sbaseMock: vi.fn() }));
+vi.mock('../importer/sbaseFile', async (orig) => ({
+  ...(await orig<typeof import('../importer/sbaseFile')>()),
+  openSbase: sbaseMock,
+}));
+const oneTableFile = () => ({
+  doc: {
+    base: { title: 'Shop' },
+    schema: { tables: [{ key: 't_a', title: 'A', fields: [{ key: 'f_a', title: 'A', uidt: 'text' }] }] },
+    data: { row_counts: { t_a: 1 }, tables: { t_a: { rows: [{ _rid: 'r1', values: { f_a: 'x' } }] } } },
+  },
+  zipNames: new Set<string>(),
+});
+
 import { ImportSbaseModal } from '../ImportSbaseModal';
 import { JOBS_FLY_EVENT, claimFinishedJobs, clearTrackedJobs } from '../../../service/jobsEvents';
 
 type Resolve = (job: unknown) => void;
 const resolvers: Resolve[] = [];
 
-const pickAndStart = (container: HTMLElement, name = 'a.sbase.zip') => {
+// A Sereni Base file is reviewed first: Next, then Import Base (the other formats go straight to Import Base)
+const pickAndStart = async (container: HTMLElement, name = 'a.sbase.zip') => {
   const input = container.querySelector('input[type="file"]') as HTMLInputElement;
-  fireEvent.change(input, { target: { files: [new File(['x'], name)] } });
+  await act(async () => { fireEvent.change(input, { target: { files: [new File(['x'], name)] } }); });
+  const next = screen.queryByText('Next');
+  if (next) {
+    fireEvent.click(next);
+    await waitFor(() => expect((screen.getByText('Import Base') as HTMLButtonElement).disabled).toBe(false));
+  }
   fireEvent.click(screen.getByText('Import Base'));
 };
 
 const onePreview = { columns: [{ key: 'a', label: 'a', sampleValue: '1', inferredFieldType: 'text', inferredDefaultValue: '' }], rows: [{ a: '1' }], totalRows: 1 };
 
 beforeEach(() => {
+  sbaseMock.mockReset();
+  sbaseMock.mockImplementation(async () => oneTableFile());
   // by default a zip holds one table file (one workbook for xlsx), which reads as a one-column table
   zipMock.mockReset();
   zipMock.mockImplementation(async (_zip: File, kind: string) => {
@@ -72,17 +96,17 @@ describe('ImportSbaseModal runs imports in the background', () => {
     return { ...utils, onImported };
   };
 
-  it('shows the background message while an import runs', () => {
+  it('shows the background message while an import runs', async () => {
     const { container } = open();
-    pickAndStart(container);
+    await pickAndStart(container);
     expect(screen.getByText('The import is running in the background.')).toBeTruthy();
     expect(screen.queryByText('Cancel')).toBeNull();
   });
 
-  it('closing a running import gives a fresh form, so another import can be started', () => {
+  it('closing a running import gives a fresh form, so another import can be started', async () => {
     const onClose = vi.fn();
     const { container, rerender } = render(<ImportSbaseModal isOpen workspaceId="ws" onClose={onClose} onImported={vi.fn()} />);
-    pickAndStart(container);
+    await pickAndStart(container);
     fireEvent.click(screen.getByLabelText('Minimize'));
     expect(onClose).toHaveBeenCalled();
 
@@ -93,14 +117,14 @@ describe('ImportSbaseModal runs imports in the background', () => {
     expect(screen.getByText('Name of Base')).toBeTruthy();
 
     // a second import starts while the first is still running
-    pickAndStart(container, 'b.sbase.zip');
+    await pickAndStart(container, 'b.sbase.zip');
     expect(importMock).toHaveBeenCalledTimes(2);
     expect(screen.getByText('The import is running in the background.')).toBeTruthy();
   });
 
   it('an import that was closed still reports its result with a message and refreshes the list', async () => {
     const { container, rerender, onImported } = open();
-    pickAndStart(container);
+    await pickAndStart(container);
     fireEvent.click(screen.getByLabelText('Minimize'));
     rerender(<ImportSbaseModal isOpen={false} workspaceId="ws" onClose={vi.fn()} onImported={onImported} />);
 
@@ -113,7 +137,7 @@ describe('ImportSbaseModal runs imports in the background', () => {
 
   it('a closed import that fails is reported as an error', async () => {
     const { container, rerender } = open();
-    pickAndStart(container);
+    await pickAndStart(container);
     fireEvent.click(screen.getByLabelText('Minimize'));
     rerender(<ImportSbaseModal isOpen={false} workspaceId="ws" onClose={vi.fn()} onImported={vi.fn()} />);
 
@@ -125,9 +149,9 @@ describe('ImportSbaseModal runs imports in the background', () => {
 
   it('the result of a closed import never changes the dialog of the next one', async () => {
     const { container } = open();
-    pickAndStart(container);
+    await pickAndStart(container);
     fireEvent.click(screen.getByLabelText('Minimize'));
-    pickAndStart(container, 'b.sbase.zip');
+    await pickAndStart(container, 'b.sbase.zip');
     // the first import finishes while the second is shown
     await act(async () => {
       resolvers[0]({ id: 'j1', status: 'completed', progress: 100, base_title: 'First' });
@@ -138,7 +162,7 @@ describe('ImportSbaseModal runs imports in the background', () => {
 
   it('an import that is still open shows its own result', async () => {
     const { container } = open();
-    pickAndStart(container);
+    await pickAndStart(container);
     await act(async () => {
       resolvers[0]({ id: 'j1', status: 'completed', progress: 100, base_title: 'Same' });
     });
@@ -151,7 +175,7 @@ describe('ImportSbaseModal runs imports in the background', () => {
   it('the success popup shows what was created and the Data Quality counts, and Okay closes it', async () => {
     const onClose = vi.fn();
     const { container } = render(<ImportSbaseModal isOpen workspaceId="ws" onClose={onClose} onImported={vi.fn()} />);
-    pickAndStart(container);
+    await pickAndStart(container);
     await act(async () => {
       resolvers[0]({
         id: 'j1', status: 'completed', progress: 100, base_title: 'Sales',
@@ -175,35 +199,37 @@ describe('ImportSbaseModal runs imports in the background', () => {
   describe('a name that is already used', () => {
     const bases = [{ id: 'b1', title: 'Sales CRM' }];
 
-    const typeName = (container: HTMLElement, value: string) => {
+    const typeName = async (container: HTMLElement, value: string) => {
       const input = container.querySelector('input[type="file"]') as HTMLInputElement;
-      fireEvent.change(input, { target: { files: [new File(['x'], 'a.sbase.zip')] } });
+      await act(async () => { fireEvent.change(input, { target: { files: [new File(['x'], 'a.sbase.zip')] } }); });
       fireEvent.change(screen.getByLabelText('Name of Base'), { target: { value } });
     };
 
-    it('shows an error and cannot import while the name is used (case does not matter)', () => {
+    it('shows an error and cannot import while the name is used (case does not matter)', async () => {
       const { container } = render(<ImportSbaseModal isOpen workspaceId="ws" existingBases={bases} onClose={vi.fn()} onImported={vi.fn()} />);
-      typeName(container, 'sales crm');
+      await typeName(container, 'sales crm');
       expect(screen.getByRole('alert').textContent).toBe('Base name already exists');
-      const button = screen.getByText('Import Base') as HTMLButtonElement;
+      const button = screen.getByText('Next') as HTMLButtonElement;
       expect(button.disabled).toBe(true);
       fireEvent.click(button);
       expect(importMock).not.toHaveBeenCalled();
     });
 
-    it('a free name has no error and can be imported', () => {
+    it('a free name has no error and can be imported', async () => {
       const { container } = render(<ImportSbaseModal isOpen workspaceId="ws" existingBases={bases} onClose={vi.fn()} onImported={vi.fn()} />);
-      typeName(container, 'Sales CRM 2');
+      await typeName(container, 'Sales CRM 2');
       expect(screen.queryByRole('alert')).toBeNull();
+      fireEvent.click(screen.getByText('Next'));
+      await waitFor(() => expect((screen.getByText('Import Base') as HTMLButtonElement).disabled).toBe(false));
       fireEvent.click(screen.getByText('Import Base'));
       expect(importMock).toHaveBeenCalledTimes(1);
     });
 
-    it('an empty name is fine: the name in the file is used', () => {
+    it('an empty name is fine: the name in the file is used', async () => {
       const { container } = render(<ImportSbaseModal isOpen workspaceId="ws" existingBases={bases} onClose={vi.fn()} onImported={vi.fn()} />);
-      typeName(container, '   ');
+      await typeName(container, '   ');
       expect(screen.queryByRole('alert')).toBeNull();
-      expect((screen.getByText('Import Base') as HTMLButtonElement).disabled).toBe(false);
+      expect((screen.getByText('Next') as HTMLButtonElement).disabled).toBe(false);
     });
   });
 });
@@ -214,7 +240,7 @@ describe('ImportSbaseModal in xlsx format', () => {
     importMock.mockImplementation(() => new Promise(() => {}));
   });
 
-  it('says it imports a workbook, and hides triggers and system columns', () => {
+  it('says it imports a workbook, and hides triggers and system columns', async () => {
     render(<ImportSbaseModal isOpen workspaceId="ws" format="xlsx" onClose={vi.fn()} onImported={vi.fn()} />);
     expect(screen.getByText('Import Sereni Base Excel')).toBeTruthy();
     expect(screen.getByText('Create a new base from an .xlsx file or a .zip of it.')).toBeTruthy();
@@ -241,16 +267,16 @@ describe('ImportSbaseModal in xlsx format', () => {
     expect(screen.queryByText('Import Base')).toBeNull();
   });
 
-  it('refuses any other file', () => {
+  it('refuses any other file', async () => {
     const { container } = render(<ImportSbaseModal isOpen workspaceId="ws" format="xlsx" onClose={vi.fn()} onImported={vi.fn()} />);
-    pickAndStart(container, 'Sales.csv');
+    await pickAndStart(container, 'Sales.csv');
     expect(screen.getByText('Only .xlsx or .zip files are supported.')).toBeTruthy();
     expect(importMock).not.toHaveBeenCalled();
   });
 
-  it('an .xlsx is not a file of the other formats', () => {
+  it('an .xlsx is not a file of the other formats', async () => {
     const { container } = render(<ImportSbaseModal isOpen workspaceId="ws" onClose={vi.fn()} onImported={vi.fn()} />);
-    pickAndStart(container, 'Sales.xlsx');
+    await act(async () => { fireEvent.change(container.querySelector('input[type="file"]') as HTMLInputElement, { target: { files: [new File(['x'], 'Sales.xlsx')] } }); });
     expect(screen.getByText('Only .zip files are supported.')).toBeTruthy();
     expect(importMock).not.toHaveBeenCalled();
   });
@@ -264,7 +290,7 @@ describe('ImportSbaseModal hands a minimized import to the Jobs panel', () => {
 
   const open = () => render(<ImportSbaseModal isOpen workspaceId="ws" onClose={vi.fn()} onImported={vi.fn()} />);
 
-  it('minimizing stops this dialog from asking for the job, and the Jobs panel follows it', () => {
+  it('minimizing stops this dialog from asking for the job, and the Jobs panel follows it', async () => {
     let signal: AbortSignal | undefined;
     importMock.mockImplementation((_ws, _file, _opts, _progress, sig: AbortSignal, onStarted: (job: { id: string }) => void) => {
       signal = sig;
@@ -272,7 +298,7 @@ describe('ImportSbaseModal hands a minimized import to the Jobs panel', () => {
       return new Promise(() => {});
     });
     const { container } = open();
-    pickAndStart(container, 'a.sbase.zip');
+    await pickAndStart(container, 'a.sbase.zip');
     expect(signal?.aborted).toBe(false);
 
     fireEvent.click(screen.getByLabelText('Minimize'));
@@ -282,7 +308,7 @@ describe('ImportSbaseModal hands a minimized import to the Jobs panel', () => {
     expect(ended[0].tracked).toMatchObject({ id: 'job-1', type: 'import', title: 'a.sbase.zip' });
   });
 
-  it('minimizing before the server has started the job lets the upload go on, and hands the job over when it starts', () => {
+  it('minimizing before the server has started the job lets the upload go on, and hands the job over when it starts', async () => {
     let signal: AbortSignal | undefined;
     let started: ((job: { id: string }) => void) | undefined;
     importMock.mockImplementation((_ws, _file, _opts, _progress, sig: AbortSignal, onStarted: (job: { id: string }) => void) => {
@@ -291,7 +317,7 @@ describe('ImportSbaseModal hands a minimized import to the Jobs panel', () => {
       return new Promise(() => {});
     });
     const { container } = open();
-    pickAndStart(container, 'a.sbase.zip');
+    await pickAndStart(container, 'a.sbase.zip');
     fireEvent.click(screen.getByLabelText('Minimize'));
     // no job yet: nothing is aborted, so the file is not lost
     expect(signal?.aborted).toBe(false);
@@ -305,7 +331,7 @@ describe('ImportSbaseModal hands a minimized import to the Jobs panel', () => {
   it('an import that is not minimized is followed by the dialog, which tells the result itself', async () => {
     importMock.mockResolvedValue({ id: 'j1', status: 'completed', progress: 100, base_title: 'Sales', result: { tables: 1 } });
     const { container } = open();
-    pickAndStart(container, 'a.sbase.zip');
+    await pickAndStart(container, 'a.sbase.zip');
     await screen.findByText('Data Imported Successfully');
     expect(claimFinishedJobs([{ id: 'j1', status: 'completed' }])).toHaveLength(0);
   });
@@ -317,7 +343,7 @@ describe('ImportSbaseModal in csv format', () => {
     importMock.mockImplementation(() => new Promise(() => {}));
   });
 
-  it('says it imports a zip of CSV files, and hides triggers and system columns', () => {
+  it('says it imports a zip of CSV files, and hides triggers and system columns', async () => {
     render(<ImportSbaseModal isOpen workspaceId="ws" format="csv" onClose={vi.fn()} onImported={vi.fn()} />);
     expect(screen.getByText('Import Sereni Base CSV')).toBeTruthy();
     expect(screen.getByText('Create a new base from a .zip of CSV files.')).toBeTruthy();
@@ -395,7 +421,7 @@ describe('ImportSbaseModal in csv format', () => {
     expect(attachment.disabled).toBe(false);
   });
 
-  it('keeps Import attachment usable without table data for Sereni Base', () => {
+  it('keeps Import attachment usable without table data for Sereni Base', async () => {
     render(<ImportSbaseModal isOpen workspaceId="ws" onClose={vi.fn()} onImported={vi.fn()} />);
     fireEvent.click(screen.getByLabelText(/Import table data/));
     expect((screen.getByLabelText(/Import attachment/) as HTMLInputElement).disabled).toBe(false);
@@ -405,10 +431,10 @@ describe('ImportSbaseModal in csv format', () => {
     ['csv', 'Sales 2026.csv.zip', 'Sales 2026'],
     ['xlsx', 'Budget.xlsx', 'Budget'],
     ['json', 'Orders.json.zip', 'Orders'],
-  ] as const)('names the base after the %s file without its extension: %s', (format, fileName, expected) => {
+  ] as const)('names the base after the %s file without its extension: %s', async (format, fileName, expected) => {
     const { container } = render(<ImportSbaseModal isOpen workspaceId="ws" format={format} onClose={vi.fn()} onImported={vi.fn()} />);
     const input = container.querySelector('input[type="file"]') as HTMLInputElement;
-    fireEvent.change(input, { target: { files: [new File(['x'], fileName)] } });
+    await act(async () => { fireEvent.change(input, { target: { files: [new File(['x'], fileName)] } }); });
     expect(screen.getByText(`Leave empty to use “${expected}”.`)).toBeTruthy();
   });
 
@@ -430,7 +456,7 @@ describe('ImportSbaseModal in csv format', () => {
     expect(screen.getByText('b.csv')).toBeTruthy();
   });
 
-  it('puts the descriptions of the import options behind an info icon', () => {
+  it('puts the descriptions of the import options behind an info icon', async () => {
     render(<ImportSbaseModal isOpen workspaceId="ws" onClose={vi.fn()} onImported={vi.fn()} />);
     for (const name of [/About import table data/, /About import attachment/, /About import triggers and functions/, /About import system columns/]) {
       expect(screen.getByRole('button', { name })).toBeTruthy();
@@ -440,12 +466,12 @@ describe('ImportSbaseModal in csv format', () => {
     expect(screen.getByRole('tooltip').textContent).toContain('Off creates empty tables.');
   });
 
-  it('the default dialog is unchanged: sbase, with triggers and system columns', () => {
+  it('the default dialog is unchanged: sbase, with triggers and system columns', async () => {
     const { container } = render(<ImportSbaseModal isOpen workspaceId="ws" onClose={vi.fn()} onImported={vi.fn()} />);
     expect(screen.getByText('Import Sereni Base')).toBeTruthy();
     expect(screen.getByText('Import triggers and functions')).toBeTruthy();
     expect(screen.getByText('Import system columns')).toBeTruthy();
-    pickAndStart(container);
+    await pickAndStart(container);
     expect(importMock.mock.calls[0][2]).toMatchObject({ format: 'sbase' });
   });
 });
@@ -502,7 +528,7 @@ describe('ImportSbaseModal shows what a csv import skipped', () => {
   it('a Sereni Base import is as before', async () => {
     importMock.mockResolvedValue(finished({ tables: 1, fields: 2, rows: 5 }));
     const { container } = render(<ImportSbaseModal isOpen workspaceId="ws" onClose={vi.fn()} onImported={vi.fn()} />);
-    pickAndStart(container);
+    await pickAndStart(container);
     expect(await screen.findByText('Data Imported Successfully')).toBeTruthy();
     expect(screen.queryByText(/not imported/)).toBeNull();
   });
@@ -523,7 +549,7 @@ describe('ImportSbaseModal in json format', () => {
   const students = () => new File(['[{"name":"Ana","age":31},{"name":"Bob","age":"x"},{"name":"Ana","age":31}]'], 'students.json');
   const classes = () => new File(['{"title":"Maths","room":"A1"}'], 'classes.json');
 
-  it('takes several .json files or one .zip, and says so', () => {
+  it('takes several .json files or one .zip, and says so', async () => {
     const { container } = open();
     expect((container.querySelector('input[type="file"]') as HTMLInputElement).accept).toBe('.json,.zip');
     expect((container.querySelector('input[type="file"]') as HTMLInputElement).multiple).toBe(true);
@@ -621,9 +647,9 @@ describe('ImportSbaseModal in json format', () => {
     expect(screen.queryAllByRole('tab')).toHaveLength(0);
   });
 
-  it('a .json is not a file of the sbase format', () => {
+  it('a .json is not a file of the sbase format', async () => {
     const { container } = render(<ImportSbaseModal isOpen workspaceId="ws" onClose={vi.fn()} onImported={vi.fn()} />);
-    pickAndStart(container, 'Customers.json');
+    await act(async () => { fireEvent.change(container.querySelector('input[type="file"]') as HTMLInputElement, { target: { files: [new File(['x'], 'Customers.json')] } }); });
     expect(screen.getByText('Only .zip files are supported.')).toBeTruthy();
     expect(importMock).not.toHaveBeenCalled();
   });
@@ -638,7 +664,7 @@ describe('ImportSbaseModal when the import fails', () => {
   it('a file the server refuses at once shows the popup with one error, and the log is written in the browser', async () => {
     importMock.mockRejectedValue(Object.assign(new Error('the zip has no base.sbase.json'), {}));
     const { container } = render(<ImportSbaseModal isOpen workspaceId="ws" onClose={vi.fn()} onImported={vi.fn()} />);
-    pickAndStart(container, 'Sales.sbase.zip');
+    await pickAndStart(container, 'Sales.sbase.zip');
 
     expect(await screen.findByText('Import Failed')).toBeTruthy();
     expect(screen.getByText('Your import of "Sales.sbase.zip" did not finish.')).toBeTruthy();
@@ -678,7 +704,7 @@ describe('ImportSbaseModal when the import fails', () => {
       result: { problems: ['bad row'], error_log: 'LOG FROM THE SERVER' },
     });
     const { container } = render(<ImportSbaseModal isOpen workspaceId="ws" onClose={vi.fn()} onImported={vi.fn()} />);
-    pickAndStart(container);
+    await pickAndStart(container);
     expect(await screen.findByText('Import Failed')).toBeTruthy();
     expect(screen.getByText('1 error')).toBeTruthy();
     expect(screen.getByText('bad row')).toBeTruthy();
@@ -686,18 +712,17 @@ describe('ImportSbaseModal when the import fails', () => {
     expect(download.mock.calls[0][0]).toBe('LOG FROM THE SERVER');
   });
 
-  it('Try again goes back to the file picker, and Close closes the dialog', async () => {
+  it('Try again goes back to the review, and Close closes the dialog', async () => {
     importMock.mockRejectedValue(new Error('nope'));
     const onClose = vi.fn();
     const { container } = render(<ImportSbaseModal isOpen workspaceId="ws" onClose={onClose} onImported={vi.fn()} />);
-    pickAndStart(container);
+    await pickAndStart(container);
     await screen.findByText('Import Failed');
 
     fireEvent.click(screen.getByText('Try again'));
-    expect(screen.getByText('Import Sereni Base')).toBeTruthy();
-    expect(screen.getByText('Import Base')).toBeTruthy();
-
-    pickAndStart(container);
+    // the review is shown again, with what was chosen, so the import can be fixed and tried again
+    expect(screen.getByText('Review and clean your data')).toBeTruthy();
+    fireEvent.click(screen.getByText('Import Base'));
     await screen.findByText('Import Failed');
     fireEvent.click(screen.getByText('Close'));
     expect(onClose).toHaveBeenCalled();
@@ -844,7 +869,7 @@ describe('ImportSbaseModal reviews the loose csv files before importing', () => 
   it('a file that cannot be read shows its error and blocks the import', async () => {
     streamMock.mockRejectedValue(new Error('bad quote'));
     await toReview([sources()]);
-    expect((await screen.findByRole('alert')).textContent).toContain('sources.csv could not be read: bad quote');
+    expect((await screen.findByRole('alert')).textContent).toContain('The file sources.csv cannot be read because bad quote');
     expect((screen.getByText('Import Base') as HTMLButtonElement).disabled).toBe(true);
   });
 
@@ -887,13 +912,12 @@ describe('ImportSbaseModal reviews the loose csv files before importing', () => 
     expect(Object.keys(options.config.tables).sort()).toEqual(['tables/other.csv', 'tables/sources.csv']);
   });
 
-  it('a zip the review cannot open shows the reason and blocks the import', async () => {
+  it('a zip that cannot be imported is refused when it is chosen, with the reason', async () => {
     zipMock.mockRejectedValue(new Error('the zip has no .csv file'));
     const { container } = open();
     const input = container.querySelector('input[type="file"]') as HTMLInputElement;
     await act(async () => { fireEvent.change(input, { target: { files: [new File(['x'], 'all.zip')] } }); });
-    fireEvent.click(screen.getByText('Next'));
-    expect(await screen.findByText(/the zip has no \.csv file/)).toBeTruthy();
+    expect((await screen.findByRole('alert')).textContent).toBe('The file all.zip cannot be read because it does not contain a .csv file. Please select a different file.');
     expect((screen.getByText('Import Base') as HTMLButtonElement).disabled).toBe(true);
     expect(importMock).not.toHaveBeenCalled();
   });
@@ -1075,5 +1099,215 @@ describe('ImportSbaseModal checks the name of the new base', () => {
     // a name typed for it is checked
     fireEvent.change(nameField(), { target: { value: 'ab' } });
     expect(screen.getByRole('alert').textContent).toBe('Base name must be at least 3 characters');
+  });
+});
+
+describe('ImportSbaseModal reviews a Sereni Base file before it is imported', () => {
+  beforeEach(() => {
+    importMock.mockReset();
+    importMock.mockImplementation(() => new Promise(() => {}));
+    sbaseMock.mockReset();
+    // the file of the cases shared with the server: Customers and Orders, linked, with a lookup and a view
+    sbaseMock.mockImplementation(async () => ({ doc: JSON.parse(JSON.stringify(shared.file)), zipNames: new Set<string>() }));
+  });
+
+  const toReview = async () => {
+    const utils = render(<ImportSbaseModal isOpen workspaceId="ws" onClose={vi.fn()} onImported={vi.fn()} />);
+    const input = utils.container.querySelector('input[type="file"]') as HTMLInputElement;
+    await act(async () => { fireEvent.change(input, { target: { files: [new File(['x'], 'shop.sbase.zip')] } }); });
+    fireEvent.click(screen.getByText('Next'));
+    await screen.findByText('Review and clean your data');
+    return utils;
+  };
+  const importedConfig = () => importMock.mock.calls[0][2].config;
+
+  it('Next opens the review with a tab per table, the fields and a summary', async () => {
+    await toReview();
+    expect(sbaseMock).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('tab', { name: /^Customers/ })).toBeTruthy();
+    expect(screen.getByRole('tab', { name: /^Orders/ })).toBeTruthy();
+    // a table cannot be left out: there is no checkbox on a tab
+    expect(screen.queryByLabelText(/Include table/)).toBeNull();
+    expect(screen.getByText('TABLES (2)')).toBeTruthy();
+    expect(screen.getByText('3 columns detected • 3 columns selected for import')).toBeTruthy();
+    // the fields of the first table, with the type the file decided
+    expect(screen.getByLabelText('Include Name')).toBeTruthy();
+    expect(screen.getByText('Primary key')).toBeTruthy();
+    // a link looks like any other column: no badge, only the primary key is marked
+    expect(screen.queryByText('Link → Orders')).toBeNull();
+  });
+
+  it('an unchanged review imports the file as it is: no settings are sent', async () => {
+    await toReview();
+    fireEvent.click(screen.getByText('Import Base'));
+    expect(importMock).toHaveBeenCalledTimes(1);
+    expect(importedConfig()).toBeUndefined();
+    expect(importMock.mock.calls[0][2].format).toBe('sbase');
+  });
+
+  it('leaving a field out greys what depends on it, and sends only that choice', async () => {
+    await toReview();
+    // Email is read by the lookup "Customer email" of Orders
+    fireEvent.click(screen.getByLabelText('Include Email'));
+    fireEvent.click(screen.getByRole('tab', { name: /^Orders/ }));
+    const lookup = screen.getByLabelText('Include Customer email') as HTMLInputElement;
+    expect(lookup.checked).toBe(false);
+    expect(screen.queryByText(/Not imported: it depends/)).toBeNull();
+    fireEvent.click(screen.getByText('View details'));
+    expect(screen.getByText(/The column "Customer email" in table "Orders" will not be imported because it depends on the column "Email"/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('tab', { name: /^Customers/ }));
+    expect(screen.getByText('3 columns detected • 2 columns selected for import')).toBeTruthy();
+    fireEvent.click(screen.getByText('Import Base'));
+    expect(importedConfig()).toEqual({ tables: { t_customers: { fields: { f_email: { include: false } } } } });
+  });
+
+  it('ticking a field that went with another brings back what it needs, both ways', async () => {
+    await toReview();
+    fireEvent.click(screen.getByRole('tab', { name: /^Orders/ }));
+    // leaving out the link of Orders takes the other end (Customers.Orders) and the lookup through it
+    fireEvent.click(screen.getByLabelText('Include Customer'));
+    expect((screen.getByLabelText('Include Customer email') as HTMLInputElement).checked).toBe(false);
+    fireEvent.click(screen.getByRole('tab', { name: /^Customers/ }));
+    expect((screen.getByLabelText('Include Orders') as HTMLInputElement).checked).toBe(false);
+    // ticking the other end brings the link of Orders back, and with it the lookup
+    fireEvent.click(screen.getByLabelText('Include Orders'));
+    expect((screen.getByLabelText('Include Orders') as HTMLInputElement).checked).toBe(true);
+    fireEvent.click(screen.getByRole('tab', { name: /^Orders/ }));
+    expect((screen.getByLabelText('Include Customer') as HTMLInputElement).checked).toBe(true);
+    expect((screen.getByLabelText('Include Customer email') as HTMLInputElement).checked).toBe(true);
+    fireEvent.click(screen.getByText('Import Base'));
+    expect(importedConfig()).toBeUndefined();
+  });
+
+  it('ticking a lookup brings back the field it reads', async () => {
+    await toReview();
+    fireEvent.click(screen.getByLabelText('Include Email'));
+    fireEvent.click(screen.getByRole('tab', { name: /^Orders/ }));
+    fireEvent.click(screen.getByLabelText('Include Customer email'));
+    expect((screen.getByLabelText('Include Customer email') as HTMLInputElement).checked).toBe(true);
+    fireEvent.click(screen.getByRole('tab', { name: /^Customers/ }));
+    expect((screen.getByLabelText('Include Email') as HTMLInputElement).checked).toBe(true);
+  });
+
+  it('a field left out and a new title are sent by key', async () => {
+    await toReview();
+    fireEvent.click(screen.getByRole('tab', { name: /^Orders/ }));
+    fireEvent.click(screen.getByLabelText('Include Notes'));
+    fireEvent.change(screen.getByLabelText('Title of Title'), { target: { value: 'Name' } });
+    fireEvent.click(screen.getByText('Import Base'));
+    expect(importedConfig()).toEqual({ tables: { t_orders: { fields: { f_notes: { include: false }, f_title: { title: 'Name' } } } } });
+  });
+
+  it('the cleaning switches work: the rows change, and the settings are sent for every table', async () => {
+    await toReview();
+    // the grid of Customers (3 rows in the file: one repeated, one empty)
+    expect(screen.getByText(/Showing 3 of 3 rows/)).toBeTruthy();
+    fireEvent.click(screen.getByText('Remove empty rows'));
+    expect(screen.getByText(/Showing 2 of 2 rows/)).toBeTruthy();
+    fireEvent.click(screen.getByText('Remove duplicate records'));
+    expect(screen.getByText(/Showing 1 of 1 rows/)).toBeTruthy();
+    expect(screen.getByText(/3 total records in Sereni Base file/)).toBeTruthy();
+    fireEvent.click(screen.getByText('Import Base'));
+    const on = { remove_duplicate_records: true, trim_extra_spaces: false, remove_empty_rows: true };
+    expect(importedConfig()).toEqual({ tables: { t_customers: { settings: on }, t_orders: { settings: on } } });
+  });
+
+  it('with "apply to all tables" off, the switches belong to the table that is shown', async () => {
+    await toReview();
+    fireEvent.click(screen.getByLabelText('Apply Cleanup Settings to All Tables'));
+    fireEvent.click(screen.getByText('Remove empty rows'));
+    fireEvent.click(screen.getByText('Import Base'));
+    expect(importedConfig()).toEqual({ tables: { t_customers: { settings: { remove_duplicate_records: false, trim_extra_spaces: false, remove_empty_rows: true } } } });
+  });
+
+  it('a problem blocks Import Base; a warning does not', async () => {
+    await toReview();
+    // two fields with one title are refused by the server, so the review says so
+    fireEvent.click(screen.getByRole('tab', { name: /^Orders/ }));
+    fireEvent.change(screen.getByLabelText('Title of Total'), { target: { value: 'Title' } });
+    expect(screen.getAllByRole('alert').map((a) => a.textContent).join(' ')).toContain('called');
+    expect((screen.getByText('Import Base') as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText('Title of Total'), { target: { value: 'Total' } });
+    expect((screen.getByText('Import Base') as HTMLButtonElement).disabled).toBe(false);
+
+    // a field left out changes a view: it is not a problem
+    fireEvent.click(screen.getByLabelText('Include Notes'));
+    expect((screen.getByText('Import Base') as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it('Back keeps the choices, and the file is not read again', async () => {
+    await toReview();
+    fireEvent.click(screen.getByLabelText('Include Email'));
+    fireEvent.click(screen.getByText('Back'));
+    expect(screen.getByText('Name of Base')).toBeTruthy();
+    fireEvent.click(screen.getByText('Next'));
+    expect((screen.getByLabelText('Include Email') as HTMLInputElement).checked).toBe(false);
+    expect(sbaseMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('choosing another file starts the review again', async () => {
+    const { container } = await toReview();
+    fireEvent.click(screen.getByText('Back'));
+    await act(async () => { fireEvent.change(container.querySelector('input[type="file"]') as HTMLInputElement, { target: { files: [new File(['y'], 'other.sbase.zip')] } }); });
+    fireEvent.click(screen.getByText('Next'));
+    await screen.findByText('Review and clean your data');
+    expect(sbaseMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('a file that cannot be read says why and stays on the first step', async () => {
+    sbaseMock.mockRejectedValue(new Error('the zip has no base.sbase.json'));
+    const { container } = render(<ImportSbaseModal isOpen workspaceId="ws" onClose={vi.fn()} onImported={vi.fn()} />);
+    await act(async () => { fireEvent.change(container.querySelector('input[type="file"]') as HTMLInputElement, { target: { files: [new File(['x'], 'a.zip')] } }); });
+    await act(async () => { fireEvent.click(screen.getByText('Next')); });
+    expect(await screen.findByText('the zip has no base.sbase.json')).toBeTruthy();
+    expect(screen.queryByText('Review and clean your data')).toBeNull();
+    expect(importMock).not.toHaveBeenCalled();
+  });
+});
+
+describe('ImportSbaseModal refuses what is over 25 MB when it is chosen', () => {
+  beforeEach(() => {
+    importMock.mockReset();
+    sbaseMock.mockReset();
+  });
+  const MB = 1024 * 1024;
+  const sized = (name: string, bytes: number) => {
+    const file = new File(['a,b\n1,2\n'], name);
+    Object.defineProperty(file, 'size', { value: bytes });
+    return file;
+  };
+  const choose = async (container: HTMLElement, files: File[]) => {
+    await act(async () => { fireEvent.change(container.querySelector('input[type="file"]') as HTMLInputElement, { target: { files } }); });
+  };
+
+  it('a Sereni Base zip over 25 MB is not taken, and nothing is read', async () => {
+    const { container } = render(<ImportSbaseModal isOpen workspaceId="ws" onClose={vi.fn()} onImported={vi.fn()} />);
+    await choose(container, [sized('big.sbase.zip', 26 * MB)]);
+    expect(screen.getByRole('alert').textContent).toContain('The file big.sbase.zip is 26.0 MB, exceeding the maximum allowed import size of 25 MB');
+    expect((screen.getByText('Next') as HTMLButtonElement).disabled).toBe(true);
+    expect(sbaseMock).not.toHaveBeenCalled();
+  });
+
+  it('a file of exactly 25 MB is taken', async () => {
+    const { container } = render(<ImportSbaseModal isOpen workspaceId="ws" onClose={vi.fn()} onImported={vi.fn()} />);
+    await choose(container, [sized('ok.sbase.zip', 25 * MB)]);
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect((screen.getByText('Next') as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it.each(['xlsx', 'json'] as const)('a %s import refuses a file over 25 MB', async (format) => {
+    const { container } = render(<ImportSbaseModal isOpen workspaceId="ws" format={format} onClose={vi.fn()} onImported={vi.fn()} />);
+    await choose(container, [sized(format === 'xlsx' ? 'book.xlsx' : 'big.zip', 30 * MB)]);
+    expect(screen.getByRole('alert').textContent).toMatch(/exceeding the maximum allowed import size of 25 MB|An import may be at most 25 MB/);
+  });
+
+  it('several CSV files over 25 MB together are refused, and the files already chosen stay', async () => {
+    const { container } = render(<ImportSbaseModal isOpen workspaceId="ws" format="csv" onClose={vi.fn()} onImported={vi.fn()} />);
+    await choose(container, [sized('first.csv', 20 * MB)]);
+    expect(await screen.findByText('first.csv')).toBeTruthy();
+    await choose(container, [sized('second.csv', 8 * MB)]);
+    expect((await screen.findByRole('alert')).textContent).toContain('These files total 28.0 MB. An import may be at most 25 MB in all');
+    expect(screen.queryByText('second.csv')).toBeNull();
+    expect(screen.getByText('first.csv')).toBeTruthy();
   });
 });

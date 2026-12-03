@@ -49,7 +49,10 @@ describe('default values and settings of a field', () => {
     expect(normalizeDefaultValue('boolean', 'yes')).toBe('true');
     expect(normalizeDefaultValue('boolean', 'no')).toBe('false');
     expect(normalizeDefaultValue('rating', '9')).toBe('5');
-    expect(normalizeDefaultValue('rating', 'x')).toBe('0');
+    // nothing typed (or a rating that is not a number) is no default
+    expect(normalizeDefaultValue('rating', 'x')).toBe('');
+    expect(normalizeDefaultValue('boolean', '')).toBe('');
+    expect(normalizeDefaultValue('number', '')).toBe('');
     expect(normalizeDefaultValue('text', 'abc')).toBe('abc');
   });
 
@@ -58,5 +61,7 @@ describe('default values and settings of a field', () => {
     expect(buildFieldMeta('rating', '3')).toMatchObject({ ratingDefault: 3, defaultValue: 3 });
     expect(buildFieldMeta('text', 'abc')).toMatchObject({ defaultValue: 'abc' });
     expect(buildFieldMeta('text', '')).not.toHaveProperty('defaultValue');
+    expect(buildFieldMeta('boolean', '')).not.toHaveProperty('defaultValue');
+    expect(buildFieldMeta('rating', '')).not.toHaveProperty('ratingDefault');
   });
 });

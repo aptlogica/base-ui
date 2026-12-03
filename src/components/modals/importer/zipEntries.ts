@@ -66,9 +66,6 @@ export async function openZipTables(file: File, kind: ZipKind): Promise<OpenedZi
     open: async (name) => {
       const entry = zip.file(name);
       if (!entry) throw new Error(`${name} is not in the zip`);
-      if (kind === 'json' && name.toLowerCase().endsWith('.sbase.json')) {
-        throw new Error(`${name} is a Sereni Base file: import it with the sbase format.`);
-      }
       let blob: Blob;
       try {
         blob = await entry.async('blob');

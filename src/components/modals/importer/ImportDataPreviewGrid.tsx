@@ -17,6 +17,8 @@ type Props = {
    * does not use it: its height is worked out from the window for its own layout.
    */
   fillHeight?: boolean;
+  /** What the file is called in "total records in …" (default: CSV file) */
+  sourceLabel?: string;
 };
 
 export const ImportDataPreviewGrid: React.FC<Props> = ({
@@ -25,6 +27,7 @@ export const ImportDataPreviewGrid: React.FC<Props> = ({
   removeDuplicateRecords = false,
   removeEmptyRows = false,
   fillHeight = false,
+  sourceLabel = 'CSV file',
 }) => {
   // A preview of a large file holds only its first rows but has counted the whole file for each combination of the two
   // row switches (see ImportPreview.cleaned): it shows that view. Otherwise the rows held are all the rows, and they are
@@ -77,7 +80,7 @@ export const ImportDataPreviewGrid: React.FC<Props> = ({
       <div className="mb-3 shrink-0">
         <div className="text-sm font-semibold text-primary">Data preview</div>
         <div className="text-xs text-secondary mt-1">
-          Showing {previewRows.length.toLocaleString()} of {filteredTotalRows.toLocaleString()} rows <Dot className="h-8 w-8 inline-block" /> {totalRows.toLocaleString()} total records in CSV file.
+          Showing {previewRows.length.toLocaleString()} of {filteredTotalRows.toLocaleString()} rows <Dot className="h-8 w-8 inline-block" /> {totalRows.toLocaleString()} total records in {sourceLabel}.
         </div>
       </div>
 

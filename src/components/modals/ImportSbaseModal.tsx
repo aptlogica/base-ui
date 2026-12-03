@@ -15,11 +15,16 @@ import { findColumnTitleProblem } from './importer/importColumnTitle';
 import { ImportCsvReview, type FileReview } from './importer/ImportCsvReview';
 import { buildCleanupSettings, buildImportColumns } from './importer/importPayload';
 import type { ImportCleanupOptionsState } from './importer/ImportCleanupOptions';
-import { formatFileSizeKb } from './importer/importFileSize';
+import { formatFileSizeKb, importFileSizeProblem, importTotalSizeProblem } from './importer/importFileSize';
 import { buildImportPreviewStreaming, buildInitialMappings } from './importer/importPreviewBuilder';
 import { readWorkbookPreviews } from './importer/importExcelPreview';
 import { jsonTableName, readJsonPreview } from './importer/importJsonPreview';
 import { openZipTables, type ZipKind } from './importer/zipEntries';
+import { openSbase, type OpenedSbase } from './importer/sbaseFile';
+import { includeSbaseField, initialSelection, resolveSelection, selectionToConfig, type SbaseImportConfig, type SbaseSelection } from './importer/sbaseSelection';
+import { summarizeSbase } from './importer/sbasePreview';
+import { SbaseReviewFooter } from './importer/SbaseReviewFooter';
+import { ImportSbaseReview } from './importer/ImportSbaseReview';
 import type { ImportColumnMapping, ImportCsvConfig } from './importer/ImportTypes';
 import { buildFailedImportLog } from './importer/importErrorLog';
 import { announceJobInBackground, trackJob } from '../../service/jobsEvents';
@@ -79,6 +84,14 @@ export const ImportSbaseModal: React.FC<ImportSbaseModalProps> = ({ isOpen, work
   const [reviews, setReviews] = useState<FileReview[]>([]);
   const [selectedReview, setSelectedReview] = useState('');
   const [reviewError, setReviewError] = useState('');
+  // The Sereni Base option has a review too: the file opened in the browser, and what the user chose in it
+  const [sbase, setSbase] = useState<{ opened: OpenedSbase; selection: SbaseSelection } | null>(null);
+  const [sbaseReading, setSbaseReading] = useState(false);
+  // a row with a value that does not fit the new type of a field is skipped (true) or stops the import (false)
+  const [selectedSbaseTable, setSelectedSbaseTable] = useState('');
+  // each read of a file has its own number: a read that was left (another file, Cancel) is not shown when it ends
+  const sbaseRead = useRef(0);
+  const sbaseOpened = useRef<{ file: File; opened: OpenedSbase } | null>(null);
   // The cleaning switches of the review: one set for every file while "Apply to all tables" is on, otherwise one per file
   const [applyToAll, setApplyToAll] = useState(true);
   const [sharedCleanup, setSharedCleanup] = useState<ImportCleanupOptionsState>(NO_CLEANUP);
@@ -87,7 +100,14 @@ export const ImportSbaseModal: React.FC<ImportSbaseModalProps> = ({ isOpen, work
 
   // Choosing another workbook or zip (or none) throws away what was read of the one before
   useEffect(() => {
-    if (!isFlat) return;
+    if (!isFlat) {
+      // Sereni Base: another file (or none) starts the review again
+      sbaseRead.current += 1;
+      setSbase(null);
+      setSbaseReading(false);
+      setStep('pick');
+      return;
+    }
     readAbortRef.current?.abort();
     setReviews([]);
     setSelectedReview('');
@@ -121,7 +141,7 @@ export const ImportSbaseModal: React.FC<ImportSbaseModalProps> = ({ isOpen, work
   if (!isOpen) return null;
 
   const resetForm = () => {
-    readAbortRef.current?.abort(); setStep('pick'); setReviews([]); setSelectedReview(''); setReviewError(''); setApplyToAll(true); setSharedCleanup(NO_CLEANUP); setCleanupByFile({});
+    readAbortRef.current?.abort(); sbaseRead.current += 1; setSbase(null); setSbaseReading(false); setSelectedSbaseTable(''); setStep('pick'); setReviews([]); setSelectedReview(''); setReviewError(''); setApplyToAll(true); setSharedCleanup(NO_CLEANUP); setCleanupByFile({});
     setFile(null); setLooseFiles([]); setTitle(''); setIncludeData(true); setIncludeAttachments(true); setIncludeAutomations(false); setIncludeSystemColumns(false); setDragging(false); setFileError(''); setPhase('pick'); setPercent(0); setJob(null); setError(''); setProblems([]);;
   };
 
@@ -151,13 +171,51 @@ export const ImportSbaseModal: React.FC<ImportSbaseModalProps> = ({ isOpen, work
     onClose();
   };
 
+  // Says why a zip of tables cannot be imported (no file of the format in it, not a zip...), or '' when it can. Only its list of entries is read.
+  const zipReadMessage = (name: string, e: any) => {
+    const reason = String(e?.message || 'it is not a valid zip file').replace(/^the zip has no (.+ file)$/, 'it does not contain a $1');
+    return `The file ${name} cannot be read because ${reason}. Please select a different file.`;
+  };
+  const zipProblem = async (zip: File): Promise<string> => {
+    try {
+      await openZipTables(zip, format as ZipKind);
+      return '';
+    } catch (e: any) {
+      return zipReadMessage(zip.name, e);
+    }
+  };
+
+  const sbaseProblem = async (picked: File): Promise<string> => {
+    try {
+      sbaseOpened.current = { file: picked, opened: await openSbase(picked) };
+      return '';
+    } catch (e: any) {
+      return e?.message || 'The file could not be read';
+    }
+  };
+
   // Only a .zip can be imported (an export is always one), or for xlsx an .xlsx workbook, as well
-  const pickFile = (picked: File | null) => {
+  const pickFile = async (picked: File | null) => {
     if (inputRef.current) inputRef.current.value = '';
     const lower = picked?.name.toLowerCase() || '';
     if (picked && !lower.endsWith('.zip') && !(isXlsx && lower.endsWith('.xlsx'))) {
       setFile(null);
       setFileError(isXlsx ? 'Only .xlsx or .zip files are supported.' : 'Only .zip files are supported.');
+      return;
+    }
+    // a file over 25 MB is refused here, before it is read or uploaded (every format)
+    const tooBig = picked ? importFileSizeProblem(picked.name, picked.size) : '';
+    if (tooBig) {
+      setFile(null);
+      setFileError(tooBig);
+      return;
+    }
+    // a zip of tables is opened now, so one that cannot be imported is refused when it is chosen, not at Next
+    // (for Sereni Base, the file is opened the same way, and must hold base.sbase.json)
+    const badZip = !picked ? '' : !isFlat ? await sbaseProblem(picked) : picked.name.toLowerCase().endsWith('.zip') ? await zipProblem(picked) : '';
+    if (badZip) {
+      setFile(null);
+      setFileError(badZip);
       return;
     }
     setFileError('');
@@ -171,6 +229,18 @@ export const ImportSbaseModal: React.FC<ImportSbaseModalProps> = ({ isOpen, work
     // a zip is answered at once; loose files are read (to check them) first
     const current = { files: looseFiles, zip: file };
     const result = pickLooseZip(looseKind, picked, current) ?? (await pickLooseFiles(looseKind, picked, current));
+    // all the files together may be 25 MB: adding files that would pass it is refused, and the list stays as it was
+    const total = result.files.reduce((sum, f) => sum + f.size, 0) + (result.zip?.size ?? 0);
+    const tooBig = importTotalSizeProblem(total) || (result.zip ? importFileSizeProblem(result.zip.name, result.zip.size) : '');
+    if (tooBig) {
+      setFileError(tooBig);
+      return;
+    }
+    const badZip = result.zip && result.zip !== file ? await zipProblem(result.zip) : '';
+    if (badZip) {
+      setFileError(badZip);
+      return;
+    }
     setLooseFiles(result.files);
     setFile(result.zip);
     setFileError(result.error);
@@ -250,11 +320,20 @@ export const ImportSbaseModal: React.FC<ImportSbaseModalProps> = ({ isOpen, work
   // Next, for a .zip: it is opened in the browser, and each .csv or .json in it (or each sheet of its one workbook) becomes a table
   // of the review, as for loose files. The tables are keyed as the server reads them: a csv by its path in the zip, a json by its
   // name without the extension, a sheet by its name. The zip itself is what is uploaded, so its attachments travel with it.
-  const startZipReview = () => {
+  const startZipReview = async () => {
     if (!file) return;
     setReviewError('');
+    if (reviews.length > 0) { setStep('review'); return; }
+    // the zip is opened first (only its list of entries is read), so a zip that cannot be imported is told here, on the file page, as for Sereni Base
+    let zip: Awaited<ReturnType<typeof openZipTables>>;
+    try {
+      zip = await openZipTables(file, format as ZipKind);
+    } catch (e: any) {
+      setFileError(zipReadMessage(file.name, e));
+      return;
+    }
+    setFileError('');
     setStep('review');
-    if (reviews.length > 0) return;
     readAbortRef.current?.abort();
     const controller = new AbortController();
     readAbortRef.current = controller;
@@ -265,8 +344,6 @@ export const ImportSbaseModal: React.FC<ImportSbaseModalProps> = ({ isOpen, work
       setReviews((prev) => prev.map((r) => (r.name === name ? { ...r, ...patch } : r)));
     void (async () => {
       try {
-        const zip = await openZipTables(file, format as ZipKind);
-        if (controller.signal.aborted) return;
         if (isXlsx) {
           const book = await zip.open(zip.names[0]);
           const sheets = await readWorkbookPreviews(book, { signal: controller.signal, attachmentPaths: zip.attachmentPaths });
@@ -408,7 +485,38 @@ export const ImportSbaseModal: React.FC<ImportSbaseModalProps> = ({ isOpen, work
   const chosenName = file?.name || (hasLoose ? looseFiles.map((f) => f.name).join(', ') : undefined);
   const looseTotalBytes = looseFiles.reduce((sum, f) => sum + f.size, 0);
 
-  const start = async (config?: ImportCsvConfig) => {
+  // Next (Sereni Base): the file is opened in the browser (only base.sbase.json of a zip is unpacked) for the review
+  const startSbaseReview = async () => {
+    if (!file || sbaseReading) return;
+    if (sbase) { setReviewError(''); setStep('review'); return; }
+    const run = ++sbaseRead.current;
+    setSbaseReading(true);
+    setFileError('');
+    try {
+      // the file was opened when it was chosen: it is read once
+      const opened = sbaseOpened.current?.file === file ? sbaseOpened.current.opened : await openSbase(file);
+      if (run !== sbaseRead.current) return;
+      setSbase({ opened, selection: initialSelection(opened.doc) });
+      setSelectedSbaseTable(opened.doc.schema.tables[0]?.key ?? '');
+      setReviewError('');
+      setStep('review');
+    } catch (e: any) {
+      if (run !== sbaseRead.current) return;
+      setFileError(e?.message || 'The file could not be read');
+    } finally {
+      if (run === sbaseRead.current) setSbaseReading(false);
+    }
+  };
+
+  const changeSbase = (change: (selection: SbaseSelection) => void) =>
+    setSbase((current) => {
+      if (!current) return current;
+      const selection = structuredClone(current.selection);
+      change(selection);
+      return { ...current, selection };
+    });
+
+  const start = async (config?: ImportCsvConfig | SbaseImportConfig) => {
     if (!hasFile || !workspaceId || nameError) return;
     const controller = new AbortController();
     abortRef.current = controller;
@@ -478,6 +586,7 @@ export const ImportSbaseModal: React.FC<ImportSbaseModalProps> = ({ isOpen, work
       emptyRowsSkipped: 0,
       duplicatesRemoved: 0,
       warnings: result?.warnings?.length ?? 0,
+      notImported: result?.not_imported ?? 0,
       errorRowsFileContent: result?.error_log,
       stats: [
         { label: 'Tables', value: result?.tables ?? 0 },
@@ -512,6 +621,84 @@ export const ImportSbaseModal: React.FC<ImportSbaseModalProps> = ({ isOpen, work
       ],
     };
     return <ImportSuccessModal open summary={summary} onClose={close} onRetry={() => setPhase('pick')} />;
+  }
+
+  // The second step of the Sereni Base option: the review of the tables and fields of the file
+  if (!isFlat && step === 'review' && sbase && phase === 'pick') {
+    const { opened, selection } = sbase;
+    const resolved = resolveSelection(opened.doc, selection);
+    const summary = summarizeSbase(opened, selection, resolved, { includeData, includeAttachments, includeAutomations });
+    const importChosen = () => void start(selectionToConfig(opened.doc, selection) ?? undefined);
+    return (
+      <div className="bg-modal-backdrop" onKeyDown={(e) => e.key === 'Escape' && close()}>
+        <div
+          key="review-step"
+          className="bg-(--color-card) border border-(--color-border-primary) rounded-xl shadow-2xl w-[94vw] max-w-[1500px] h-[90vh] flex flex-col relative overflow-hidden"
+          role="dialog"
+          aria-label="Review and clean your data"
+        >
+          <div className="flex items-center justify-between p-4 border-b shrink-0">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-10 h-10 bg-brand-100 text-brand-800 rounded-xl flex items-center justify-center shrink-0">
+                <Upload className="text-green-600 h-5 w-5" />
+              </div>
+              <div className="min-w-0">
+                <h2 className="text-xl font-semibold text-primary truncate">Review and clean your data</h2>
+                <p className="text-sm text-secondary truncate">Check each table, choose which columns to import, and fix any columns. The import runs in the background.</p>
+              </div>
+            </div>
+            <button onClick={close} className="w-8 h-8 rounded-xl hover:bg-gray-100 flex items-center justify-center shrink-0" aria-label="Close">
+              <X className="text-gray-400 h-5 w-5" />
+            </button>
+          </div>
+
+          <ImportSbaseReview
+            opened={opened}
+            selection={selection}
+            resolved={resolved}
+            includeData={includeData}
+            selectedTable={selectedSbaseTable}
+            onSelectTable={setSelectedSbaseTable}
+            onToggleField={(tableKey, fieldKey) => changeSbase((sel) => {
+              // a field that is imported is left out (what needs it goes too); one that is not is ticked with what it needs (both ends of a link, the field a lookup reads)
+              if (resolved.fieldIncluded[fieldKey]) sel.tables[tableKey].fields[fieldKey].include = false;
+              else includeSbaseField(opened.doc, sel, fieldKey);
+            })}
+            onFieldTitle={(tableKey, fieldKey, value) => changeSbase((sel) => { sel.tables[tableKey].fields[fieldKey].title = value; })}
+            onFieldType={(tableKey, fieldKey, uidt) => changeSbase((sel) => {
+              const field = sel.tables[tableKey].fields[fieldKey];
+              field.uidt = uidt;
+              // a type with no column default drops the one that was typed; a new type starts with no default
+              field.defaultValue = '';
+            })}
+            onFieldDefault={(tableKey, fieldKey, value) => changeSbase((sel) => { sel.tables[tableKey].fields[fieldKey].defaultValue = value; })}
+            onCleanupChange={(tableKey, next) => changeSbase((sel) => {
+              // while the switches are the same for every table, a change is made to all of them
+              for (const key of applyToAll ? Object.keys(sel.tables) : [tableKey]) sel.tables[key].settings = next;
+            })}
+            applyToAll={applyToAll}
+            onApplyToAllChange={(value) => {
+              setApplyToAll(value);
+              // turning it on makes every table follow the one that is shown
+              if (value) changeSbase((sel) => { const shown = sel.tables[selectedSbaseTable]?.settings; if (shown) for (const key of Object.keys(sel.tables)) sel.tables[key].settings = shown; });
+            }}
+          />
+
+          <SbaseReviewFooter
+            opened={opened}
+            selection={selection}
+            resolved={resolved}
+            includeData={includeData}
+            problems={summary.problems}
+            warnings={summary.warnings}
+            importDisabled={summary.problems.length > 0 || !workspaceId || !!nameError}
+            onCancel={close}
+            onBack={() => setStep('pick')}
+            onImport={importChosen}
+          />
+        </div>
+      </div>
+    );
   }
 
   // The second step of the Multiple CSV option: the review of each file (large layout, as the Single review)
@@ -786,11 +973,11 @@ export const ImportSbaseModal: React.FC<ImportSbaseModalProps> = ({ isOpen, work
           {phase === 'pick' && (
             <button
               type="button"
-              onClick={hasLoose ? startReview : looseXlsx ? startExcelReview : zipReview ? startZipReview : () => void start()}
-              disabled={!hasFile || !workspaceId || !!nameError}
+              onClick={hasLoose ? startReview : looseXlsx ? startExcelReview : zipReview ? () => void startZipReview() : !isFlat ? () => void startSbaseReview() : () => void start()}
+              disabled={!hasFile || !workspaceId || !!nameError || sbaseReading}
               className="px-10 py-2 rounded-xl btn-primary font-medium disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              {hasLoose || looseXlsx || zipReview ? 'Next' : 'Import Base'}
+              {sbaseReading ? 'Reading…' : hasLoose || looseXlsx || zipReview || !isFlat ? 'Next' : 'Import Base'}
             </button>
           )}
         </div>

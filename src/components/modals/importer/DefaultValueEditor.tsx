@@ -39,9 +39,9 @@ export const DefaultValueEditor: React.FC<Props> = ({ fieldType, value, disabled
           className="checkbox-primary-brand"
           checked={checked}
           disabled={disabled}
-          onChange={(e) => onChange(e.target.checked ? 'true' : 'false')}
+          onChange={(e) => onChange(e.target.checked ? 'true' : '')}
         />
-        <span>Default: {checked ? 'true' : 'false'}</span>
+        <span>{checked ? 'Default: true' : 'Default value'}</span>
       </label>
     );
   }
@@ -92,7 +92,7 @@ export const DefaultValueEditor: React.FC<Props> = ({ fieldType, value, disabled
         min={normalizedType === FieldType.Rating ? '0' : undefined}
         max={normalizedType === FieldType.Rating ? '5' : undefined}
         onChange={(e) => onChange(e.target.value)}
-        placeholder={normalizedType === FieldType.Rating ? '0-5' : '0'}
+        placeholder="default value"
         className={inputBase}
         disabled={disabled}
       />

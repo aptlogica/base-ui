@@ -34,15 +34,15 @@ export const ImportColumnMapper: React.FC<Props> = ({ preview, mappings, onChang
   );
 
   return (
-    <div className="overflow-hidden">
-      <div className="flex items-center justify-start flex-wrap gap-4 py-4">
+    <div className="overflow-hidden flex flex-col lg:flex-1 lg:min-h-0">
+      <div className="flex items-center justify-start flex-wrap gap-4 py-4 shrink-0">
         <div className="text-sm font-semibold text-primary">Configure Columns</div>
         <div className="inline-flex items-center rounded-full bg-gray-100 px-3 py-1 text-xs text-secondary">
           {columns.length} columns detected &bull; {includedCount} columns selected for import
         </div>
       </div>
 
-      <div className={`grid gap-3 border-t border-x ${rowTemplate} text-xs text-secondary p-3 bg-gray-100 rounded-tl-xl rounded-tr-xl`}>
+      <div className={`grid gap-3 border-t border-x ${rowTemplate} text-xs text-secondary p-3 bg-gray-100 rounded-tl-xl rounded-tr-xl shrink-0`}>
         <div aria-hidden="true" />
         <div className="font-medium">Column Name</div>
         <div className="font-medium">Column Title</div>
@@ -50,7 +50,7 @@ export const ImportColumnMapper: React.FC<Props> = ({ preview, mappings, onChang
         <div className="font-medium">Default Value</div>
       </div>
 
-      <div className="bg-card border overflow-x-auto overflow-y-visible lg:max-h-full lg:overflow-auto rounded-bl-xl rounded-br-xl">
+      <div className="bg-card border overflow-x-auto overflow-y-visible lg:flex-1 lg:min-h-0 lg:overflow-auto rounded-bl-xl rounded-br-xl">
         {columns.map((col) => {
           const key = col.key;
           const m = mappings[key];

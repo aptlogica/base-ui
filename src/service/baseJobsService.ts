@@ -28,6 +28,8 @@ export interface TransferJob {
     rows?: number;
     problems?: string[];
     warnings?: string[];
+    /** Views, keys, constraints, triggers, functions and columns that were left out; each is in the error log with its reason */
+    not_imported?: number;
   };
   expires_at?: string | null;
   created_at: string;

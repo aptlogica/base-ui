@@ -13,6 +13,7 @@ import {
 import { downloadTextContent } from '../components/modals/importer/importDownload';
 import { requestJobsRefresh } from './jobsEvents';
 import type { ImportCsvConfig } from '../components/modals/importer/ImportTypes';
+import type { SbaseImportConfig } from '../components/modals/importer/sbaseSelection';
 
 export interface ExportJob {
   id: string;
@@ -209,6 +210,8 @@ export interface ImportJob {
     rows?: number;
     attachments?: number;
     warnings?: string[];
+    /** Views, keys, constraints, triggers, functions and columns that were left out; each is in the error log with its reason */
+    not_imported?: number;
     problems?: string[];
     /** A csv import leaves out the rows the database refuses: how many, how many blank and repeated rows the files had,
      * and the text of the error log that names each skipped row and says why */
@@ -260,8 +263,8 @@ export async function importBaseFromSbase(
     includeSystemColumns?: boolean;
     /** sbase (default), csv for a zip of .csv files (one table per file), xlsx for a workbook (one table per sheet) or a zip of one, or json for a zip of .json files (one table per file) */
     format?: ExportFormat;
-    /** csv, xlsx or json: the columns chosen in the review, per file or sheet (the SDK sends it as the `config` form field) */
-    config?: ImportCsvConfig;
+    /** csv, xlsx or json: the columns chosen in the review, per file or sheet; sbase: the tables and fields chosen (the SDK sends it as the `config` form field) */
+    config?: ImportCsvConfig | SbaseImportConfig;
   },
   onProgress?: (percent: number) => void,
   signal?: AbortSignal,

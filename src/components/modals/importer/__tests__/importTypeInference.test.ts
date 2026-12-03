@@ -96,12 +96,12 @@ describe('importTypeInference', () => {
   });
 
   describe('inferImportDefaultValue', () => {
-    it('should return false for boolean field type', () => {
-      expect(inferImportDefaultValue(FieldType.Boolean)).toBe('false');
+    it('should return no default for boolean field type', () => {
+      expect(inferImportDefaultValue(FieldType.Boolean)).toBe('');
     });
 
-    it('should return zero for number field type', () => {
-      expect(inferImportDefaultValue(FieldType.Number)).toBe('0');
+    it('should return no default for number field type', () => {
+      expect(inferImportDefaultValue(FieldType.Number)).toBe('');
     });
 
     it('should return empty string for text field type', () => {

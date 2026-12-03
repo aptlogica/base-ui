@@ -743,7 +743,9 @@ describe('ImportModal', () => {
       const columns = mockMutateAsync.mock.calls[0][0].config.columns;
       expect(columns[0].meta.defaultValue).toBe(true);
       expect(columns[1].meta.defaultValue).toBe(false);
-      expect(columns[2].meta.ratingDefault).toBe(0);
+      // a rating default that is not a number is no default: nothing is stored
+      expect(columns[2].meta.ratingDefault).toBeUndefined();
+      expect(columns[2].meta.defaultValue).toBeUndefined();
     });
 
     it('excludes columns with include false from payload and skips empty text defaults', async () => {
