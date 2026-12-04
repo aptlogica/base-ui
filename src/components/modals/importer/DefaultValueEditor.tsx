@@ -46,42 +46,6 @@ export const DefaultValueEditor: React.FC<Props> = ({ fieldType, value, disabled
     );
   }
 
-  if (normalizedType === FieldType.Date) {
-    return (
-      <input
-        type="date"
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        className={inputBase}
-        disabled={disabled}
-      />
-    );
-  }
-
-  if (normalizedType === FieldType.DateTime) {
-    return (
-      <input
-        type="datetime-local"
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        className={inputBase}
-        disabled={disabled}
-      />
-    );
-  }
-
-  if (normalizedType === FieldType.Time) {
-    return (
-      <input
-        type="time"
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        className={inputBase}
-        disabled={disabled}
-      />
-    );
-  }
-
   if (isNumberLike) {
     const step = normalizedType === FieldType.Decimal || normalizedType === FieldType.Currency || normalizedType === FieldType.Percent ? '0.01' : '1';
     return (
@@ -99,7 +63,7 @@ export const DefaultValueEditor: React.FC<Props> = ({ fieldType, value, disabled
     );
   }
 
-  // Easy/default: plain string default.
+  // Easy/default: plain string default (dates and times are typed as text too, e.g. 2026-11-04, 2026-11-04T18:30, 18:30).
   return (
     <input
       type="text"

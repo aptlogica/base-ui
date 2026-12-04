@@ -22,16 +22,15 @@ describe('summarizeSbase', () => {
   });
 
   it('counts only what is imported, and has no rows when data is off', () => {
-    const s = summaryOf(openedOf(doc), { tables: { t_customers: { include: false } } });
-    expect(s).toMatchObject({ tables: 1, fields: 3, rows: 4 });
-    expect(s.warnings.join(' ')).toContain('Customer');
+    const s = summaryOf(openedOf(doc), { tables: { t_customers: { fields: { f_name: { include: false } } } } });
+    expect(s).toMatchObject({ tables: 2, fields: 7, rows: 7 });
     expect(summaryOf(openedOf(doc), { tables: {} }, { ...options, includeData: false }).rows).toBe(0);
   });
 
-  it('counts the rows after the cleaning switches, and says what is left out', () => {
+  it('counts the rows after the cleaning switches', () => {
     const s = summaryOf(openedOf(doc), { tables: { t_customers: { settings: { remove_duplicate_records: true, trim_extra_spaces: false, remove_empty_rows: true } } } });
     expect(s.rows).toBe(1 + 4); // Customers: the repeated row and the empty row go
-    expect(s.warnings.join(' ')).toContain('Table "Customers": 1 empty row(s) and 1 repeated row(s) will be skipped by the cleaning options.');
+    expect(s.warnings.join(' ')).not.toContain('cleaning options');
   });
 
   it('finds a reference to a key that is not in the file, and a file missing from the zip', () => {

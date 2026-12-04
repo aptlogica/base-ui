@@ -62,9 +62,6 @@ export const summarizeSbase = (opened: OpenedSbase, selection: SbaseSelection, r
       if (!resolved.tableIncluded[t.key]) continue;
       const cleaned = cleanedTableRows(doc, t.key, importedFields(t, resolved), selection.tables[t.key].settings);
       rows += cleaned.rows.length;
-      if (cleaned.empty > 0 || cleaned.duplicates > 0) {
-        warnings.push(`Table "${t.title}": ${cleaned.empty} empty row(s) and ${cleaned.duplicates} repeated row(s) will be skipped by the cleaning options.`);
-      }
     }
   }
 

@@ -284,4 +284,18 @@ describe('ImportSuccessModal for a failed import and for warnings', () => {
     rerender(<ImportSuccessModal open summary={createSummary()} onClose={vi.fn()} />);
     expect(screen.queryByText(/warning/)).toBeNull();
   });
+
+  it('a finished import says how many items could not be created, in the singular for one', () => {
+    const { rerender } = render(<ImportSuccessModal open summary={createSummary({ notImported: 1 })} onClose={vi.fn()} />);
+    expect(screen.getByText('1 item could not be created. See the import log for details.')).toBeTruthy();
+    rerender(<ImportSuccessModal open summary={createSummary({ notImported: 4 })} onClose={vi.fn()} />);
+    expect(screen.getByText('4 items could not be created. See the import log for details.')).toBeTruthy();
+  });
+
+  it('an import that timed out says the base is partial and is not titled a success', () => {
+    render(<ImportSuccessModal open summary={createSummary({ timedOut: true, notImported: 2 })} onClose={vi.fn()} />);
+    expect(screen.getByText('Import Timed Out')).toBeTruthy();
+    expect(screen.queryByText('Data Imported Successfully')).toBeNull();
+    expect(screen.getByText(/the base is partial/)).toBeTruthy();
+  });
 });

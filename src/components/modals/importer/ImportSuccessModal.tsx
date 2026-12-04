@@ -30,8 +30,10 @@ export type ImportSuccessSummary = {
   subtitle?: string;
   /** How many warnings the import has; when set, the Data Quality list has a line for them */
   warnings?: number;
-  /** How many views, keys, constraints, triggers, functions and columns were left out; shown in red, each is in the log */
+  /** How many errors the log lists (what could not be created: tables, fields, views, keys, constraints, triggers, files, links ...); shown in red, each is in the log with its cause */
   notImported?: number;
+  /** The time ran out: the base is kept as far as it was built, and the log says which steps were not reached */
+  timedOut?: boolean;
   /** The errors of a failed import: the first of them are listed, and the rest are counted (they are all in the log) */
   errors?: string[];
 };
@@ -94,7 +96,7 @@ export const ImportSuccessModal: React.FC<Props> = ({ open, summary, onClose, on
           <div className={`w-20 h-20 rounded-full flex items-center justify-center mb-6 ${failed ? 'bg-red-600' : 'bg-green-600'}`}>
             {failed ? <X className="w-10 h-10 text-white" /> : <Check className="w-10 h-10 text-white" />}
           </div>
-          <h3 id="import-success-title" className="text-3xl font-semibold text-primary">{failed ? 'Import Failed' : 'Data Imported Successfully'}</h3>
+          <h3 id="import-success-title" className="text-3xl font-semibold text-primary">{failed ? 'Import Failed' : summary.timedOut ? 'Import Timed Out' : 'Data Imported Successfully'}</h3>
           <p className="mt-2 text-secondary">
             {summary.subtitle ?? `Your import is complete${summary.tableTitle ? ` for "${summary.tableTitle}".` : '.'}`}
           </p>
@@ -168,9 +170,14 @@ export const ImportSuccessModal: React.FC<Props> = ({ open, summary, onClose, on
                   </ul>
                 ) : (
                   <ul className="flex flex-col gap-y-2 text-sm text-primary">
+                    {summary.timedOut && (
+                      <li className="text-red-700" role="alert">
+                        The import timed out, so the base is partial: the import log says which steps were not reached
+                      </li>
+                    )}
                     {(summary.notImported ?? 0) > 0 && (
                       <li className="text-red-700" role="alert">
-                        {summary.notImported!.toLocaleString()} {summary.notImported === 1 ? 'item' : 'items'} not imported (views, triggers, functions, constraints, keys or columns): see the import log for each reason
+                        {summary.notImported!.toLocaleString()} {summary.notImported === 1 ? 'item' : 'items'} could not be created. See the import log for details.
                       </li>
                     )}
                     <li>{summary.errorRows.toLocaleString()} rows with errors</li>

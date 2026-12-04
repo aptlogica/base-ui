@@ -16,6 +16,9 @@ export const formatFileSizeKb = (bytes: number): string => {
 /** The biggest import, for every format (Sereni Base, Excel, JSON and CSV): the same 25 MB the server takes. A file or set of files over it is refused when it is chosen, before anything is read or uploaded. */
 export const IMPORT_MAX_BYTES = 25 * 1024 * 1024;
 
+/** The limit as the dialogs show it under the drop area: "max 25 MB" */
+export const IMPORT_MAX_LABEL = `max ${IMPORT_MAX_BYTES >> 20} MB`;
+
 const formatMb = (bytes: number): string => `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 
 /** What to tell the user when one file is over the limit, or '' when it fits */

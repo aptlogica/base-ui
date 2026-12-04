@@ -75,7 +75,6 @@ export const selectionFromConfig = (doc: SbaseDoc, config: SbaseImportConfig): S
     const table = doc.schema.tables.find((t) => t.key === tkey);
     if (!table) throw new Error(`the settings name table "${tkey}", which is not in the file`);
     if (tc.title !== undefined && !tc.title.trim()) throw new Error(`the title of table ${tkey} cannot be empty`);
-    if (tc.include === false) sel.tables[tkey].include = false;
     if (tc.title !== undefined) sel.tables[tkey].title = tc.title.trim();
     if (tc.settings) sel.tables[tkey].settings = { removeDuplicateRecords: tc.settings.remove_duplicate_records, trimExtraSpaces: tc.settings.trim_extra_spaces, removeEmptyRows: tc.settings.remove_empty_rows };
     for (const [fkey, fc] of Object.entries(tc.fields ?? {})) {
@@ -103,28 +102,24 @@ export const selectionToConfig = (doc: SbaseDoc, sel: SbaseSelection): SbaseImpo
     const choice = sel.tables[t.key];
     if (!choice) continue;
     const entry: SbaseImportConfig['tables'][string] = {};
-    if (!choice.include) {
-      entry.include = false;
-    } else {
-      if (choice.title.trim() !== t.title) entry.title = choice.title.trim();
-      const fields: NonNullable<SbaseImportConfig['tables'][string]['fields']> = {};
-      for (const f of t.fields) {
-        const fc = choice.fields[f.key];
-        if (!fc) continue;
-        const change: { include?: boolean; title?: string; uidt?: string; default_value?: string } = {};
-        if (!fc.include) change.include = false;
-        else {
-          if (fc.title.trim() !== f.title) change.title = fc.title.trim();
-          if (fc.uidt !== f.uidt) change.uidt = fc.uidt;
-          if (fc.defaultValue !== '' && !hasNoDefault(fc.uidt)) change.default_value = fc.defaultValue;
-        }
-        if (Object.keys(change).length > 0) fields[f.key] = change;
+    if (choice.title.trim() !== t.title) entry.title = choice.title.trim();
+    const fields: NonNullable<SbaseImportConfig['tables'][string]['fields']> = {};
+    for (const f of t.fields) {
+      const fc = choice.fields[f.key];
+      if (!fc) continue;
+      const change: { include?: boolean; title?: string; uidt?: string; default_value?: string } = {};
+      if (!fc.include) change.include = false;
+      else {
+        if (fc.title.trim() !== f.title) change.title = fc.title.trim();
+        if (fc.uidt !== f.uidt) change.uidt = fc.uidt;
+        if (fc.defaultValue !== '' && !hasNoDefault(fc.uidt)) change.default_value = fc.defaultValue;
       }
-      if (Object.keys(fields).length > 0) entry.fields = fields;
-      const clean = choice.settings;
-      if (clean.removeDuplicateRecords || clean.trimExtraSpaces || clean.removeEmptyRows) {
-        entry.settings = { remove_duplicate_records: clean.removeDuplicateRecords, trim_extra_spaces: clean.trimExtraSpaces, remove_empty_rows: clean.removeEmptyRows };
-      }
+      if (Object.keys(change).length > 0) fields[f.key] = change;
+    }
+    if (Object.keys(fields).length > 0) entry.fields = fields;
+    const clean = choice.settings;
+    if (clean.removeDuplicateRecords || clean.trimExtraSpaces || clean.removeEmptyRows) {
+      entry.settings = { remove_duplicate_records: clean.removeDuplicateRecords, trim_extra_spaces: clean.trimExtraSpaces, remove_empty_rows: clean.removeEmptyRows };
     }
     if (Object.keys(entry).length > 0) tables[t.key] = entry;
   }
@@ -264,11 +259,6 @@ export const resolveSelection = (doc: SbaseDoc, sel: SbaseSelection): ResolvedSe
   // what the user unchecked
   for (const t of tables) {
     const choice = sel.tables[t.key];
-    if (choice && !choice.include) {
-      remove(t.key, '');
-      t.fields.forEach((f) => remove(f.key, ''));
-      continue;
-    }
     for (const f of t.fields) if (!f.system && choice?.fields[f.key] && !choice.fields[f.key].include) remove(f.key, '');
   }
 
@@ -320,17 +310,6 @@ export const resolveSelection = (doc: SbaseDoc, sel: SbaseSelection): ResolvedSe
     const included = !removed.has(ref(t.key));
     tableIncluded[t.key] = included;
     for (const f of t.fields) fieldIncluded[f.key] = included && !removed.has(ref(f.key));
-    if (!included) {
-      // what belongs to a table that is left out goes with it
-      const parts = [
-        [(t.views ?? []).length, 'view'],
-        [(t.constraints ?? []).length, 'constraint'],
-        [(t.functions ?? []).length, 'function'],
-        [(t.triggers ?? []).length, 'trigger'],
-      ].filter(([n]) => (n as number) > 0).map(([n, what]) => `${n} ${what}${n === 1 ? '' : 's'}`);
-      if (parts.length > 0) notes.push(`Table "${t.title}" is unchecked, so its ${parts.join(', ')} will not be imported either.`);
-      continue;
-    }
     // a link, lookup or formula the user left out: say it, because the other end and what reads it go with it
     for (const f of t.fields) {
       if (f.system || fieldIncluded[f.key] || reasons[f.key] || !['links', 'lookup', 'rollup', 'formula', 'attachment'].includes(f.uidt)) continue;

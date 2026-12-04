@@ -137,6 +137,19 @@ const relationOf = (f: SbaseField): string => (typeof f.meta?.relation_id === 's
 const refKey = (r: string) => r.replace(/^@/, '');
 const mentionsAny = (sql: string | undefined, keys: string[]) => !!sql && keys.some((k) => sql.includes(`{${k}}`));
 
+/**
+ * The types whose values read the same, so a change inside a family keeps what was built on the field (a view that filters on
+ * it): the numbers, and the texts. Any other change may break it. The same families as the server (typeFamilies).
+ */
+const TYPE_FAMILIES: Record<string, string> = {
+  number: 'numbers', decimal: 'numbers', currency: 'numbers', percent: 'numbers',
+  text: 'texts', longText: 'texts',
+};
+export const sameTypeFamily = (from: string, to: string): boolean => !!TYPE_FAMILIES[from] && TYPE_FAMILIES[from] === TYPE_FAMILIES[to];
+
+/** The entries of a view's meta that only lay columns out; they cannot break (the same as the server's layoutKeys) */
+const VIEW_LAYOUT_KEYS = new Set(['fieldConfig', 'columnWidths', 'hidden']);
+
 /** Which fields change type, by the same rules as the server (planTypes) */
 export const resolveTypeChanges = (doc: SbaseDoc, sel: SbaseSelection, resolved: ResolvedSelection): TypeChanges => {
   const newType: Record<string, string> = {};
@@ -182,6 +195,21 @@ export const resolveTypeChanges = (doc: SbaseDoc, sel: SbaseSelection, resolved:
   }
   const keys = Object.keys(newType);
   const usesChanged = (meta?: Record<string, unknown>) => [...collectRefs(meta)].some((r) => refKey(r) in newType);
+  // the first (by title) column a view works from whose type changed to another family, unless the view is already left out for a column that is not imported
+  const brokenByType = (meta?: Record<string, unknown>): { title: string; from: string; to: string } | null => {
+    if (!meta) return null;
+    let found: { title: string; from: string; to: string } | null = null;
+    for (const [k, v] of Object.entries(meta)) {
+      if (VIEW_LAYOUT_KEYS.has(k)) continue;
+      for (const r of collectRefs(v)) {
+        const key = refKey(r);
+        if (key in fields && resolved.fieldIncluded[key] === false) return null; // it does not use this column any more: see sbaseSelection
+        if (!(key in newType) || sameTypeFamily(fields[key].uidt, newType[key])) continue;
+        if (!found || fields[key].title < found.title) found = { title: fields[key].title, from: fields[key].uidt, to: newType[key] };
+      }
+    }
+    return found;
+  };
   for (const t of doc.schema.tables) {
     if (!resolved.tableIncluded[t.key]) continue;
     for (const f of t.fields) {
@@ -190,7 +218,11 @@ export const resolveTypeChanges = (doc: SbaseDoc, sel: SbaseSelection, resolved:
         note(f, 'uses a column whose type changed. Check that the formula still works.');
       }
     }
-    for (const v of t.views ?? []) if (usesChanged(v.meta)) notes.push(`The view "${v.title}" in table "${t.title}" uses a column whose type changed. Check its filters, sorts and groups.`);
+    for (const v of t.views ?? []) {
+      // a view built on a column whose type changed to one that does not read like the old one is not imported; the layout of a view cannot break
+      const broken = brokenByType(v.meta);
+      if (broken) notes.push(`The view "${v.title}" in table "${t.title}" will not be imported because it uses the column "${broken.title}", whose type changed from ${typeLabel(broken.from)} to ${typeLabel(broken.to)}.`);
+    }
     for (const tr of t.triggers ?? []) if (mentionsAny(tr.context, keys)) notes.push(`The trigger "${tr.title}" in table "${t.title}" uses a column whose type changed and was written for the old type.`);
     for (const fn of t.functions ?? []) if (mentionsAny(fn.context, keys)) notes.push(`The function "${fn.title}" in table "${t.title}" uses a column whose type changed and was written for the old type.`);
     for (const c of t.constraints ?? []) {

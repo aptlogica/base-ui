@@ -210,8 +210,10 @@ export interface ImportJob {
     rows?: number;
     attachments?: number;
     warnings?: string[];
-    /** Views, keys, constraints, triggers, functions and columns that were left out; each is in the error log with its reason */
+    /** Errors in the log: what could not be created (tables, fields, views, keys, constraints, triggers, files, links ...), each with its cause */
     not_imported?: number;
+    /** The time ran out: the base is kept as far as it was built, and the log says which steps were not reached */
+    timed_out?: boolean;
     problems?: string[];
     /** A csv import leaves out the rows the database refuses: how many, how many blank and repeated rows the files had,
      * and the text of the error log that names each skipped row and says why */

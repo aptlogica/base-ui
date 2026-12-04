@@ -389,7 +389,7 @@ describe('ImportSbaseModal in csv format', () => {
     expect(screen.getByText('0.4 KB')).toBeTruthy();
     expect(screen.getByText('4.0 KB')).toBeTruthy();
     expect(screen.getByText(/2 files, 4\.4 KB in total/)).toBeTruthy();
-    expect(screen.queryByText(/ MB/)).toBeNull();
+    expect(screen.queryByText(/0\.0 MB/)).toBeNull();
   });
 
   it('refuses a file that is not a csv with a message naming it, and does not list it', async () => {
@@ -554,6 +554,7 @@ describe('ImportSbaseModal in json format', () => {
     expect((container.querySelector('input[type="file"]') as HTMLInputElement).accept).toBe('.json,.zip');
     expect((container.querySelector('input[type="file"]') as HTMLInputElement).multiple).toBe(true);
     expect(screen.getByText('Several .json files, or one .zip of .json files')).toBeTruthy();
+    expect(screen.getByText('(max 25 MB in all)')).toBeTruthy();
   });
 
   it('a .zip is reviewed: Next, then Import Base sends the zip with format json and the settings of its table', async () => {

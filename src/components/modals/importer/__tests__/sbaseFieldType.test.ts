@@ -88,3 +88,25 @@ describe('the type of a field in the review', () => {
     expect(convert(row.values, field)).toEqual({ ok: true, value: 'Ana' });
   });
 });
+
+describe('a view and a change of type', () => {
+  const notesFor = (fieldKey: string, uidt: string) => {
+    const sel = initialSelection(doc);
+    sel.tables.t_orders.fields[fieldKey].uidt = uidt;
+    return resolveTypeChanges(doc, sel, resolveSelection(doc, sel)).notes;
+  };
+
+  it('keeps a view that filters on a column whose type changed inside its family', () => {
+    expect(notesFor('f_total', 'decimal').join('|')).not.toContain('Big orders');
+  });
+
+  it('leaves out a view that filters on a column whose type changed to another family, and says which column and types', () => {
+    expect(notesFor('f_total', 'text')).toContain(
+      'The view "Big orders" in table "Orders" will not be imported because it uses the column "Total", whose type changed from Number to Single line text.',
+    );
+  });
+
+  it('keeps a view when the column is only in its layout', () => {
+    expect(notesFor('f_notes', 'number').join('|')).not.toContain('Big orders');
+  });
+});

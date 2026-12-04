@@ -15,7 +15,7 @@ import { findColumnTitleProblem } from './importer/importColumnTitle';
 import { ImportCsvReview, type FileReview } from './importer/ImportCsvReview';
 import { buildCleanupSettings, buildImportColumns } from './importer/importPayload';
 import type { ImportCleanupOptionsState } from './importer/ImportCleanupOptions';
-import { formatFileSizeKb, importFileSizeProblem, importTotalSizeProblem } from './importer/importFileSize';
+import { formatFileSizeKb, importFileSizeProblem, importTotalSizeProblem, IMPORT_MAX_LABEL } from './importer/importFileSize';
 import { buildImportPreviewStreaming, buildInitialMappings } from './importer/importPreviewBuilder';
 import { readWorkbookPreviews } from './importer/importExcelPreview';
 import { jsonTableName, readJsonPreview } from './importer/importJsonPreview';
@@ -45,6 +45,8 @@ interface ImportSbaseModalProps {
   format?: ExportFormat;
   /** Optional: shown under the header before a file is imported (the CSV Single / Multiple radio) */
   modeSwitcher?: React.ReactNode;
+  /** The file step of the one CSV import dialog (its title, subtitle and size) */
+  csvDialog?: boolean;
   /** Optional: shows a back arrow while a file is being chosen, to go back to the choice of what to import */
   onBack?: () => void;
 }
@@ -68,7 +70,7 @@ const stageLabel = (percent: number): string => {
 // One size for every import dialog (Sereni Base, Excel, JSON and CSV) while a file is chosen
 const PICK_DIALOG_SIZE = CSV_DIALOG_SIZE;
 
-export const ImportSbaseModal: React.FC<ImportSbaseModalProps> = ({ isOpen, workspaceId, existingBases = [], onClose, onImported, format = 'sbase', modeSwitcher, onBack }) => {
+export const ImportSbaseModal: React.FC<ImportSbaseModalProps> = ({ isOpen, workspaceId, existingBases = [], onClose, onImported, format = 'sbase', modeSwitcher, csvDialog = false, onBack }) => {
   const isCsv = format === 'csv';
   const isXlsx = format === 'xlsx';
   const isJson = format === 'json';
@@ -587,6 +589,7 @@ export const ImportSbaseModal: React.FC<ImportSbaseModalProps> = ({ isOpen, work
       duplicatesRemoved: 0,
       warnings: result?.warnings?.length ?? 0,
       notImported: result?.not_imported ?? 0,
+      timedOut: result?.timed_out ?? false,
       errorRowsFileContent: result?.error_log,
       stats: [
         { label: 'Tables', value: result?.tables ?? 0 },
@@ -765,7 +768,7 @@ export const ImportSbaseModal: React.FC<ImportSbaseModalProps> = ({ isOpen, work
   }
 
   // The CSV Single / Multiple dialog look (shared header, size, radio) is only for choosing a file; a running import looks as it always did
-  const csvPick = !!modeSwitcher && phase === 'pick';
+  const csvPick = (!!modeSwitcher || csvDialog) && phase === 'pick';
   // Sereni Base, Excel and JSON pick dialogs all share one fixed size (their content scrolls if it does not fit)
   const fixedPick = !csvPick && phase === 'pick';
 
@@ -830,8 +833,9 @@ export const ImportSbaseModal: React.FC<ImportSbaseModalProps> = ({ isOpen, work
                 </span>
                 {hasLoose ? (
                   <>
-                    <span className="text-sm text-gray-700 text-center">Drag &amp; Drop more {looseLabel} files here, or <span className="text-green-600 font-medium">click to add</span></span>
+                    <span className="text-sm text-gray-700 text-center"><span className="block">Drag &amp; Drop more {looseLabel} files here,</span><span className="block">or <span className="text-green-600 font-medium">click to add</span></span></span>
                     <span className="text-xs text-gray-500 text-center">Several .{looseLabel.toLowerCase()} files, or one .zip of .{looseLabel.toLowerCase()} files</span>
+                    <span className="text-xs text-gray-500 text-center whitespace-nowrap">({IMPORT_MAX_LABEL} in all)</span>
                   </>
                 ) : file ? (
                   <>
@@ -840,10 +844,18 @@ export const ImportSbaseModal: React.FC<ImportSbaseModalProps> = ({ isOpen, work
                   </>
                 ) : (
                   <>
-                    <span className="text-sm text-gray-700 text-center">
-                      {looseKind ? `Drag & Drop ${looseLabel} files or a .zip here, or ` : 'Drag & Drop your zip file here, or '}<span className="text-green-600 font-medium">click to add</span>
-                    </span>
+                    {looseKind ? (
+                      <span className="text-sm text-gray-700 text-center">
+                        <span className="block">Drag &amp; Drop {looseLabel} files or a .zip here,</span>
+                        <span className="block">or <span className="text-green-600 font-medium">click to add</span></span>
+                      </span>
+                    ) : (
+                      <span className="text-sm text-gray-700 text-center text-balance">
+                        Drag &amp; Drop your zip file here, or <span className="text-green-600 font-medium whitespace-nowrap">click to add</span>
+                      </span>
+                    )}
                     <span className="text-xs text-gray-500 text-center">{looseKind ? `Several .${looseKind} files, or one .zip of .${looseKind} files` : isXlsx ? 'Only an .xlsx file or a .zip of it is supported' : 'Only .zip files are supported'}</span>
+                    <span className="text-xs text-gray-500 text-center whitespace-nowrap">({looseKind ? `${IMPORT_MAX_LABEL} in all` : IMPORT_MAX_LABEL})</span>
                   </>
                 )}
               </div>

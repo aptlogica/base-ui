@@ -25,7 +25,9 @@ const refsOf = (list: unknown): string[] =>
   ((list as Array<Record<string, string>>) ?? []).flatMap((item) => [item.id, item.column].filter(Boolean));
 
 describe('the review follows the same rules as the server', () => {
-  for (const c of shared.cases as unknown as Case[]) {
+  // the review has no way to leave a table out (the server still takes it), so the cases that do are only the server's
+  const leavesTableOut = (c: Case) => Object.values(c.config.tables ?? {}).some((t) => t.include === false);
+  for (const c of (shared.cases as unknown as Case[]).filter((c) => !leavesTableOut(c))) {
     it(c.name, () => {
       let sel;
       try {
@@ -87,12 +89,11 @@ describe('the cleaning switches', () => {
     expect(selectionToConfig(doc, selectionFromConfig(doc, config))).toEqual(config);
   });
 
-  it('are not sent while all are off, or for a table that is left out', () => {
+  it('are not sent while all are off', () => {
     const sel = initialSelection(doc);
     expect(selectionToConfig(doc, sel)).toBeNull();
     sel.tables.t_customers.settings = { removeDuplicateRecords: true, trimExtraSpaces: true, removeEmptyRows: true };
-    sel.tables.t_customers.include = false;
-    expect(selectionToConfig(doc, sel)).toEqual({ tables: { t_customers: { include: false } } });
+    expect(selectionToConfig(doc, sel)).toEqual({ tables: { t_customers: { settings: { remove_duplicate_records: true, trim_extra_spaces: true, remove_empty_rows: true } } } });
   });
 });
 
@@ -103,15 +104,10 @@ describe('the settings sent to the server', () => {
 
   it('name only what the user left out or renamed, and read back as the same selection', () => {
     const config: SbaseImportConfig = {
-      tables: { t_orders: { title: 'Orders 2026', fields: { f_notes: { include: false }, f_title: { title: 'Name' } } }, t_customers: { include: false } },
+      tables: { t_orders: { title: 'Orders 2026', fields: { f_notes: { include: false }, f_title: { title: 'Name' } } } },
     };
     const sel = selectionFromConfig(doc, config);
     expect(selectionToConfig(doc, sel)).toEqual(config);
-  });
-
-  it('do not name the fields of a table that is left out', () => {
-    const sel = selectionFromConfig(doc, { tables: { t_customers: { include: false } } });
-    expect(selectionToConfig(doc, sel)).toEqual({ tables: { t_customers: { include: false } } });
   });
 });
 

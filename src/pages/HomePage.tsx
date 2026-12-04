@@ -738,9 +738,7 @@ const HomePage: React.FC = () => {
         onBack={() => backToImportTypes(setShowImportCsv)}
         workspaceId={selectedWorkspaceId || ''}
         existingBases={allBases || []}
-        existingTables={[]}
         onClose={() => setShowImportCsv(false)}
-        onSuccess={() => setShowImportCsv(false)}
         onImported={() => invalidateBaseQueries(queryClient, selectedWorkspaceId)}
       />
 
