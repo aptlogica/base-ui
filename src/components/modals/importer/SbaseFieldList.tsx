@@ -3,6 +3,7 @@
 // Websites: https://www.aptlogica.com | https://www.serenibase.com
 // Support: support@aptlogica.com | support@serenibase.com
 import React, { useMemo } from 'react';
+import { KeyRound } from 'lucide-react';
 import type { SbaseTable } from './sbaseFile';
 import type { ResolvedSelection, SbaseSelection } from './sbaseSelection';
 import { MAX_COLUMN_TITLE_LENGTH, validateColumnTitle } from './importColumnTitle';
@@ -94,11 +95,18 @@ export const SbaseFieldList: React.FC<Props> = ({ table, selection, resolved, on
                 />
               </div>
 
-              <div className="min-w-0">
+              <div className="min-w-0 flex items-center gap-1.5">
                 <div className="text-sm text-primary truncate font-medium" title={f.title}>{f.title}</div>
-                <div className="flex gap-1 flex-wrap mt-1 empty:hidden">
-                  {isPrimary && <span className="rounded bg-amber-100 text-amber-800 px-1.5 text-[11px]">Primary key</span>}
-                </div>
+                {isPrimary && (() => {
+                  // the same key icon the grid puts on a key field; a composite key says which part this field is
+                  const keyFields = table.primary_key ?? [];
+                  const label = keyFields.length > 1 ? `Primary key field ${keyFields.indexOf(f.key) + 1} of ${keyFields.length}` : 'Primary key';
+                  return (
+                    <span title={label} aria-label={label} role="img" className="shrink-0 inline-flex">
+                      <KeyRound className="w-3.5 h-3.5 text-amber-500" />
+                    </span>
+                  );
+                })()}
               </div>
 
               <div className="min-w-0">

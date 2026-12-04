@@ -1133,7 +1133,7 @@ describe('ImportSbaseModal reviews a Sereni Base file before it is imported', ()
     expect(screen.getByText('3 columns detected • 3 columns selected for import')).toBeTruthy();
     // the fields of the first table, with the type the file decided
     expect(screen.getByLabelText('Include Name')).toBeTruthy();
-    expect(screen.getByText('Primary key')).toBeTruthy();
+    expect(screen.getByLabelText('Primary key')).toBeTruthy();
     // a link looks like any other column: no badge, only the primary key is marked
     expect(screen.queryByText('Link → Orders')).toBeNull();
   });
