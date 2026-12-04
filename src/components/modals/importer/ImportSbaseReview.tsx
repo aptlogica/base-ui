@@ -83,7 +83,7 @@ export const ImportSbaseReview: React.FC<Props> = ({ opened, selection, resolved
           />
           </div>
           <div className="mt-4 shrink-0" />
-          {included ? (
+          {included || resolved.reasons[table.key] ? (
             <SbaseFieldList
               table={table}
               selection={selection}

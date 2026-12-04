@@ -22,9 +22,21 @@ describe('summarizeSbase', () => {
   });
 
   it('counts only what is imported, and has no rows when data is off', () => {
-    const s = summaryOf(openedOf(doc), { tables: { t_customers: { fields: { f_name: { include: false } } } } });
+    const s = summaryOf(openedOf(doc), { tables: { t_orders: { fields: { f_notes: { include: false } } } } });
     expect(s).toMatchObject({ tables: 2, fields: 7, rows: 7 });
     expect(summaryOf(openedOf(doc), { tables: {} }, { ...options, includeData: false }).rows).toBe(0);
+  });
+
+  it('leaves out a table whose primary key column is unticked, and lists it with the reason', () => {
+    const config = { tables: { t_customers: { fields: { f_name: { include: false } } } } };
+    const s = summaryOf(openedOf(doc), config);
+    expect(s).toMatchObject({ tables: 1, problems: [] });
+    expect(s.warnings.join(' | ')).toContain('The table "Customers" will not be imported because its primary key column "Name" is not being imported');
+    const resolved = resolveSelection(doc, selectionFromConfig(doc, config));
+    expect(resolved.tableIncluded.t_customers).toBe(false);
+    // the list still shows what the user ticked, so the key can be ticked again
+    expect(resolved.fieldShown.f_email).toBe(true);
+    expect(resolved.fieldShown.f_name).toBe(false);
   });
 
   it('counts the rows after the cleaning switches', () => {

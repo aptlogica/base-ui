@@ -12,7 +12,7 @@ import { makeCellConverter, cellAsText } from './sbaseFieldType';
 import type { SbaseTable as Table } from './sbaseFile';
 
 /** The keys of the fields of a table that are imported (the switches look at these only) */
-const importedFields = (table: Table, resolved: ResolvedSelection): string[] => table.fields.filter((f) => !f.system && resolved.fieldIncluded[f.key]).map((f) => f.key);
+const importedFields = (table: Table, resolved: ResolvedSelection): string[] => table.fields.filter((f) => !f.system && resolved.fieldShown[f.key]).map((f) => f.key);
 
 /** The options of the pick step that change what is imported */
 export type SbaseImportOptions = { includeData: boolean; includeAttachments: boolean; includeAutomations: boolean };
@@ -129,7 +129,7 @@ export const buildSbaseTablePreview = (
   const choice = selection.tables[table.key];
   const mappings: Record<string, ImportColumnMapping> = {};
   for (const f of fields) {
-    mappings[f.key] = { sourceName: choice?.fields[f.key]?.title ?? f.title, include: resolved.fieldIncluded[f.key], fieldType: newType[f.key] ?? choice?.fields[f.key]?.uidt ?? f.uidt, defaultValue: choice?.fields[f.key]?.defaultValue ?? '' };
+    mappings[f.key] = { sourceName: choice?.fields[f.key]?.title ?? f.title, include: resolved.fieldShown[f.key], fieldType: newType[f.key] ?? choice?.fields[f.key]?.uidt ?? f.uidt, defaultValue: choice?.fields[f.key]?.defaultValue ?? '' };
   }
   // the rows as they will be imported: after the switches of the table (trim, remove empty rows, remove duplicates)
   const cleaned = includeData ? cleanedTableRows(opened.doc, table.key, importedFields(table, resolved), choice?.settings ?? NO_SBASE_CLEANUP) : { rows: [], empty: 0, duplicates: 0 };

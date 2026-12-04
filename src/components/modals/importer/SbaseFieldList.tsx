@@ -52,7 +52,7 @@ export const SbaseFieldList: React.FC<Props> = ({ table, selection, resolved, on
   }, []);
   const fields = table.fields.filter((f) => !f.system);
   const choice = selection.tables[table.key];
-  const includedCount = fields.filter((f) => resolved.fieldIncluded[f.key]).length;
+  const includedCount = fields.filter((f) => resolved.fieldShown[f.key]).length;
   const rowTemplate = 'grid-cols-[20px_minmax(0,0.85fr)_minmax(0,1.6fr)_minmax(0,0.85fr)_minmax(0,0.85fr)] items-center';
   return (
     <div className="overflow-hidden flex flex-col lg:flex-1 lg:min-h-0">
@@ -74,7 +74,7 @@ export const SbaseFieldList: React.FC<Props> = ({ table, selection, resolved, on
       <div className="bg-card border overflow-x-auto overflow-y-visible lg:flex-1 lg:min-h-0 lg:overflow-auto rounded-bl-xl rounded-br-xl">
         {fields.map((f) => {
           const state = choice?.fields[f.key];
-          const included = resolved.fieldIncluded[f.key];
+          const included = resolved.fieldShown[f.key];
           const reason = resolved.reasons[f.key];
           const isPrimary = (table.primary_key ?? []).includes(f.key);
           const title = state?.title ?? f.title;
@@ -88,10 +88,9 @@ export const SbaseFieldList: React.FC<Props> = ({ table, selection, resolved, on
                   type="checkbox"
                   className="checkbox-primary-brand"
                   checked={included}
-                  disabled={isPrimary}
                   onChange={() => onToggle(f.key)}
                   aria-label={`Include ${f.title}`}
-                  title={isPrimary ? 'The primary key is always imported' : reason ? `Not imported: ${reason}. Tick it to import it with what it needs.` : undefined}
+                  title={reason ? `Not imported: ${reason}. Tick it to import it with what it needs.` : isPrimary ? 'Unticking a primary key column leaves out the whole key; the table keeps its default key' : undefined}
                 />
               </div>
 

@@ -411,7 +411,7 @@
       "error": "f_nope"
     },
     {
-      "name": "the primary key cannot be left out",
+      "name": "a table whose primary key column is left out is not imported",
       "config": {
         "tables": {
           "t_customers": {
@@ -423,7 +423,9 @@
           }
         }
       },
-      "error": "primary key"
+      "notes": [
+        "table \"Customers\""
+      ]
     },
     {
       "name": "a table with no field left is refused",

@@ -168,6 +168,8 @@ export type ResolvedSelection = {
   tableIncluded: Record<string, boolean>;
   /** By field key; a system field follows its table */
   fieldIncluded: Record<string, boolean>;
+  /** What the list of columns shows as ticked: the same as fieldIncluded, but for a table that is left out because its primary key column was unticked it is what the user ticked, so the key can be ticked again */
+  fieldShown: Record<string, boolean>;
   /** Why a field that was not unchecked is not imported: it uses something that is not */
   reasons: Record<string, string>;
   /** The meta of each view of a table that is imported, without the fields that are not imported */
@@ -256,10 +258,24 @@ export const resolveSelection = (doc: SbaseDoc, sel: SbaseSelection): ResolvedSe
     return 'the column it is linked to';
   };
 
+  const userUnchecked = (tableKey: string, fieldKey: string) => {
+    const c = sel.tables[tableKey]?.fields[fieldKey];
+    return !!c && !c.include;
+  };
   // what the user unchecked
   for (const t of tables) {
     const choice = sel.tables[t.key];
     for (const f of t.fields) if (!f.system && choice?.fields[f.key] && !choice.fields[f.key].include) remove(f.key, '');
+  }
+
+  // a table whose primary key has a column that was unchecked cannot be made: the table is not imported, as if it was left out
+  const lostKeys: Array<{ table: string; column: string }> = [];
+  for (const t of tables) {
+    const lost = (t.primary_key ?? []).find((k) => removed.has(ref(k)));
+    if (!lost) continue;
+    lostKeys.push({ table: t.key, column: lost });
+    remove(t.key, `its primary key column "${titles[lost]}" is not being imported`);
+    for (const f of t.fields) remove(f.key, '');
   }
 
   // what refers to something removed, until nothing more goes
@@ -285,6 +301,8 @@ export const resolveSelection = (doc: SbaseDoc, sel: SbaseSelection): ResolvedSe
   const problems: string[] = [];
   const tableIncluded: Record<string, boolean> = {};
   const fieldIncluded: Record<string, boolean> = {};
+  const fieldShown: Record<string, boolean> = {};
+  for (const { table, column } of lostKeys) notes.push(`The table "${titles[table]}" will not be imported because its primary key column "${titles[column]}" is not being imported. Tick the column again to import the table.`);
   const counts = { tables: 0, fields: 0, views: 0, constraints: 0, functions: 0, triggers: 0 };
 
   // the functions that use something removed (and the functions of removed tables) go, and the triggers that use them
@@ -310,6 +328,9 @@ export const resolveSelection = (doc: SbaseDoc, sel: SbaseSelection): ResolvedSe
     const included = !removed.has(ref(t.key));
     tableIncluded[t.key] = included;
     for (const f of t.fields) fieldIncluded[f.key] = included && !removed.has(ref(f.key));
+    const lostKey = lostKeys.some((l) => l.table === t.key);
+    for (const f of t.fields) fieldShown[f.key] = lostKey ? !f.system && !userUnchecked(t.key, f.key) : fieldIncluded[f.key];
+    if (!included) continue;
     // a link, lookup or formula the user left out: say it, because the other end and what reads it go with it
     for (const f of t.fields) {
       if (f.system || fieldIncluded[f.key] || reasons[f.key] || !['links', 'lookup', 'rollup', 'formula', 'attachment'].includes(f.uidt)) continue;
@@ -324,9 +345,6 @@ export const resolveSelection = (doc: SbaseDoc, sel: SbaseSelection): ResolvedSe
     const left = t.fields.filter((f) => !f.system && fieldIncluded[f.key]);
     counts.fields += left.length;
     if (left.length === 0) problems.push(`Table "${title}" has no field left: include a field or leave the table out.`);
-    for (const k of t.primary_key ?? []) {
-      if (removed.has(ref(k))) problems.push(`Field "${titles[k]}" is the primary key of table "${title}" and cannot be left out.`);
-    }
     const seen = new Set<string>();
     for (const f of left) {
       const ftitle = (choice?.fields[f.key]?.title ?? f.title).trim();
@@ -372,5 +390,5 @@ export const resolveSelection = (doc: SbaseDoc, sel: SbaseSelection): ResolvedSe
   const fieldNotes = order
     .filter((k) => isField(k))
     .map((k) => `The column "${titles[k]}" in table "${titles[tableOf[k]]}" will not be imported because ${reasons[k]}.`);
-  return { tableIncluded, fieldIncluded, reasons, viewMeta, counts, notes: [...fieldNotes, ...notes], problems };
+  return { tableIncluded, fieldIncluded, fieldShown, reasons, viewMeta, counts, notes: [...fieldNotes, ...notes], problems };
 };

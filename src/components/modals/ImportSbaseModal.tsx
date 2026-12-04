@@ -664,7 +664,7 @@ export const ImportSbaseModal: React.FC<ImportSbaseModalProps> = ({ isOpen, work
             onSelectTable={setSelectedSbaseTable}
             onToggleField={(tableKey, fieldKey) => changeSbase((sel) => {
               // a field that is imported is left out (what needs it goes too); one that is not is ticked with what it needs (both ends of a link, the field a lookup reads)
-              if (resolved.fieldIncluded[fieldKey]) sel.tables[tableKey].fields[fieldKey].include = false;
+              if (resolved.fieldShown[fieldKey]) sel.tables[tableKey].fields[fieldKey].include = false;
               else includeSbaseField(opened.doc, sel, fieldKey);
             })}
             onFieldTitle={(tableKey, fieldKey, value) => changeSbase((sel) => { sel.tables[tableKey].fields[fieldKey].title = value; })}
