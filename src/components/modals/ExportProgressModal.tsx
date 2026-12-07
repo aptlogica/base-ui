@@ -31,8 +31,13 @@ export const ExportProgressModal: React.FC<ExportProgressModalProps> = ({ baseTi
   const running = state === 'running';
 
   return (
-    <div className="bg-modal-backdrop" onKeyDown={(e) => e.key === 'Escape' && onClose()}>
-      <div className="bg-modal max-w-lg! p-0! flex flex-col relative overflow-hidden" role="dialog" aria-label="Export progress">
+    <div className="bg-modal-backdrop">
+      <dialog
+        open
+        className="bg-modal max-w-lg! p-0! flex flex-col relative overflow-hidden text-inherit"
+        aria-label="Export progress"
+        onKeyDown={(e) => e.key === 'Escape' && onClose()}
+      >
         <div className="flex items-center justify-between p-4 border-b shrink-0">
           <div className="flex items-center gap-3 min-w-0">
             <div className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 ${failed ? 'bg-red-100' : 'bg-green-100'}`}>
@@ -53,7 +58,8 @@ export const ExportProgressModal: React.FC<ExportProgressModalProps> = ({ baseTi
             <span className={failed ? 'text-red-600' : 'text-gray-700'}>{label}</span>
             {!failed && <span className="text-gray-700 shrink-0">{shown}%</span>}
           </div>
-          <div className="h-2 w-full rounded-full bg-gray-200 overflow-hidden" role="progressbar" aria-valuenow={shown} aria-valuemin={0} aria-valuemax={100}>
+          <div className="h-2 w-full rounded-full bg-gray-200 overflow-hidden">
+            <progress className="sr-only" value={shown} max={100} />
             <div
               className={`h-full rounded-full transition-all duration-500 ${failed ? 'bg-red-500' : 'bg-green-500'}`}
               style={{ width: `${shown}%` }}
@@ -73,7 +79,7 @@ export const ExportProgressModal: React.FC<ExportProgressModalProps> = ({ baseTi
             </button>
           </div>
         )}
-      </div>
+      </dialog>
     </div>
   );
 };

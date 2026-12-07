@@ -83,7 +83,7 @@ const JobsButton: React.FC = () => {
     const timer = setTimeout(() => setJustDone(false), DONE_MS);
     return () => clearTimeout(timer);
   }, [runningCount, pop]);
-  const panelRef = useRef<HTMLDivElement>(null);
+  const panelRef = useRef<HTMLDialogElement>(null);
   const [position, setPosition] = useState<{ top: number; right: number; width: number; maxHeight: number } | null>(null);
 
   // the popover sits under the icon, with its right edge on the icon's, and stays inside the window
@@ -177,11 +177,11 @@ const JobsButton: React.FC = () => {
       {flyers.map((flyer) => <JobFlyer key={flyer.id} flyer={flyer} onDone={flyerDone} />)}
 
       {open && position && createPortal(
-        <div
+        <dialog
+          open
           ref={panelRef}
-          role="dialog"
           aria-label="Jobs"
-          className="fixed z-[60] flex flex-col bg-card border rounded-2xl shadow-2xl overflow-hidden"
+          className="fixed left-auto z-[60] flex flex-col bg-card border rounded-2xl shadow-2xl overflow-hidden text-inherit"
           style={{ top: position.top, right: position.right, width: position.width, maxHeight: position.maxHeight }}
         >
           <JobsPanel
@@ -193,7 +193,7 @@ const JobsButton: React.FC = () => {
             onDownloadLog={(job: TransferJob) => void run(() => downloadImportLog(job.id), 'Could not download the log')}
             onRemove={async (job: TransferJob) => { await deleteJob(job); await refresh(); }}
           />
-        </div>,
+        </dialog>,
         document.body,
       )}
     </>

@@ -209,8 +209,13 @@ export const ExportSbaseModal: React.FC<ExportSbaseModalProps> = ({ isOpen, base
   };
 
   return (
-    <div className="bg-modal-backdrop" onKeyDown={(e) => e.key === 'Escape' && onClose()}>
-      <div className="bg-modal max-w-[900px]! h-[85vh]! max-h-[780px]! p-0! flex flex-col relative overflow-hidden" role="dialog" aria-label={formatText.dialog}>
+    <div className="bg-modal-backdrop">
+      <dialog
+        open
+        className="bg-modal max-w-[900px]! h-[85vh]! max-h-[780px]! p-0! flex flex-col relative overflow-hidden text-inherit"
+        aria-label={formatText.dialog}
+        onKeyDown={(e) => e.key === 'Escape' && onClose()}
+      >
         <div className="flex items-center justify-between p-4 border-b shrink-0">
           <div className="min-w-0">
             <h2 className="text-xl font-semibold text-primary truncate">Export “{baseTitle}”</h2>
@@ -414,7 +419,7 @@ export const ExportSbaseModal: React.FC<ExportSbaseModalProps> = ({ isOpen, base
             {formatText.button}
           </button>
         </div>
-      </div>
+      </dialog>
     </div>
   );
 };

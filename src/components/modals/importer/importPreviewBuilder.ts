@@ -168,13 +168,12 @@ export const detectCsvDelimiter = (text: string): string => {
 
 /** Reads the start of a file and detects its delimiter */
 const detectFileDelimiter = (file: File): Promise<string> =>
-  new Promise((resolve) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(detectCsvDelimiter(typeof reader.result === 'string' ? reader.result : ''));
+  file
+    .slice(0, DELIMITER_PEEK_BYTES)
+    .text()
+    .then(detectCsvDelimiter)
     // a file that can't be peeked is read with the comma, as before
-    reader.onerror = () => resolve(',');
-    reader.readAsText(file.slice(0, DELIMITER_PEEK_BYTES));
-  });
+    .catch(() => ',');
 
 const parseCsvPreview = async (file: File): Promise<ImportPreview> => {
   const delimiter = await detectFileDelimiter(file);

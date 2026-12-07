@@ -99,16 +99,8 @@ export const buildJsonPreview = (text: string, fileName: string, attachmentPaths
   return collector.finish();
 };
 
-/** Reads a file as text (the first choice reads it in one go; the fallback is for a browser without Blob.text) */
-const readText = (file: File): Promise<string> => {
-  if (typeof file.text === 'function') return file.text();
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : '');
-    reader.onerror = () => reject(reader.error ?? new Error('Failed to read the file'));
-    reader.readAsText(file);
-  });
-};
+/** Reads a file as text, in one go */
+const readText = (file: File): Promise<string> => file.text();
 
 /**
  * The preview of a .json file, read in the browser. The file is read whole and parsed with JSON.parse (it cannot be read in

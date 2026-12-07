@@ -19,13 +19,7 @@ const isZip = (name: string): boolean => name.toLowerCase().endsWith('.zip');
 /** Reads the first bytes of a file */
 const readHead = async (file: File): Promise<Uint8Array> => {
   const slice = file.slice(0, LOOSE_SNIFF_BYTES);
-  if (typeof slice.arrayBuffer === 'function') return new Uint8Array(await slice.arrayBuffer());
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(new Uint8Array(reader.result as ArrayBuffer));
-    reader.onerror = () => reject(reader.error ?? new Error('Failed to read the file'));
-    reader.readAsArrayBuffer(slice);
-  });
+  return new Uint8Array(await slice.arrayBuffer());
 };
 
 /** True when the text of a file starts, after a byte-order mark and spaces, with [ or { (a table is an array of rows or one object) */
@@ -97,10 +91,11 @@ export async function pickLooseFiles(kind: LooseKind, picked: File[], current: L
   // loose files picked after a zip replace the zip
   const accepted = current.zip ? [] : [...current.files];
   const errors: string[] = [];
-  for (const file of picked) {
+  await picked.reduce<Promise<void>>(async (previous, file) => {
+    await previous;
     const problem = await checkLooseFile(kind, file, accepted.map((f) => f.name));
     if (problem) errors.push(problem);
     else accepted.push(file);
-  }
+  }, Promise.resolve());
   return { files: accepted, zip: null, error: errors.join(' ') };
 }

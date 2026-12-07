@@ -48,15 +48,7 @@ export type OpenedSbase = { doc: SbaseDoc; zipNames: Set<string> | null };
 
 const tooLarge = `the file is too large: an import file may be ${SBASE_MAX_BYTES >> 20} MB`;
 
-const readText = (blob: Blob): Promise<string> => {
-  if (typeof blob.text === 'function') return blob.text();
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : '');
-    reader.onerror = () => reject(reader.error ?? new Error('the file could not be read'));
-    reader.readAsText(blob);
-  });
-};
+const readText = (blob: Blob): Promise<string> => blob.text();
 
 /** Parses the text of base.sbase.json and checks the shape the server checks first, in the words of the server */
 export const parseSbaseText = (text: string): SbaseDoc => {

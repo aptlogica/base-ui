@@ -6,6 +6,25 @@ import { afterEach, vi } from 'vitest';
 import { cleanup } from '@testing-library/react';
 import '@testing-library/jest-dom';
 
+// jsdom's Blob has no text() / arrayBuffer(), which every supported browser has
+const readBlob = <T extends string | ArrayBuffer>(read: (reader: FileReader) => void): Promise<T> =>
+  new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result as T);
+    reader.onerror = () => reject(reader.error);
+    read(reader);
+  });
+if (typeof Blob.prototype.text !== 'function') {
+  Blob.prototype.text = function text(this: Blob) {
+    return readBlob<string>((reader) => reader.readAsText(this));
+  };
+}
+if (typeof Blob.prototype.arrayBuffer !== 'function') {
+  Blob.prototype.arrayBuffer = function arrayBuffer(this: Blob) {
+    return readBlob<ArrayBuffer>((reader) => reader.readAsArrayBuffer(this));
+  };
+}
+
 // Mock SDK imports to prevent vitest from trying to transform built SDK code
 vi.mock('../../sdk/index.esm.js', () => {
   // Create a mock EventEmitter for the http client

@@ -128,9 +128,8 @@ export const SbaseReviewFooter: React.FC<Props> = ({
             </p>
           ) : null}
           {problems.length === 0 && (all.length > 0 || misfits.rows > 0) && (
-            <div
-              className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-amber-800"
-              role="status"
+            <output
+              className="block rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-amber-800"
               aria-label="Warnings"
             >
               <div className="flex items-center gap-2 flex-wrap">
@@ -178,7 +177,7 @@ export const SbaseReviewFooter: React.FC<Props> = ({
                   is imported.
                 </p>
               )}
-            </div>
+            </output>
           )}
         </div>
       )}

@@ -90,7 +90,7 @@ export const ExportTableFilterEditor: React.FC<ExportTableFilterEditorProps> = (
     const multi = field.uidt === 'multiSelect' || (field.uidt === 'select' && cond.operator.includes('any of'));
     if (multi && options.length > 0) {
       return (
-        <div className="flex-1 min-w-0 w-full" role="presentation" onClick={stop} onKeyDown={stop}>
+        <div className="flex-1 min-w-0 w-full" role="none" onClick={stop} onKeyDown={stop}>
           <MultiSelect
             value={parseMultiSelectValue(cond.value)}
             onChange={(val: string[]) => update(index, { value: val.length > 0 ? JSON.stringify(val) : '' })}
@@ -103,14 +103,14 @@ export const ExportTableFilterEditor: React.FC<ExportTableFilterEditorProps> = (
     }
     if (field.uidt === 'select' && options.length > 0) {
       return (
-        <div className="flex-1 min-w-0 w-full" role="presentation" onClick={stop} onKeyDown={stop}>
+        <div className="flex-1 min-w-0 w-full" role="none" onClick={stop} onKeyDown={stop}>
           <SingleSelect value={cond.value} onChange={(val: string) => update(index, { value: val })} options={options} allowEdit={true} isBorder={true} />
         </div>
       );
     }
     if (field.uidt === 'date') {
       return (
-        <div className="flex-1 min-w-0 w-full" role="presentation" onClick={stop} onKeyDown={noop}>
+        <div className="flex-1 min-w-0 w-full" role="none" onClick={stop} onKeyDown={noop}>
           <DateField
             value={cond.value}
             onChange={(v: unknown) => update(index, { value: String(v) })}
@@ -124,7 +124,7 @@ export const ExportTableFilterEditor: React.FC<ExportTableFilterEditorProps> = (
     }
     if (field.uidt === 'time') {
       return (
-        <div className="flex-1 min-w-0 w-full" role="presentation" onClick={stop} onKeyDown={noop}>
+        <div className="flex-1 min-w-0 w-full" role="none" onClick={stop} onKeyDown={noop}>
           <Time
             value={cond.value}
             onChange={(v: unknown) => update(index, { value: String(v) })}

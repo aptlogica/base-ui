@@ -84,11 +84,8 @@ export const JobRow: React.FC<JobRowProps> = ({ job, now = Date.now(), onDownloa
         {active && (
           <div
             className="mt-2 h-1.5 w-full rounded-full bg-gray-200 overflow-hidden"
-            role="progressbar"
-            aria-valuenow={Math.round(job.progress)}
-            aria-valuemin={0}
-            aria-valuemax={100}
           >
+            <progress className="sr-only" value={Math.round(job.progress)} max={100} />
             <div className="h-full rounded-full bg-green-500 transition-all duration-500" style={{ width: `${Math.round(job.progress)}%` }} />
           </div>
         )}
