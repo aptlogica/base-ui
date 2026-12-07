@@ -35,7 +35,7 @@ describe('ImportDataModal', () => {
       expect(screen.getByText('CSV')).toBeInTheDocument();
       expect(screen.getByText('Excel')).toBeInTheDocument();
       expect(screen.getByText('SQL')).toBeInTheDocument();
-      expect(screen.getByText('Json')).toBeInTheDocument();
+      expect(screen.getByText('JSON')).toBeInTheDocument();
     });
 
     it('renders close button', () => {
@@ -62,11 +62,11 @@ describe('ImportDataModal', () => {
       expect(csvButton).not.toBeDisabled();
     });
 
-    it('Excel option is disabled', () => {
+    it('Excel option is enabled', () => {
       render(<ImportDataModal {...defaultProps} />);
 
       const excelButton = (screen.getByText('Excel').closest('button') as HTMLElement);
-      expect(excelButton).toBeDisabled();
+      expect(excelButton).not.toBeDisabled();
     });
 
     it('SQL option is disabled', () => {
@@ -76,11 +76,11 @@ describe('ImportDataModal', () => {
       expect(sqlButton).toBeDisabled();
     });
 
-    it('JSON option is disabled', () => {
+    it('JSON option is enabled', () => {
       render(<ImportDataModal {...defaultProps} />);
 
-      const jsonButton = screen.getByRole('button', { name: /Json/i });
-      expect(jsonButton).toBeDisabled();
+      const jsonButton = screen.getByRole('button', { name: /JSON/i });
+      expect(jsonButton).not.toBeDisabled();
     });
   });
 
@@ -112,8 +112,8 @@ describe('ImportDataModal', () => {
         <ImportDataModal {...defaultProps} onSelectImportType={onSelectImportType} />
       );
 
-      // Try to click disabled Excel button
-      await user.click((screen.getByText('Excel').closest('button') as HTMLElement));
+      // Try to click disabled SQL button
+      await user.click((screen.getByText('SQL').closest('button') as HTMLElement));
 
       expect(onSelectImportType).not.toHaveBeenCalled();
     });
@@ -188,8 +188,8 @@ describe('ImportDataModal', () => {
     it('applies disabled styling to disabled options', () => {
       render(<ImportDataModal {...defaultProps} />);
 
-      const excelButton = (screen.getByText('Excel').closest('button') as HTMLElement);
-      expect(excelButton).toHaveClass('opacity-50', 'cursor-not-allowed');
+      const sqlButton = (screen.getByText('SQL').closest('button') as HTMLElement);
+      expect(sqlButton).toHaveClass('opacity-50', 'cursor-not-allowed');
     });
 
     it('applies hover styling to enabled options', () => {
@@ -229,18 +229,16 @@ describe('ImportDataModal', () => {
     });
   });
 
-  describe('Sereni Base Excel option', () => {
-    it('is enabled and selects xlsxbase, while the plain Excel option stays disabled', async () => {
+  describe('Excel option', () => {
+    it('is enabled and selects xlsxbase', async () => {
       const user = userEvent.setup();
       const onSelectImportType = vi.fn();
       render(<ImportDataModal {...defaultProps} onSelectImportType={onSelectImportType} />);
 
-      const option = screen.getByText('Sereni Base Excel').closest('button') as HTMLElement;
+      const option = screen.getByText('Excel').closest('button') as HTMLElement;
       expect(option).not.toBeDisabled();
       await user.click(option);
       expect(onSelectImportType).toHaveBeenLastCalledWith('xlsxbase');
-
-      expect(screen.getByText('Excel').closest('button')).toHaveClass('opacity-50', 'cursor-not-allowed');
     });
   });
 });

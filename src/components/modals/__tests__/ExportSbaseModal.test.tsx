@@ -60,7 +60,7 @@ describe('ExportSbaseModal in csv format', () => {
     const icon = screen.getByRole('button', { name: /About data/ });
     fireEvent.mouseEnter(icon.parentElement as HTMLElement);
     expect(screen.getAllByRole('tooltip')).toHaveLength(1);
-    expect(screen.getByRole('tooltip').textContent).toMatch(/Off exports headers only/);
+    expect(screen.getByRole('tooltip').textContent).toMatch(/Turn off to export headers only/);
     fireEvent.mouseLeave(icon.parentElement as HTMLElement);
     expect(screen.queryByRole('tooltip')).toBeNull();
     fireEvent.focus(screen.getByRole('button', { name: /About encoding/ }));

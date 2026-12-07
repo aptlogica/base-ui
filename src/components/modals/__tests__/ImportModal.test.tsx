@@ -405,7 +405,7 @@ describe('ImportModal', () => {
       await user.click(screen.getByRole('button', { name: /Cancel/i }));
       await user.click(screen.getByLabelText('Close modal'));
       await user.click(screen.getByLabelText('Close'));
-      fireEvent.keyDown(screen.getByText(/Import CSV/i).closest('.fixed')!, {
+      fireEvent.keyDown(screen.getByText(/Import CSV/i).closest('.bg-modal-backdrop')!, {
         key: 'Escape',
       });
 
