@@ -7,6 +7,8 @@ import { ChevronDown, X, Loader2 } from 'lucide-react';
 
 interface DropdownTriggerProps {
   displayLabel: string;
+  /** The label is the placeholder (nothing is chosen). When it is not given, a label that contains "Select" is taken as one. */
+  isPlaceholder?: boolean;
   description?: string;
   isOpen: boolean;
   disabled?: boolean;
@@ -21,6 +23,7 @@ interface DropdownTriggerProps {
 
 export const DropdownTrigger = React.forwardRef<HTMLButtonElement, DropdownTriggerProps>(({
   displayLabel,
+  isPlaceholder,
   description,
   isOpen,
   disabled,
@@ -58,7 +61,7 @@ export const DropdownTrigger = React.forwardRef<HTMLButtonElement, DropdownTrigg
       <div className="block min-w-0 flex-1">
         <span 
           className="block truncate text-sm"
-          style={{ color: displayLabel.includes('Select') ? 'var(--color-text-placeholder)' : 'var(--color-text-primary)' }}
+          style={{ color: (isPlaceholder ?? displayLabel.includes('Select')) ? 'var(--color-text-placeholder)' : 'var(--color-text-primary)' }}
         >
           {displayLabel}
         </span>

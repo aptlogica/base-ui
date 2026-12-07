@@ -441,6 +441,7 @@ export function AdvancedDropdown<T extends string | number>({
       {/* Trigger Button */}
       <DropdownTrigger
         displayLabel={displayLabel}
+        isPlaceholder={!currentValues.some((val) => options.some((opt) => opt.value === val))}
         description={selectedDescription}
         isOpen={isOpen}
         disabled={disabled}
