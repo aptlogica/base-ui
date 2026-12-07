@@ -191,14 +191,9 @@ export const selectionToConfig = (doc: SbaseDoc, sel: SbaseSelection): SbaseImpo
   return typeChanged ? { tables, skip_failed_rows: true } : { tables };
 };
 
-/**
- * Ticks a field that is not imported, and everything it needs, so the choice works both ways: ticking a lookup brings back the
- * link and the field it reads, and ticking one end of a link brings back the other end. It follows the @keys of the meta (a
- * field, or a relation, which is the link fields that have it) and goes on until nothing more is needed. The selection is changed.
- */
-export const includeSbaseField = (doc: SbaseDoc, sel: SbaseSelection, fieldKey: string): void => {
+/** The table of each field and the meta of each field */
+const indexFieldMeta = (doc: SbaseDoc): { fieldTable: Record<string, string>; metaOf: Record<string, Record<string, unknown> | undefined> } => {
   const fieldTable: Record<string, string> = {};
-  const relations = relationMembers(doc.schema.tables);
   const metaOf: Record<string, Record<string, unknown> | undefined> = {};
   for (const t of doc.schema.tables) {
     for (const f of t.fields) {
@@ -206,6 +201,26 @@ export const includeSbaseField = (doc: SbaseDoc, sel: SbaseSelection, fieldKey: 
       metaOf[f.key] = f.meta;
     }
   }
+  return { fieldTable, metaOf };
+};
+
+/** Adds what the refs of a meta need to the queue: a field, or the link fields of a relation */
+const queueNeeded = (queue: string[], refs: Iterable<string>, fieldTable: Record<string, string>, relations: Record<string, string[]>): void => {
+  for (const r of refs) {
+    const ref = r.slice(1);
+    if (ref in fieldTable) queue.push(ref);
+    else if (relations[ref]) queue.push(...relations[ref]);
+  }
+};
+
+/**
+ * Ticks a field that is not imported, and everything it needs, so the choice works both ways: ticking a lookup brings back the
+ * link and the field it reads, and ticking one end of a link brings back the other end. It follows the @keys of the meta (a
+ * field, or a relation, which is the link fields that have it) and goes on until nothing more is needed. The selection is changed.
+ */
+export const includeSbaseField = (doc: SbaseDoc, sel: SbaseSelection, fieldKey: string): void => {
+  const relations = relationMembers(doc.schema.tables);
+  const { fieldTable, metaOf } = indexFieldMeta(doc);
   const queue = [fieldKey];
   const done = new Set<string>();
   while (queue.length > 0) {
@@ -215,11 +230,7 @@ export const includeSbaseField = (doc: SbaseDoc, sel: SbaseSelection, fieldKey: 
     const table = fieldTable[key];
     const choice = table ? sel.tables[table]?.fields[key] : undefined;
     if (choice) choice.include = true;
-    for (const r of collectRefs(metaOf[key])) {
-      const ref = r.slice(1);
-      if (ref in fieldTable) queue.push(ref);
-      else if (relations[ref]) queue.push(...relations[ref]);
-    }
+    queueNeeded(queue, collectRefs(metaOf[key]), fieldTable, relations);
   }
 };
 
@@ -406,12 +417,12 @@ const removeUnusableFunctions = (ctx: ResolveCtx, notes: string[]): Set<string> 
 
 const plainKeys = (ctx: ResolveCtx): string[] => [...ctx.removed].map((r) => r.slice(1));
 
-const LINKED_NOTE_TYPES = ['links', 'lookup', 'rollup', 'formula', 'attachment'];
+const LINKED_NOTE_TYPES = new Set(['links', 'lookup', 'rollup', 'formula', 'attachment']);
 
 /** A link, lookup or formula the user left out: say it, because the other end and what reads it go with it */
 const noteLeftOutColumns = (ctx: ResolveCtx, t: SbaseTable, fieldIncluded: Record<string, boolean>, notes: string[]): void => {
   for (const f of t.fields) {
-    if (f.system || fieldIncluded[f.key] || ctx.reasons[f.key] || !LINKED_NOTE_TYPES.includes(f.uidt)) continue;
+    if (f.system || fieldIncluded[f.key] || ctx.reasons[f.key] || !LINKED_NOTE_TYPES.has(f.uidt)) continue;
     notes.push(`The ${f.uidt === 'links' ? 'link' : f.uidt} column "${f.title}" in table "${t.title}" is unchecked and will not be imported.`);
   }
 };
@@ -483,6 +494,21 @@ const duplicateTableProblems = (ctx: ResolveCtx, tableIncluded: Record<string, b
   return problems;
 };
 
+/** What the list of columns shows as ticked for the fields of a table */
+const markFieldsShown = (ctx: ResolveCtx, t: SbaseTable, lostKeys: { table: string }[], fieldIncluded: Record<string, boolean>, fieldShown: Record<string, boolean>): void => {
+  const lostKey = lostKeys.some((l) => l.table === t.key);
+  for (const f of t.fields) fieldShown[f.key] = lostKey ? !f.system && !userUnchecked(ctx.sel, t.key, f.key) : fieldIncluded[f.key];
+};
+
+/** The problems of the title of a table that is imported and of its fields; returns how many fields stay */
+const checkTableTitles = (ctx: ResolveCtx, t: SbaseTable, fieldIncluded: Record<string, boolean>, problems: string[]): number => {
+  const choice = ctx.sel.tables[t.key];
+  const title = (choice?.title ?? t.title).trim();
+  const tableProblem = validateColumnTitle(title);
+  if (tableProblem) problems.push(`Table "${t.title}": ${tableProblem.toLowerCase()}`);
+  return checkTableFields(t, choice, title, fieldIncluded, problems);
+};
+
 /** Works out what the selection comes to, by the rules above */
 export const resolveSelection = (doc: SbaseDoc, sel: SbaseSelection): ResolvedSelection => {
   const tables = doc.schema.tables;
@@ -513,16 +539,11 @@ export const resolveSelection = (doc: SbaseDoc, sel: SbaseSelection): ResolvedSe
     const included = !ctx.removed.has(ref(t.key));
     tableIncluded[t.key] = included;
     for (const f of t.fields) fieldIncluded[f.key] = included && !ctx.removed.has(ref(f.key));
-    const lostKey = lostKeys.some((l) => l.table === t.key);
-    for (const f of t.fields) fieldShown[f.key] = lostKey ? !f.system && !userUnchecked(sel, t.key, f.key) : fieldIncluded[f.key];
+    markFieldsShown(ctx, t, lostKeys, fieldIncluded, fieldShown);
     if (!included) continue;
     noteLeftOutColumns(ctx, t, fieldIncluded, notes);
     counts.tables += 1;
-    const choice = sel.tables[t.key];
-    const title = (choice?.title ?? t.title).trim();
-    const tableProblem = validateColumnTitle(title);
-    if (tableProblem) problems.push(`Table "${t.title}": ${tableProblem.toLowerCase()}`);
-    counts.fields += checkTableFields(t, choice, title, fieldIncluded, problems);
+    counts.fields += checkTableTitles(ctx, t, fieldIncluded, problems);
     resolveViews(ctx, t, out);
     resolveRules(ctx, t, removedFunctions, out);
   }

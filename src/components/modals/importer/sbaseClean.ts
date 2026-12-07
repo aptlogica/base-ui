@@ -11,6 +11,16 @@ export type CleanedRows = { rows: SbaseRow[]; empty: number; duplicates: number 
 
 const isEmptyValue = (v: unknown): boolean => v === null || v === undefined || v === '' || (Array.isArray(v) && v.length === 0);
 
+/** The values of a row with the text cells trimmed (with "remove empty rows" runs of spaces inside a cell become one) */
+const trimValues = (values: SbaseRow['values'], fields: string[], collapse: boolean): NonNullable<SbaseRow['values']> => {
+  const out = { ...values };
+  for (const k of fields) {
+    const v = out[k];
+    if (typeof v === 'string') out[k] = collapse ? v.trim().split(/\s+/).filter(Boolean).join(' ') : v.trim();
+  }
+  return out;
+};
+
 /**
  * Applies the cleaning switches of a table to its rows, as the server does (cleanRows in Go): looking at the imported fields
  * only, trim the text cells (with "remove empty rows" runs of spaces inside a cell become one), then leave out the empty
@@ -23,14 +33,7 @@ export const cleanSbaseRows = (rows: SbaseRow[], fields: string[], settings: Imp
   let empty = 0;
   let duplicates = 0;
   for (const source of rows) {
-    let values = source.values ?? {};
-    if (settings.trimExtraSpaces) {
-      values = { ...values };
-      for (const k of fields) {
-        const v = values[k];
-        if (typeof v === 'string') values[k] = settings.removeEmptyRows ? v.trim().split(/\s+/).filter(Boolean).join(' ') : v.trim();
-      }
-    }
+    const values = settings.trimExtraSpaces ? trimValues(source.values ?? {}, fields, settings.removeEmptyRows) : (source.values ?? {});
     if (settings.removeEmptyRows && fields.every((k) => isEmptyValue(values[k]))) { empty += 1; continue; }
     if (settings.removeDuplicateRecords) {
       const sig = JSON.stringify(fields.map((k) => values[k] ?? null));

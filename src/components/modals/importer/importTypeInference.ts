@@ -63,12 +63,19 @@ const isStrictDate = (value: string): boolean => {
 
 /** An ISO date and time, with or without a zone, on a day and a time that exist */
 const ISO_HEAD = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(.*)$/;
-const ISO_TAIL = /^(?::(\d{2})(?:\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?$/;
+const ISO_SECONDS = /^(?::(\d{2})(?:\.\d+)?)?/;
+const ISO_ZONE = /^(Z|[+-]\d{2}:?\d{2})?$/;
+/** What follows the minutes of an ISO time: optional seconds (with a fraction), then an optional zone */
+const isoTail = (rest: string): { second: string | undefined; zone: string | undefined } | null => {
+  const seconds = ISO_SECONDS.exec(rest);
+  const zone = seconds ? ISO_ZONE.exec(rest.slice(seconds[0].length)) : null;
+  return seconds && zone ? { second: seconds[1], zone: zone[1] } : null;
+};
 const isStrictDateTime = (value: string): boolean => {
   const head = ISO_HEAD.exec(value);
-  const tail = head ? ISO_TAIL.exec(head[6]) : null;
+  const tail = head ? isoTail(head[6]) : null;
   if (!head || !tail) return false;
-  const second = tail[1];
+  const second = tail.second;
   return validDay(+head[1], +head[2], +head[3]) && +head[4] < 24 && +head[5] < 60 && (second === undefined || +second < 60);
 };
 

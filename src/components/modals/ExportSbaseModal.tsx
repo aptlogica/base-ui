@@ -234,11 +234,9 @@ export const ExportSbaseModal: React.FC<ExportSbaseModalProps> = ({ isOpen, base
             />
           </div>
 
-          {loading ? (
-            <div className="py-4 text-center text-sm text-gray-500">Loading tables…</div>
-          ) : tables.length === 0 ? (
-            <div className="py-2 text-sm text-gray-500">No tables found in this base.</div>
-          ) : (
+          {loading && <div className="py-4 text-center text-sm text-gray-500">Loading tables…</div>}
+          {!loading && tables.length === 0 && <div className="py-2 text-sm text-gray-500">No tables found in this base.</div>}
+          {!loading && tables.length > 0 && (
             <div className="flex flex-col gap-y-2.5">
               <label className="flex items-center gap-2.5 text-xs text-gray-800 cursor-pointer select-none">
                 <input

@@ -90,14 +90,21 @@ const readDate = (text: string): string | null => {
   return dt ? dt.date : null;
 };
 const ISO_HEAD = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(.*)$/;
-const ISO_TAIL = /^(?::(\d{2})(?:\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?$/;
+const ISO_SECONDS = /^(?::(\d{2})(?:\.\d+)?)?/;
+const ISO_ZONE = /^(Z|[+-]\d{2}:?\d{2})?$/;
+/** What follows the minutes of an ISO time: optional seconds (with a fraction), then an optional zone */
+const isoTail = (rest: string): { second: string | undefined; zone: string | undefined } | null => {
+  const seconds = ISO_SECONDS.exec(rest);
+  const zone = seconds ? ISO_ZONE.exec(rest.slice(seconds[0].length)) : null;
+  return seconds && zone ? { second: seconds[1], zone: zone[1] } : null;
+};
 /** A date and a time written as an ISO date and time, with or without a zone */
 const readDateTimeParts = (s: string): { date: string; time: string; zone: string } | null => {
   const head = ISO_HEAD.exec(s);
-  const tail = head ? ISO_TAIL.exec(head[6]) : null;
+  const tail = head ? isoTail(head[6]) : null;
   if (!head || !tail) return null;
   const [, year, month, day, hour, minute] = head;
-  const [, second, zone] = tail;
+  const { second, zone } = tail;
   if (!validDay(+year, +month, +day) || +hour > 23 || +minute > 59 || (second !== undefined && +second > 59)) return null;
   return { date: `${year}-${month}-${day}`, time: `${hour}:${minute}:${second ?? '00'}`, zone: zone ?? '' };
 };
@@ -321,17 +328,21 @@ const followType = (ctx: TypeCtx, f: SbaseField): boolean => {
   return false;
 };
 
-const propagateTypes = (doc: SbaseDoc, ctx: TypeCtx): void => {
-  for (let changed = true; changed; ) {
-    changed = false;
-    for (const t of doc.schema.tables) {
-      if (!ctx.resolved.tableIncluded[t.key]) continue;
-      for (const f of t.fields) {
-        if (f.system || !ctx.resolved.fieldIncluded[f.key] || f.key in ctx.newType) continue;
-        if (followType(ctx, f)) changed = true;
-      }
+/** One pass over the included fields that have not changed type yet; says whether one followed a change */
+const propagatePass = (doc: SbaseDoc, ctx: TypeCtx): boolean => {
+  let changed = false;
+  for (const t of doc.schema.tables) {
+    if (!ctx.resolved.tableIncluded[t.key]) continue;
+    for (const f of t.fields) {
+      if (f.system || !ctx.resolved.fieldIncluded[f.key] || f.key in ctx.newType) continue;
+      if (followType(ctx, f)) changed = true;
     }
   }
+  return changed;
+};
+
+const propagateTypes = (doc: SbaseDoc, ctx: TypeCtx): void => {
+  for (let changed = true; changed; ) changed = propagatePass(doc, ctx);
 };
 
 type Broken = { title: string; from: string; to: string };

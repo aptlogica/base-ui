@@ -927,7 +927,8 @@ export const ImportSbaseModal: React.FC<ImportSbaseModalProps> = ({ isOpen, work
       <span className="text-xs text-gray-500 text-center whitespace-nowrap">({looseKind ? `${IMPORT_MAX_LABEL} in all` : IMPORT_MAX_LABEL})</span>
     </>
   );
-  const dropContent = hasLoose ? looseDropContent : file ? fileDropContent : emptyDropContent;
+  const singleDropContent = file ? fileDropContent : emptyDropContent;
+  const dropContent = hasLoose ? looseDropContent : singleDropContent;
   const nextHandler = () => {
     if (hasLoose) startReview();
     else if (looseXlsx) startExcelReview();
