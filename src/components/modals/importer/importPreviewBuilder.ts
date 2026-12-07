@@ -403,7 +403,11 @@ export const buildInitialMappings = (preview: ImportPreview): Record<string, Imp
   const mappings: Record<string, ImportColumnMapping> = {};
 
   preview.columns.forEach((column) => {
-    const normalizedType = normalizeImportFieldType(column.inferredFieldType || FieldType.Text);
+    // a Time is guessed from the name of the column alone, so it is not the first choice: the user picks it in the review, and
+    // the values are then checked. Date and DateTime are only guessed when every sample is one.
+    const inferred = column.inferredFieldType;
+    const guessed = inferred === FieldType.Time ? FieldType.Text : inferred;
+    const normalizedType = normalizeImportFieldType(guessed || FieldType.Text);
     mappings[column.key] = {
       sourceName: avoidSystemColumnTitle(column.label),
       include: true,

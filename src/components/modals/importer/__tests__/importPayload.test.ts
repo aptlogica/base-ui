@@ -27,7 +27,7 @@ describe('buildImportColumns', () => {
   });
 
   it('a type that is not one of the import types becomes text', () => {
-    const columns = buildImportColumns(preview, { ...mappings, qty: { ...mappings.qty, fieldType: 'date' } });
+    const columns = buildImportColumns(preview, { ...mappings, qty: { ...mappings.qty, fieldType: 'select' } });
     expect(columns[1].uidt).toBe('text');
   });
 

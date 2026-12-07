@@ -26,11 +26,11 @@ const doc = shared.file as unknown as SbaseDoc;
 describe('the type of a field in the review', () => {
   it('offers the type of the file first, then the types of the other reviews', () => {
     expect(fieldTypeChoices('links')[0]).toBe('links');
-    expect(fieldTypeChoices('links')).toHaveLength(14);
+    expect(fieldTypeChoices('links')).toHaveLength(17);
     const choices = fieldTypeChoices('number');
     expect(choices[0]).toBe('number');
     expect(choices.filter((t) => t === 'number')).toHaveLength(1);
-    expect(choices).toHaveLength(13);
+    expect(choices).toHaveLength(16);
   });
 
   it('changes nothing until it is changed, and sends only what differs', () => {

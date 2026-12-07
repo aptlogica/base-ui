@@ -46,6 +46,26 @@ describe('importTypeInference', () => {
       expect(result).toBe(FieldType.Date);
     });
 
+    it('should infer a column of ISO dates as date, not phone number', () => {
+      expect(inferImportFieldType('joined', ['2026-12-31', '2026-01-02'])).toBe(FieldType.Date);
+    });
+
+    it('should infer day first dates, a datetime and a time from the values alone', () => {
+      expect(inferImportFieldType('joined', ['31/12/2026'])).toBe(FieldType.Date);
+      expect(inferImportFieldType('seen', ['2026-12-31 18:30', '2026-01-02T08:05:00Z'])).toBe(FieldType.DateTime);
+      expect(inferImportFieldType('opens', ['08:30', '6:30 PM'])).toBe(FieldType.Time);
+    });
+
+    it('should not infer a date, a datetime or a time from values that do not exist', () => {
+      expect(inferImportFieldType('joined', ['2026-02-30'])).not.toBe(FieldType.Date);
+      expect(inferImportFieldType('seen', ['2026-12-31 25:00'])).not.toBe(FieldType.DateTime);
+      expect(inferImportFieldType('opens', ['25:00'])).not.toBe(FieldType.Time);
+    });
+
+    it('should not infer date from a column name alone', () => {
+      expect(inferImportFieldType('update_note', ['fixed typo'])).not.toBe(FieldType.Date);
+    });
+
     it('should infer datetime field type from timestamp samples', () => {
       const result = inferImportFieldType('timestamp', ['2024-06-15T10:30:00.000Z']);
 

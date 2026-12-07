@@ -18,6 +18,9 @@ export const ALLOWED_IMPORT_FIELD_TYPES = [
   FieldType.URL,
   FieldType.Rating,
   FieldType.JSON,
+  FieldType.Date,
+  FieldType.DateTime,
+  FieldType.Time,
 ] as const;
 
 export type AllowedImportFieldType = (typeof ALLOWED_IMPORT_FIELD_TYPES)[number];
@@ -61,6 +64,8 @@ export const getImportFieldDataType = (fieldType: string): string => {
       return 'BOOLEAN';
     case FieldType.Rating:
       return 'INT';
+    case FieldType.Date:
+      return 'DATE';
     default:
       return 'TEXT';
   }

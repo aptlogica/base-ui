@@ -39,6 +39,7 @@ export const typeLabel = (uidt: string): string => {
     case 'boolean': return 'Checkbox';
     case 'url': return 'URL';
     case 'json': return 'JSON';
+    case 'datetime': return 'Date time';
     default: return uidt ? uidt.charAt(0).toUpperCase() + uidt.slice(1).replace(/([a-z])([A-Z])/g, '$1 $2') : '';
   }
 };
@@ -62,6 +63,51 @@ const asNumber = (v: unknown): number | null => {
     return Number.isFinite(n) ? n : null;
   }
   return null;
+};
+
+/** The dates and times a cell may hold; the same layouts as the server (transfer/datetext) */
+const pad = (n: number, len = 2) => String(n).padStart(len, '0');
+const validDay = (y: number, m: number, d: number) => {
+  const t = new Date(Date.UTC(y, m - 1, d));
+  return t.getUTCFullYear() === y && t.getUTCMonth() === m - 1 && t.getUTCDate() === d;
+};
+/** A date as YYYY-MM-DD (day first when written with a day and a month), or null */
+const readDate = (text: string): string | null => {
+  const s = text.trim();
+  let m = /^(\d{4})([-/])(\d{2})\2(\d{2})$/.exec(s);
+  if (m) return validDay(+m[1], +m[3], +m[4]) ? `${m[1]}-${m[3]}-${m[4]}` : null;
+  m = /^(\d{2})([-/])(\d{2})\2(\d{4})$/.exec(s);
+  if (m) return validDay(+m[4], +m[3], +m[1]) ? `${m[4]}-${m[3]}-${m[1]}` : null;
+  const dt = readDateTimeParts(s);
+  return dt ? dt.date : null;
+};
+/** A date and a time written as an ISO date and time, with or without a zone */
+const readDateTimeParts = (s: string): { date: string; time: string; zone: string } | null => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?$/.exec(s);
+  if (!m || !validDay(+m[1], +m[2], +m[3]) || +m[4] > 23 || +m[5] > 59 || (m[6] !== undefined && +m[6] > 59)) return null;
+  return { date: `${m[1]}-${m[2]}-${m[3]}`, time: `${m[4]}:${m[5]}:${m[6] ?? '00'}`, zone: m[7] ?? '' };
+};
+/** A date and time as UTC in RFC 3339 form (no zone is UTC); a date alone is midnight */
+const readDateTime = (text: string): string | null => {
+  const s = text.trim();
+  const p = readDateTimeParts(s);
+  if (p) {
+    const zone = p.zone === '' ? 'Z' : p.zone.length === 5 ? `${p.zone.slice(0, 3)}:${p.zone.slice(3)}` : p.zone;
+    const t = new Date(`${p.date}T${p.time}${zone}`);
+    return Number.isNaN(t.getTime()) ? null : t.toISOString().slice(0, 19) + 'Z';
+  }
+  const d = readDate(s);
+  return d ? `${d}T00:00:00Z` : null;
+};
+/** A time of day as HH:MM:SS, or null */
+const readTime = (text: string): string | null => {
+  const s = text.trim();
+  let m = /^(\d{1,2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?$/.exec(s);
+  if (m) return +m[1] > 23 || +m[2] > 59 || (m[3] !== undefined && +m[3] > 59) ? null : `${pad(+m[1])}:${m[2]}:${m[3] ?? '00'}`;
+  m = /^(\d{1,2}):(\d{2})(?::(\d{2}))? ?(AM|PM)$/i.exec(s);
+  if (!m || +m[1] < 1 || +m[1] > 12 || +m[2] > 59 || (m[3] !== undefined && +m[3] > 59)) return null;
+  const hour = (+m[1] % 12) + (m[4].toUpperCase() === 'PM' ? 12 : 0);
+  return `${pad(hour)}:${m[2]}:${m[3] ?? '00'}`;
 };
 
 const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
@@ -113,6 +159,13 @@ export const convertCell = (to: string, v: unknown): ConvertResult => {
       const text = shown.trim();
       const valid = to === 'email' ? EMAIL.test(text) : to === 'phoneNumber' ? PHONE.test(text) : text !== '' && !/\s/.test(text);
       return valid ? ok(text) : bad(`the value "${shown}" is not a valid ${typeLabel(to)}`);
+    }
+    case 'date':
+    case 'datetime':
+    case 'time': {
+      const read = to === 'date' ? readDate : to === 'datetime' ? readDateTime : readTime;
+      const out = typeof v === 'string' ? read(v) : null;
+      return out === null ? bad(`the value "${shown}" cannot be read as ${typeLabel(to)}`) : ok(out);
     }
     case 'json': {
       if (typeof v === 'string') {
