@@ -22,9 +22,32 @@ interface ExportSbaseModalProps {
 const DELIMITERS: { value: CsvDelimiter; label: string; hint: string }[] = [
   { value: 'comma', label: 'Comma ( , )', hint: 'The default; works almost everywhere' },
   { value: 'semicolon', label: 'Semicolon ( ; )', hint: 'For spreadsheets that use a comma as the decimal mark' },
-  { value: 'tab', label: 'Tab ( \\t )', hint: 'Columns are separated by a tab; files are still .csv' },
+  { value: 'tab', label: String.raw`Tab ( \t )`, hint: 'Columns are separated by a tab; files are still .csv' },
   { value: 'pipe', label: 'Pipe ( | )', hint: 'Several values in one cell are joined with “;”' },
 ];
+
+const FORMAT_TEXT: Record<ExportFormat, { dialog: string; ext: string; button: string }> = {
+  csv: { dialog: 'Export CSV', ext: '.csv', button: 'Export CSV' },
+  xlsx: { dialog: 'Export Excel', ext: '.xlsx', button: 'Export Excel' },
+  json: { dialog: 'Export JSON', ext: '.json', button: 'Export JSON' },
+  sbase: { dialog: 'Export SereniBase', ext: '.sbase', button: 'Export Base' },
+};
+
+const ATTACHMENT_HINT: Record<ExportFormat, string> = {
+  csv: 'Saves files in attachments/.',
+  xlsx: 'Saves files in attachments/ and downloads a .xlsx.zip. Without it you get a plain .xlsx.',
+  json: 'Saves files in attachments/.',
+  sbase: 'Includes files and the base cover.',
+};
+
+const incompleteMessage = (count: number) =>
+  count === 1 ? 'A filter has no value. Enter a value or remove it.' : `${count} filters have no value. Enter a value or remove them.`;
+
+const filterButtonTone = (hasError: boolean, hasActiveFilter: boolean) => {
+  if (hasError) return 'bg-red-50 text-red-700 border-red-300';
+  if (hasActiveFilter) return 'bg-green-50 text-green-700 border-green-300';
+  return 'bg-card text-tertiary border-border';
+};
 
 const KIND_LABEL: Record<ExportDependency['kind'], string> = {
   link: 'link',
@@ -51,6 +74,7 @@ export const ExportSbaseModal: React.FC<ExportSbaseModalProps> = ({ isOpen, base
   const isJson = format === 'json';
   // a csv, an xlsx and a json have no triggers or system columns, and write links as text
   const isFlat = isCsv || isXlsx || isJson;
+  const formatText = FORMAT_TEXT[format];
   const [delimiter, setDelimiter] = useState<CsvDelimiter>('comma');
   const [tables, setTables] = useState<ExportTableInfo[]>([]);
   const [dependencies, setDependencies] = useState<ExportDependency[]>([]);
@@ -135,7 +159,7 @@ export const ExportSbaseModal: React.FC<ExportSbaseModalProps> = ({ isOpen, base
     for (const t of tables) {
       if (!filteredIds.has(t.id)) continue;
       const incomplete = (filters[t.id] || []).filter((c) => !isFilterComplete(c)).length;
-      if (incomplete > 0) result[t.id] = incomplete === 1 ? 'A filter has no value. Enter a value or remove it.' : `${incomplete} filters have no value. Enter a value or remove them.`;
+      if (incomplete > 0) result[t.id] = incompleteMessage(incomplete);
     }
     return result;
   }, [tables, filters, filteredIds]);
@@ -186,11 +210,11 @@ export const ExportSbaseModal: React.FC<ExportSbaseModalProps> = ({ isOpen, base
 
   return (
     <div className="bg-modal-backdrop" onKeyDown={(e) => e.key === 'Escape' && onClose()}>
-      <div className="bg-modal max-w-[900px]! h-[85vh]! max-h-[780px]! p-0! flex flex-col relative overflow-hidden" role="dialog" aria-label={isCsv ? 'Export CSV' : isXlsx ? 'Export Excel' : isJson ? 'Export JSON' : 'Export SereniBase'}>
+      <div className="bg-modal max-w-[900px]! h-[85vh]! max-h-[780px]! p-0! flex flex-col relative overflow-hidden" role="dialog" aria-label={formatText.dialog}>
         <div className="flex items-center justify-between p-4 border-b shrink-0">
           <div className="min-w-0">
             <h2 className="text-xl font-semibold text-primary truncate">Export “{baseTitle}”</h2>
-            <p className="text-[12px] text-secondary truncate">Choose the tables and what to include ({isCsv ? '.csv' : isXlsx ? '.xlsx' : isJson ? '.json' : '.sbase'}).</p>
+            <p className="text-[12px] text-secondary truncate">Choose the tables and what to include ({formatText.ext}).</p>
           </div>
           <button onClick={onClose} className="w-8 h-8 rounded-xl hover:bg-gray-100 flex items-center justify-center shrink-0" aria-label="Close">
             <X className="text-gray-400 h-5 w-5" />
@@ -253,7 +277,7 @@ export const ExportSbaseModal: React.FC<ExportSbaseModalProps> = ({ isOpen, base
                             }
                             setOpenFilterId(isOpenFilter ? null : t.id);
                           }}
-                          className={`flex items-center gap-1 px-2 py-1.5 text-[13px] font-medium border shadow-xs rounded-xl focus:outline-none shrink-0 ${incompleteByTable[t.id] ? 'bg-red-50 text-red-700 border-red-300' : conditions.length > 0 && includeData ? 'bg-green-50 text-green-700 border-green-300' : 'bg-card text-tertiary border-border'} ${includeData ? 'cursor-pointer' : 'opacity-50 cursor-not-allowed'}`}
+                          className={`flex items-center gap-1 px-2 py-1.5 text-[13px] font-medium border shadow-xs rounded-xl focus:outline-none shrink-0 ${filterButtonTone(!!incompleteByTable[t.id], conditions.length > 0 && includeData)} ${includeData ? 'cursor-pointer' : 'opacity-50 cursor-not-allowed'}`}
                         >
                           <Filter className="w-4 h-4" />
                           Filter
@@ -331,7 +355,7 @@ export const ExportSbaseModal: React.FC<ExportSbaseModalProps> = ({ isOpen, base
             </label>
             <label className="flex items-center gap-2 text-sm text-gray-700 cursor-pointer select-none">
               <input type="checkbox" checked={includeAttachments} onChange={(e) => setIncludeAttachments(e.target.checked)} />
-              {isFlat ? 'Export attachments' : 'Export attachments and cover image'}<InfoTip label="attachments" text={isCsv ? 'Saves files in attachments/.' : isXlsx ? 'Saves files in attachments/ and downloads a .xlsx.zip. Without it you get a plain .xlsx.' : isJson ? 'Saves files in attachments/.' : 'Includes files and the base cover.'} />
+              {isFlat ? 'Export attachments' : 'Export attachments and cover image'}<InfoTip label="attachments" text={ATTACHMENT_HINT[format]} />
             </label>
             {!isFlat && (
               <>
@@ -389,7 +413,7 @@ export const ExportSbaseModal: React.FC<ExportSbaseModalProps> = ({ isOpen, base
             disabled={(tables.length > 0 && !someSelected) || incompleteFilter}
             className="px-6 py-2 rounded-xl btn-primary text-sm font-medium cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
           >
-            {isCsv ? 'Export CSV' : isXlsx ? 'Export Excel' : isJson ? 'Export JSON' : 'Export Base'}
+            {formatText.button}
           </button>
         </div>
       </div>

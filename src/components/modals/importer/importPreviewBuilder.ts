@@ -57,7 +57,7 @@ const isJsonPreviewEnvelope = (value: unknown): value is { data: unknown[] } => 
 };
 
 const isBlankCsvRow = (row: Record<string, unknown>): boolean =>
-  Object.values(row).every((value) => value === null || value === undefined || String(value).trim() === '');
+  Object.values(row).every((value) => value === null || value === undefined || String(value as string | number | boolean | bigint).trim() === '');
 
 /** Makes the columns and rows of a preview: `valuesOf` gives the values a column's type is guessed from */
 const assemblePreview = (
@@ -200,7 +200,7 @@ const parseCsvPreview = async (file: File): Promise<ImportPreview> => {
 
         // A final line break is a record separator, not an extra data row. Keep blank rows
         // inside the file for the cleanup options, but drop blank records at the very end.
-        while (rows.length > 0 && isBlankCsvRow(rows[rows.length - 1])) rows.pop();
+        while (rows.length > 0 && isBlankCsvRow(rows.at(-1) as Record<string, unknown>)) rows.pop();
 
         resolve(buildPreviewFromRows(rows, results.meta.fields || undefined));
       },

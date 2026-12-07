@@ -12,12 +12,17 @@ export const jsonTableName = (fileName: string): string => {
   return (dot > 0 ? base.slice(0, dot) : base).trim();
 };
 
+const compareKeys = (a: string, b: string): number => {
+  if (a < b) return -1;
+  return a > b ? 1 : 0;
+};
+
 /** A value with the keys of every object in alphabetical order, as the server writes an object into a cell */
 const sortKeys = (value: unknown): unknown => {
   if (Array.isArray(value)) return value.map(sortKeys);
   if (value && typeof value === 'object') {
     const source = value as Record<string, unknown>;
-    return Object.fromEntries(Object.keys(source).sort().map((key) => [key, sortKeys(source[key])]));
+    return Object.fromEntries(Object.keys(source).sort(compareKeys).map((key) => [key, sortKeys(source[key])]));
   }
   return value;
 };
@@ -99,8 +104,8 @@ const readText = (file: File): Promise<string> => {
   if (typeof file.text === 'function') return file.text();
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result ?? ''));
-    reader.onerror = () => reject(reader.error);
+    reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : '');
+    reader.onerror = () => reject(reader.error ?? new Error('Failed to read the file'));
     reader.readAsText(file);
   });
 };

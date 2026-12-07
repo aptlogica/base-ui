@@ -43,6 +43,11 @@ export interface TransferJob {
 /** A job that is still working */
 export const isActiveJob = (job: Pick<TransferJob, 'status'>): boolean => job.status === 'queued' || job.status === 'running';
 
+function cancelledOrError(e: any, signal: AbortSignal | undefined, fallback: string): Error {
+  if (signal?.aborted || e?.code === 'ERR_CANCELED') return new DOMException('Cancelled', 'AbortError');
+  return new Error(typeof e?.code === 'string' && e.message ? e.message : fallback);
+}
+
 /**
  * The exports and imports of a workspace that belong to the logged-in user, newest first. Jobs that have expired are
  * not listed.
@@ -51,9 +56,7 @@ export async function listWorkspaceJobs(workspaceId: string, signal?: AbortSigna
   try {
     return (await listTransferJobsService(workspaceId, signal)) as TransferJob[];
   } catch (e: any) {
-    throw signal?.aborted || e?.code === 'ERR_CANCELED'
-      ? new DOMException('Cancelled', 'AbortError')
-      : new Error(typeof e?.code === 'string' && e.message ? e.message : 'The jobs could not be loaded');
+    throw cancelledOrError(e, signal, 'The jobs could not be loaded');
   }
 }
 
@@ -62,8 +65,6 @@ export async function deleteJob(job: Pick<TransferJob, 'id' | 'type'>, signal?: 
   try {
     await deleteTransferJobService(job, signal);
   } catch (e: any) {
-    throw signal?.aborted || e?.code === 'ERR_CANCELED'
-      ? new DOMException('Cancelled', 'AbortError')
-      : new Error(typeof e?.code === 'string' && e.message ? e.message : 'The job could not be removed');
+    throw cancelledOrError(e, signal, 'The job could not be removed');
   }
 }

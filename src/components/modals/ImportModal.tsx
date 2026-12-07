@@ -395,6 +395,15 @@ export const ImportModal: React.FC<ImportModalProps> = ({
   const compact = !!modeSwitcher && uiStep === 'select';
   // The review has one fixed size, so unchecking columns (a narrower table) does not make the dialog shrink
   const reviewing = uiStep === 'review';
+  let dialogSizeClass = 'max-w-[94vw]';
+  if (compact) dialogSizeClass = CSV_DIALOG_SIZE;
+  else if (reviewing) dialogSizeClass = 'w-[94vw] max-w-[1500px] h-[90vh]';
+  let headerTitle = `Import ${config.label}`;
+  let headerSubtitle = `Upload your ${config.label} file to create a new table`;
+  if (compact) {
+    headerTitle = CSV_IMPORT_TITLE;
+    headerSubtitle = CSV_IMPORT_SUBTITLE;
+  }
 
   return (
     <div // NOSONAR
@@ -413,7 +422,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
       <div // NOSONAR
         // its own key per step: going between the steps builds a new box, so the dialog does not slowly grow or shrink
         key={reviewing ? 'review-step' : 'select-step'}
-        className={`bg-(--color-card) border border-(--color-border-primary) rounded-xl shadow-2xl ${compact ? CSV_DIALOG_SIZE : reviewing ? 'w-[94vw] max-w-[1500px] h-[90vh]' : 'max-w-[94vw]'} max-h-[94vh] flex flex-col relative overflow-hidden transform transition-all duration-200`}
+        className={`bg-(--color-card) border border-(--color-border-primary) rounded-xl shadow-2xl ${dialogSizeClass} max-h-[94vh] flex flex-col relative overflow-hidden transform transition-all duration-200`}
         onClick={(e) => e.stopPropagation()}
         onKeyDown={(e) => e.stopPropagation()}
       >
@@ -432,12 +441,12 @@ export const ImportModal: React.FC<ImportModalProps> = ({
               <h2 className="text-xl font-semibold text-primary truncate">
                 {uiStep === 'review'
                   ? 'Review and clean your data'
-                  : compact ? CSV_IMPORT_TITLE : `Import ${config.label}`}
+                  : headerTitle}
               </h2>
               <p className="text-sm text-secondary truncate">
                 {uiStep === 'review'
                   ? 'Check your data preview, choose which columns to import, and fix any columns before continuing.'
-                  : compact ? CSV_IMPORT_SUBTITLE : `Upload your ${config.label} file to create a new table`}
+                  : headerSubtitle}
               </p>
             </div>
           </div>

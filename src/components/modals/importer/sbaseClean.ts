@@ -49,9 +49,15 @@ const cache = new WeakMap<SbaseDoc, Map<string, CleanedRows>>();
 export const cleanedTableRows = (doc: SbaseDoc, tableKey: string, fields: string[], settings: ImportCleanupOptionsState): CleanedRows => {
   const rows = doc.data?.tables?.[tableKey]?.rows ?? [];
   let perDoc = cache.get(doc);
-  if (!perDoc) cache.set(doc, (perDoc = new Map()));
+  if (!perDoc) {
+    perDoc = new Map();
+    cache.set(doc, perDoc);
+  }
   const key = `${tableKey}|${fields.join(',')}|${+settings.removeDuplicateRecords}${+settings.trimExtraSpaces}${+settings.removeEmptyRows}`;
   let cleaned = perDoc.get(key);
-  if (!cleaned) perDoc.set(key, (cleaned = cleanSbaseRows(rows, fields, settings)));
+  if (!cleaned) {
+    cleaned = cleanSbaseRows(rows, fields, settings);
+    perDoc.set(key, cleaned);
+  }
   return cleaned;
 };

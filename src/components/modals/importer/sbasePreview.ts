@@ -4,12 +4,10 @@
 // Support: support@aptlogica.com | support@serenibase.com
 
 import type { ImportColumnMapping, ImportPreview } from './ImportTypes';
-import type { OpenedSbase, SbaseField, SbaseTable } from './sbaseFile';
-import { collectRefs, type ResolvedSelection, type SbaseSelection } from './sbaseSelection';
+import type { OpenedSbase, SbaseField, SbaseTable, SbaseTable as Table } from './sbaseFile';
+import { collectRefs, NO_SBASE_CLEANUP, type ResolvedSelection, type SbaseSelection } from './sbaseSelection';
 import { cleanedTableRows } from './sbaseClean';
-import { NO_SBASE_CLEANUP } from './sbaseSelection';
 import { makeCellConverter, cellAsText } from './sbaseFieldType';
-import type { SbaseTable as Table } from './sbaseFile';
 
 /** The keys of the fields of a table that are imported (the switches look at these only) */
 const importedFields = (table: Table, resolved: ResolvedSelection): string[] => table.fields.filter((f) => !f.system && resolved.fieldShown[f.key]).map((f) => f.key);
@@ -49,13 +47,9 @@ const knownKeys = (opened: OpenedSbase): Set<string> => {
   return known;
 };
 
-/** Counts and notes for the whole file. Problems are the ones the browser can find; the server checks the whole file again when the import starts. */
-export const summarizeSbase = (opened: OpenedSbase, selection: SbaseSelection, resolved: ResolvedSelection, options: SbaseImportOptions): SbaseSummary => {
-  const { doc, zipNames } = opened;
-  const warnings = [...resolved.notes];
-  const problems = [...resolved.problems];
-
-  // the rows of the tables that are imported, after the cleaning switches of each table
+/** The rows of the tables that are imported, after the cleaning switches of each table */
+const countImportedRows = (opened: OpenedSbase, selection: SbaseSelection, resolved: ResolvedSelection, options: SbaseImportOptions): number => {
+  const { doc } = opened;
   let rows = 0;
   if (options.includeData && doc.data) {
     for (const t of doc.schema.tables) {
@@ -64,10 +58,13 @@ export const summarizeSbase = (opened: OpenedSbase, selection: SbaseSelection, r
       rows += cleaned.rows.length;
     }
   }
+  return rows;
+};
 
-  // the @keys of the tables and fields that are imported must be in the file
-  const known = knownKeys(opened);
-  for (const t of doc.schema.tables) {
+/** The @keys of the tables and fields that are imported must be in the file */
+const missingRefProblems = (opened: OpenedSbase, resolved: ResolvedSelection, known: Set<string>): string[] => {
+  const problems: string[] = [];
+  for (const t of opened.doc.schema.tables) {
     if (!resolved.tableIncluded[t.key]) continue;
     for (const f of t.fields) {
       if (f.system || !resolved.fieldIncluded[f.key]) continue;
@@ -76,22 +73,38 @@ export const summarizeSbase = (opened: OpenedSbase, selection: SbaseSelection, r
       }
     }
   }
+  return problems;
+};
 
-  // the attachment files: the ones the file lists must be in the zip
+/** The attachment files: the ones the file lists must be in the zip */
+const checkAttachments = (opened: OpenedSbase, options: SbaseImportOptions): { attachments: number; warnings: string[]; problems: string[] } => {
+  const { doc, zipNames } = opened;
+  const warnings: string[] = [];
+  const problems: string[] = [];
+  if (!options.includeAttachments) return { attachments: 0, warnings, problems };
   const listed = options.includeData ? doc.data?.attachments ?? [] : [];
-  let attachments = 0;
-  if (options.includeAttachments) {
-    if (!zipNames) {
-      if (listed.length > 0) warnings.push(`This file is not a zip, so its ${listed.length} attachment file(s) cannot be imported.`);
-    } else {
-      attachments = listed.length;
-      for (const a of listed) {
-        if (ATTACHMENT_PATH.test(a.path) && !zipNames.has(a.path)) problems.push(`${a.path} is not in the zip.`);
-      }
-      const cover = doc.base.cover;
-      if (cover && ATTACHMENT_PATH.test(cover.path) && !zipNames.has(cover.path)) problems.push(`The cover image ${cover.path} is not in the zip.`);
-    }
+  if (!zipNames) {
+    if (listed.length > 0) warnings.push(`This file is not a zip, so its ${listed.length} attachment file(s) cannot be imported.`);
+    return { attachments: 0, warnings, problems };
   }
+  for (const a of listed) {
+    if (ATTACHMENT_PATH.test(a.path) && !zipNames.has(a.path)) problems.push(`${a.path} is not in the zip.`);
+  }
+  const cover = doc.base.cover;
+  if (cover && ATTACHMENT_PATH.test(cover.path) && !zipNames.has(cover.path)) problems.push(`The cover image ${cover.path} is not in the zip.`);
+  return { attachments: listed.length, warnings, problems };
+};
+
+/** Counts and notes for the whole file. Problems are the ones the browser can find; the server checks the whole file again when the import starts. */
+export const summarizeSbase = (opened: OpenedSbase, selection: SbaseSelection, resolved: ResolvedSelection, options: SbaseImportOptions): SbaseSummary => {
+  const warnings = [...resolved.notes];
+  const problems = [...resolved.problems];
+
+  const rows = countImportedRows(opened, selection, resolved, options);
+  problems.push(...missingRefProblems(opened, resolved, knownKeys(opened)));
+  const { attachments, warnings: attachmentWarnings, problems: attachmentProblems } = checkAttachments(opened, options);
+  warnings.push(...attachmentWarnings);
+  problems.push(...attachmentProblems);
 
   const automations = resolved.counts.functions + resolved.counts.triggers;
   if (automations > 0 && !options.includeAutomations) {

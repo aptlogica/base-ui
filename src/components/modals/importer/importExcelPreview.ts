@@ -26,7 +26,7 @@ export const excelCellText = (value: unknown): string => {
   if (value === null || value === undefined) return '';
   if (value instanceof Date) return formatExcelDate(value);
   if (typeof value === 'boolean') return value ? 'TRUE' : 'FALSE';
-  return String(value).trim();
+  return String(value as string | number | bigint).trim();
 };
 
 /**

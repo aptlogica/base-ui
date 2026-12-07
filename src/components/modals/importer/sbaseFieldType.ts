@@ -4,7 +4,7 @@
 // Support: support@aptlogica.com | support@serenibase.com
 
 import { ALLOWED_IMPORT_FIELD_TYPES } from './importFieldConfig';
-import type { SbaseDoc, SbaseField } from './sbaseFile';
+import type { SbaseDoc, SbaseField, SbaseTable } from './sbaseFile';
 import { collectRefs, type ResolvedSelection, type SbaseSelection } from './sbaseSelection';
 
 /**
@@ -53,6 +53,14 @@ export const cellAsText = (v: unknown): string => {
   return JSON.stringify(v);
 };
 
+/** A value as the text it is compared as: text as it is, other plain values as String() gives them, nothing as '' */
+const keyText = (v: unknown): string => {
+  if (typeof v === 'string') return v;
+  if (typeof v === 'number' || typeof v === 'boolean' || typeof v === 'bigint') return String(v);
+  if (Array.isArray(v)) return v.join(',');
+  return v === null || v === undefined ? '' : '[object Object]';
+};
+
 const asNumber = (v: unknown): number | null => {
   if (typeof v === 'number') return Number.isFinite(v) ? v : null;
   if (typeof v === 'boolean') return v ? 1 : 0;
@@ -81,19 +89,29 @@ const readDate = (text: string): string | null => {
   const dt = readDateTimeParts(s);
   return dt ? dt.date : null;
 };
+const ISO_HEAD = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(.*)$/;
+const ISO_TAIL = /^(?::(\d{2})(?:\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?$/;
 /** A date and a time written as an ISO date and time, with or without a zone */
 const readDateTimeParts = (s: string): { date: string; time: string; zone: string } | null => {
-  const m = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?$/.exec(s);
-  if (!m || !validDay(+m[1], +m[2], +m[3]) || +m[4] > 23 || +m[5] > 59 || (m[6] !== undefined && +m[6] > 59)) return null;
-  return { date: `${m[1]}-${m[2]}-${m[3]}`, time: `${m[4]}:${m[5]}:${m[6] ?? '00'}`, zone: m[7] ?? '' };
+  const head = ISO_HEAD.exec(s);
+  const tail = head ? ISO_TAIL.exec(head[6]) : null;
+  if (!head || !tail) return null;
+  const [, year, month, day, hour, minute] = head;
+  const [, second, zone] = tail;
+  if (!validDay(+year, +month, +day) || +hour > 23 || +minute > 59 || (second !== undefined && +second > 59)) return null;
+  return { date: `${year}-${month}-${day}`, time: `${hour}:${minute}:${second ?? '00'}`, zone: zone ?? '' };
+};
+/** The zone of a date and time as RFC 3339 writes it (no zone is UTC, +0530 is +05:30) */
+const zoneSuffix = (zone: string): string => {
+  if (zone === '') return 'Z';
+  return zone.length === 5 ? `${zone.slice(0, 3)}:${zone.slice(3)}` : zone;
 };
 /** A date and time as UTC in RFC 3339 form (no zone is UTC); a date alone is midnight */
 const readDateTime = (text: string): string | null => {
   const s = text.trim();
   const p = readDateTimeParts(s);
   if (p) {
-    const zone = p.zone === '' ? 'Z' : p.zone.length === 5 ? `${p.zone.slice(0, 3)}:${p.zone.slice(3)}` : p.zone;
-    const t = new Date(`${p.date}T${p.time}${zone}`);
+    const t = new Date(`${p.date}T${p.time}${zoneSuffix(p.zone)}`);
     return Number.isNaN(t.getTime()) ? null : t.toISOString().slice(0, 19) + 'Z';
   }
   const d = readDate(s);
@@ -110,71 +128,105 @@ const readTime = (text: string): string | null => {
   return `${pad(hour)}:${m[2]}:${m[3] ?? '00'}`;
 };
 
-const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+/** An address with one @, text before it, and a dot inside the part after it (none of it with a space) */
+const isEmail = (text: string): boolean => {
+  const parts = text.split('@');
+  if (parts.length !== 2) return false;
+  const [local, domain] = parts;
+  if (!local || /\s/.test(local) || /\s/.test(domain)) return false;
+  const dot = domain.indexOf('.', 1);
+  return dot !== -1 && dot < domain.length - 1;
+};
 const PHONE = /^[0-9+\-().\s]{3,}$/;
 
 export type ConvertResult = { ok: true; value: unknown } | { ok: false; error: string };
 
+const okResult = (value: unknown): ConvertResult => ({ ok: true, value });
+const badResult = (error: string): ConvertResult => ({ ok: false, error });
+
+const convertWhole = (to: string, v: unknown, shown: string): ConvertResult => {
+  const n = asNumber(v);
+  if (n === null || !Number.isInteger(n)) return badResult(`the value "${shown}" cannot be read as ${typeLabel(to)}`);
+  if (to === 'year' && (n < 1 || n > 9999)) return badResult(`the value "${shown}" is not a year`);
+  if (to === 'rating' && (n < 0 || n > 5)) return badResult(`the value "${shown}" is not a rating from 0 to 5`);
+  return okResult(n);
+};
+
+const convertDecimal = (to: string, v: unknown, shown: string): ConvertResult => {
+  const n = asNumber(v);
+  return n === null ? badResult(`the value "${shown}" cannot be read as ${typeLabel(to)}`) : okResult(n);
+};
+
+const convertBoolean = (v: unknown, shown: string): ConvertResult => {
+  if (typeof v === 'boolean') return okResult(v);
+  if (typeof v === 'string') {
+    const t = v.trim().toLowerCase();
+    if (['true', 'yes', 'y', '1'].includes(t)) return okResult(true);
+    if (['false', 'no', 'n', '0'].includes(t)) return okResult(false);
+  } else {
+    const n = asNumber(v);
+    if (n === 0 || n === 1) return okResult(n === 1);
+  }
+  return badResult(`the value "${shown}" cannot be read as Checkbox`);
+};
+
+const isValidContact = (to: string, text: string): boolean => {
+  if (to === 'email') return isEmail(text);
+  if (to === 'phoneNumber') return PHONE.test(text);
+  return text !== '' && !/\s/.test(text);
+};
+
+const convertContact = (to: string, shown: string): ConvertResult => {
+  const text = shown.trim();
+  return isValidContact(to, text) ? okResult(text) : badResult(`the value "${shown}" is not a valid ${typeLabel(to)}`);
+};
+
+const temporalReader = (to: string): ((text: string) => string | null) => {
+  if (to === 'date') return readDate;
+  return to === 'datetime' ? readDateTime : readTime;
+};
+
+const convertTemporal = (to: string, v: unknown, shown: string): ConvertResult => {
+  const out = typeof v === 'string' ? temporalReader(to)(v) : null;
+  return out === null ? badResult(`the value "${shown}" cannot be read as ${typeLabel(to)}`) : okResult(out);
+};
+
+const convertJson = (v: unknown): ConvertResult => {
+  if (typeof v !== 'string') return okResult(v);
+  try { return okResult(JSON.parse(v)); } catch { return badResult(`the value "${v}" is not valid JSON`); }
+};
+
 /** Writes a value for the type a field is given; a value that does not fit says why. An empty value stays empty. */
 export const convertCell = (to: string, v: unknown): ConvertResult => {
-  const ok = (value: unknown): ConvertResult => ({ ok: true, value });
-  const bad = (error: string): ConvertResult => ({ ok: false, error });
-  if (v === null || v === undefined) return ok(null);
-  if (typeof v === 'string' && v.trim() === '' && !isTextType(to)) return ok(null);
+  if (v === null || v === undefined) return okResult(null);
+  if (typeof v === 'string' && v.trim() === '' && !isTextType(to)) return okResult(null);
   const shown = cellAsText(v);
   switch (to) {
     case 'text':
     case 'longText':
-      return ok(shown);
+      return okResult(shown);
     case 'number':
     case 'year':
-    case 'rating': {
-      const n = asNumber(v);
-      if (n === null || !Number.isInteger(n)) return bad(`the value "${shown}" cannot be read as ${typeLabel(to)}`);
-      if (to === 'year' && (n < 1 || n > 9999)) return bad(`the value "${shown}" is not a year`);
-      if (to === 'rating' && (n < 0 || n > 5)) return bad(`the value "${shown}" is not a rating from 0 to 5`);
-      return ok(n);
-    }
+    case 'rating':
+      return convertWhole(to, v, shown);
     case 'decimal':
     case 'currency':
-    case 'percent': {
-      const n = asNumber(v);
-      return n === null ? bad(`the value "${shown}" cannot be read as ${typeLabel(to)}`) : ok(n);
-    }
-    case 'boolean': {
-      if (typeof v === 'boolean') return ok(v);
-      if (typeof v === 'string') {
-        const t = v.trim().toLowerCase();
-        if (['true', 'yes', 'y', '1'].includes(t)) return ok(true);
-        if (['false', 'no', 'n', '0'].includes(t)) return ok(false);
-      } else {
-        const n = asNumber(v);
-        if (n === 0 || n === 1) return ok(n === 1);
-      }
-      return bad(`the value "${shown}" cannot be read as Checkbox`);
-    }
+    case 'percent':
+      return convertDecimal(to, v, shown);
+    case 'boolean':
+      return convertBoolean(v, shown);
     case 'email':
     case 'phoneNumber':
-    case 'url': {
-      const text = shown.trim();
-      const valid = to === 'email' ? EMAIL.test(text) : to === 'phoneNumber' ? PHONE.test(text) : text !== '' && !/\s/.test(text);
-      return valid ? ok(text) : bad(`the value "${shown}" is not a valid ${typeLabel(to)}`);
-    }
+    case 'url':
+      return convertContact(to, shown);
     case 'date':
     case 'datetime':
-    case 'time': {
-      const read = to === 'date' ? readDate : to === 'datetime' ? readDateTime : readTime;
-      const out = typeof v === 'string' ? read(v) : null;
-      return out === null ? bad(`the value "${shown}" cannot be read as ${typeLabel(to)}`) : ok(out);
-    }
-    case 'json': {
-      if (typeof v === 'string') {
-        try { return ok(JSON.parse(v)); } catch { return bad(`the value "${v}" is not valid JSON`); }
-      }
-      return ok(v);
-    }
+    case 'time':
+      return convertTemporal(to, v, shown);
+    case 'json':
+      return convertJson(v);
     default:
-      return ok(v);
+      return okResult(v);
   }
 };
 
@@ -203,10 +255,22 @@ export const sameTypeFamily = (from: string, to: string): boolean => !!TYPE_FAMI
 /** The entries of a view's meta that only lay columns out; they cannot break (the same as the server's layoutKeys) */
 const VIEW_LAYOUT_KEYS = new Set(['fieldConfig', 'columnWidths', 'hidden']);
 
-/** Which fields change type, by the same rules as the server (planTypes) */
-export const resolveTypeChanges = (doc: SbaseDoc, sel: SbaseSelection, resolved: ResolvedSelection): TypeChanges => {
-  const newType: Record<string, string> = {};
-  const notes: string[] = [];
+type TypeCtx = {
+  resolved: ResolvedSelection;
+  newType: Record<string, string>;
+  notes: string[];
+  fields: Record<string, SbaseField>;
+  tableOf: Record<string, string>;
+  tableTitle: Record<string, string>;
+  relations: Record<string, string[]>;
+};
+
+const noteColumn = (ctx: TypeCtx, f: SbaseField, text: string): void => {
+  ctx.notes.push(`The column "${f.title}" in table "${ctx.tableTitle[ctx.tableOf[f.key]]}" ${text}`);
+};
+
+/** The fields, the table of each, the titles of the tables and the link fields of each relation */
+const indexTypeFields = (doc: SbaseDoc, sel: SbaseSelection): Pick<TypeCtx, 'fields' | 'tableOf' | 'tableTitle' | 'relations'> => {
   const fields: Record<string, SbaseField> = {};
   const tableOf: Record<string, string> = {};
   const tableTitle: Record<string, string> = {};
@@ -216,73 +280,128 @@ export const resolveTypeChanges = (doc: SbaseDoc, sel: SbaseSelection, resolved:
     for (const f of t.fields) {
       fields[f.key] = f; tableOf[f.key] = t.key;
       const rel = relationOf(f);
-      if (rel && f.uidt === 'links') (relations[rel] ||= []).push(f.key);
+      if (!rel || f.uidt !== 'links') continue;
+      const members = relations[rel] ?? [];
+      members.push(f.key);
+      relations[rel] = members;
     }
   }
-  const explicit = new Set<string>();
+  return { fields, tableOf, tableTitle, relations };
+};
+
+/** The fields the review gave another type */
+const planExplicitTypes = (doc: SbaseDoc, sel: SbaseSelection, resolved: ResolvedSelection, newType: Record<string, string>): void => {
   for (const t of doc.schema.tables) {
     if (!resolved.tableIncluded[t.key]) continue;
     for (const f of t.fields) {
       if (f.system || !resolved.fieldIncluded[f.key]) continue;
       const want = sel.tables[t.key]?.fields[f.key]?.uidt;
-      if (want && want !== f.uidt) { newType[f.key] = want; explicit.add(f.key); }
+      if (want && want !== f.uidt) newType[f.key] = want;
     }
   }
-  if (Object.keys(newType).length === 0) return { newType, notes };
-  const note = (f: SbaseField, text: string) => notes.push(`The column "${f.title}" in table "${tableTitle[tableOf[f.key]]}" ${text}`);
+};
+
+/** A link, lookup or rollup that follows a field that changed type becomes text; says whether it did */
+const followType = (ctx: TypeCtx, f: SbaseField): boolean => {
+  const { newType, relations } = ctx;
+  if (f.uidt === 'links') {
+    const other = (relations[relationOf(f)] ?? []).find((m) => m !== f.key && m in newType);
+    if (!other) return false;
+    newType[f.key] = 'longText';
+    noteColumn(ctx, f, `will become text because the other end of the link, "${ctx.fields[other].title}", changed type.`);
+    return true;
+  }
+  if (f.uidt === 'lookup' || f.uidt === 'rollup') {
+    const through = [...collectRefs(f.meta)].some((r) => refKey(r) in newType || (relations[refKey(r)] ?? []).some((m) => m in newType));
+    if (!through) return false;
+    newType[f.key] = 'longText';
+    noteColumn(ctx, f, 'will become text because it reads through a link or column whose type changed.');
+    return true;
+  }
+  return false;
+};
+
+const propagateTypes = (doc: SbaseDoc, ctx: TypeCtx): void => {
   for (let changed = true; changed; ) {
     changed = false;
     for (const t of doc.schema.tables) {
-      if (!resolved.tableIncluded[t.key]) continue;
+      if (!ctx.resolved.tableIncluded[t.key]) continue;
       for (const f of t.fields) {
-        if (f.system || !resolved.fieldIncluded[f.key] || f.key in newType) continue;
-        if (f.uidt === 'links') {
-          const other = (relations[relationOf(f)] ?? []).find((m) => m !== f.key && m in newType);
-          if (other) { newType[f.key] = 'longText'; note(f, `will become text because the other end of the link, "${fields[other].title}", changed type.`); changed = true; }
-        } else if (f.uidt === 'lookup' || f.uidt === 'rollup') {
-          const through = [...collectRefs(f.meta)].some((r) => refKey(r) in newType || (relations[refKey(r)] ?? []).some((m) => m in newType));
-          if (through) { newType[f.key] = 'longText'; note(f, 'will become text because it reads through a link or column whose type changed.'); changed = true; }
-        }
+        if (f.system || !ctx.resolved.fieldIncluded[f.key] || f.key in ctx.newType) continue;
+        if (followType(ctx, f)) changed = true;
       }
     }
   }
-  const keys = Object.keys(newType);
-  const usesChanged = (meta?: Record<string, unknown>) => [...collectRefs(meta)].some((r) => refKey(r) in newType);
-  // the first (by title) column a view works from whose type changed to another family, unless the view is already left out for a column that is not imported
-  const brokenByType = (meta?: Record<string, unknown>): { title: string; from: string; to: string } | null => {
-    if (!meta) return null;
-    let found: { title: string; from: string; to: string } | null = null;
-    for (const [k, v] of Object.entries(meta)) {
-      if (VIEW_LAYOUT_KEYS.has(k)) continue;
-      for (const r of collectRefs(v)) {
-        const key = refKey(r);
-        if (key in fields && resolved.fieldIncluded[key] === false) return null; // it does not use this column any more: see sbaseSelection
-        if (!(key in newType) || sameTypeFamily(fields[key].uidt, newType[key])) continue;
-        if (!found || fields[key].title < found.title) found = { title: fields[key].title, from: fields[key].uidt, to: newType[key] };
-      }
+};
+
+type Broken = { title: string; from: string; to: string };
+
+/** The column of a ref when its type changed to another family, or null */
+const brokenColumn = (ctx: TypeCtx, key: string): Broken | null => {
+  if (!(key in ctx.newType) || sameTypeFamily(ctx.fields[key].uidt, ctx.newType[key])) return null;
+  return { title: ctx.fields[key].title, from: ctx.fields[key].uidt, to: ctx.newType[key] };
+};
+
+// the first (by title) column a view works from whose type changed to another family, unless the view is already left out for a column that is not imported
+const brokenByType = (ctx: TypeCtx, meta?: Record<string, unknown>): Broken | null => {
+  if (!meta) return null;
+  let found: Broken | null = null;
+  for (const [k, v] of Object.entries(meta)) {
+    if (VIEW_LAYOUT_KEYS.has(k)) continue;
+    for (const r of collectRefs(v)) {
+      const key = refKey(r);
+      if (key in ctx.fields && ctx.resolved.fieldIncluded[key] === false) return null; // it does not use this column any more: see sbaseSelection
+      const candidate = brokenColumn(ctx, key);
+      if (candidate && (!found || candidate.title < found.title)) found = candidate;
     }
-    return found;
-  };
+  }
+  return found;
+};
+
+const noteFormulas = (ctx: TypeCtx, t: SbaseTable, keys: string[]): void => {
+  const usesChanged = (meta?: Record<string, unknown>) => [...collectRefs(meta)].some((r) => refKey(r) in ctx.newType);
+  for (const f of t.fields) {
+    if (f.key in ctx.newType || f.system || !ctx.resolved.fieldIncluded[f.key]) continue;
+    if (f.uidt === 'formula' && (mentionsAny(typeof f.meta?.formula === 'string' ? f.meta.formula : '', keys) || usesChanged(f.meta))) {
+      noteColumn(ctx, f, 'uses a column whose type changed. Check that the formula still works.');
+    }
+  }
+};
+
+const noteViews = (ctx: TypeCtx, t: SbaseTable): void => {
+  for (const v of t.views ?? []) {
+    // a view built on a column whose type changed to one that does not read like the old one is not imported; the layout of a view cannot break
+    const broken = brokenByType(ctx, v.meta);
+    if (broken) ctx.notes.push(`The view "${v.title}" in table "${t.title}" will not be imported because it uses the column "${broken.title}", whose type changed from ${typeLabel(broken.from)} to ${typeLabel(broken.to)}.`);
+  }
+};
+
+const noteConstraint = (ctx: TypeCtx, t: SbaseTable, c: NonNullable<SbaseTable['constraints']>[number], keys: string[]): void => {
+  if (c.condition && mentionsAny(c.condition, keys)) ctx.notes.push(`The constraint "${c.title}" in table "${t.title}" will not be imported because it checks a column whose type changed.`);
+  else if (!c.condition && (c.field_keys ?? []).some((k) => k in ctx.newType)) ctx.notes.push(`The unique key "${c.title}" in table "${t.title}" uses a column whose type changed. Check that its values are still unique.`);
+};
+
+const noteRules = (ctx: TypeCtx, t: SbaseTable, keys: string[]): void => {
+  for (const tr of t.triggers ?? []) if (mentionsAny(tr.context, keys)) ctx.notes.push(`The trigger "${tr.title}" in table "${t.title}" uses a column whose type changed and was written for the old type.`);
+  for (const fn of t.functions ?? []) if (mentionsAny(fn.context, keys)) ctx.notes.push(`The function "${fn.title}" in table "${t.title}" uses a column whose type changed and was written for the old type.`);
+  for (const c of t.constraints ?? []) noteConstraint(ctx, t, c, keys);
+  for (const k of t.primary_key ?? []) if (k in ctx.newType) ctx.notes.push(`The primary key column "${ctx.fields[k].title}" in table "${t.title}" changed type. Check that its values are still unique.`);
+};
+
+/** Which fields change type, by the same rules as the server (planTypes) */
+export const resolveTypeChanges = (doc: SbaseDoc, sel: SbaseSelection, resolved: ResolvedSelection): TypeChanges => {
+  const newType: Record<string, string> = {};
+  const notes: string[] = [];
+  const ctx: TypeCtx = { resolved, newType, notes, ...indexTypeFields(doc, sel) };
+  planExplicitTypes(doc, sel, resolved, newType);
+  if (Object.keys(newType).length === 0) return { newType, notes };
+  propagateTypes(doc, ctx);
+  const keys = Object.keys(newType);
   for (const t of doc.schema.tables) {
     if (!resolved.tableIncluded[t.key]) continue;
-    for (const f of t.fields) {
-      if (f.key in newType || f.system || !resolved.fieldIncluded[f.key]) continue;
-      if (f.uidt === 'formula' && (mentionsAny(typeof f.meta?.formula === 'string' ? f.meta.formula : '', keys) || usesChanged(f.meta))) {
-        note(f, 'uses a column whose type changed. Check that the formula still works.');
-      }
-    }
-    for (const v of t.views ?? []) {
-      // a view built on a column whose type changed to one that does not read like the old one is not imported; the layout of a view cannot break
-      const broken = brokenByType(v.meta);
-      if (broken) notes.push(`The view "${v.title}" in table "${t.title}" will not be imported because it uses the column "${broken.title}", whose type changed from ${typeLabel(broken.from)} to ${typeLabel(broken.to)}.`);
-    }
-    for (const tr of t.triggers ?? []) if (mentionsAny(tr.context, keys)) notes.push(`The trigger "${tr.title}" in table "${t.title}" uses a column whose type changed and was written for the old type.`);
-    for (const fn of t.functions ?? []) if (mentionsAny(fn.context, keys)) notes.push(`The function "${fn.title}" in table "${t.title}" uses a column whose type changed and was written for the old type.`);
-    for (const c of t.constraints ?? []) {
-      if (c.condition && mentionsAny(c.condition, keys)) notes.push(`The constraint "${c.title}" in table "${t.title}" will not be imported because it checks a column whose type changed.`);
-      else if (!c.condition && (c.field_keys ?? []).some((k) => k in newType)) notes.push(`The unique key "${c.title}" in table "${t.title}" uses a column whose type changed. Check that its values are still unique.`);
-    }
-    for (const k of t.primary_key ?? []) if (k in newType) notes.push(`The primary key column "${fields[k].title}" in table "${t.title}" changed type. Check that its values are still unique.`);
+    noteFormulas(ctx, t, keys);
+    noteViews(ctx, t);
+    noteRules(ctx, t, keys);
   }
   // a change of type is not a warning by itself: only what depends on the field is told (above, and the primary key and unique keys here)
   return { newType, notes };
@@ -298,25 +417,38 @@ const buildRowIndex = (doc: SbaseDoc): RowIndex => {
   return { rows, files: new Map((doc.data?.attachments ?? []).map((a) => [String(a.ref), a.filename ?? ''] as [string, string])) };
 };
 
+const asList = (v: unknown): unknown[] => {
+  if (v === null || v === undefined) return [];
+  return Array.isArray(v) ? v : [v];
+};
+
+type FieldTextCtx = { doc: SbaseDoc; fields: Record<string, SbaseField>; index: RowIndex };
+
+const rowsText = (ctx: FieldTextCtx, rids: unknown[], table: string, show: (values: Record<string, unknown>, rid: string) => string): string =>
+  rids.map((r) => { const rid = String(r); const values = ctx.index.rows[table]?.get(rid); return values ? show(values, rid) : ''; }).filter(Boolean).join(SEPARATOR);
+
+const withTarget = (meta: Record<string, unknown> | undefined): string => refKey(String((meta?.relation as { with?: string } | undefined)?.with ?? ''));
+
+const linksText = (ctx: FieldTextCtx, f: SbaseField, row: Record<string, unknown>, depth: number): string => {
+  const { doc, fields } = ctx;
+  const target = withTarget(f.meta);
+  let display = refKey(keyText(f.meta?.display_column_id));
+  if (!display) display = doc.schema.tables.find((t) => t.key === target)?.fields.find((x) => !x.system && !['links', 'lookup', 'attachment'].includes(x.uidt))?.key ?? '';
+  return rowsText(ctx, asList(row[f.key]), target, (values, rid) => (fields[display] && depth < 2 ? fieldText(ctx, fields[display], values, depth + 1) : rid));
+};
+
+const lookupText = (ctx: FieldTextCtx, f: SbaseField, row: Record<string, unknown>, depth: number): string => {
+  const link = ctx.fields[refKey(keyText(f.meta?.link_column_id))];
+  const column = ctx.fields[refKey(keyText(f.meta?.lookup_column_id))];
+  if (!link || !column || depth >= 2) return '';
+  return rowsText(ctx, asList(row[link.key]), withTarget(link.meta), (values) => fieldText(ctx, column, values, depth + 1));
+};
+
 /** The value of a field as text: a link as what its rows show, an attachment as its files, a lookup as the values it reads */
-const fieldText = (doc: SbaseDoc, fields: Record<string, SbaseField>, index: RowIndex, f: SbaseField, row: Record<string, unknown>, depth = 0): string => {
-  const list = (v: unknown): unknown[] => (v === null || v === undefined ? [] : Array.isArray(v) ? v : [v]);
-  const rowsText = (rids: unknown[], table: string, show: (values: Record<string, unknown>, rid: string) => string) =>
-    rids.map((r) => { const rid = String(r); const values = index.rows[table]?.get(rid); return values ? show(values, rid) : ''; }).filter(Boolean).join(SEPARATOR);
-  const withTarget = (meta: Record<string, unknown> | undefined) => refKey(String((meta?.relation as { with?: string } | undefined)?.with ?? ''));
-  if (f.uidt === 'links') {
-    const target = withTarget(f.meta);
-    let display = refKey(String(f.meta?.display_column_id ?? ''));
-    if (!display) display = doc.schema.tables.find((t) => t.key === target)?.fields.find((x) => !x.system && !['links', 'lookup', 'attachment'].includes(x.uidt))?.key ?? '';
-    return rowsText(list(row[f.key]), target, (values, rid) => (fields[display] && depth < 2 ? fieldText(doc, fields, index, fields[display], values, depth + 1) : rid));
-  }
-  if (f.uidt === 'lookup' || f.uidt === 'rollup') {
-    const link = fields[refKey(String(f.meta?.link_column_id ?? ''))];
-    const column = fields[refKey(String(f.meta?.lookup_column_id ?? ''))];
-    if (!link || !column || depth >= 2) return '';
-    return rowsText(list(row[link.key]), withTarget(link.meta), (values) => fieldText(doc, fields, index, column, values, depth + 1));
-  }
-  if (f.uidt === 'attachment') return list(row[f.key]).map((ref) => index.files.get(String(ref)) ?? '').filter(Boolean).join(SEPARATOR);
+const fieldText = (ctx: FieldTextCtx, f: SbaseField, row: Record<string, unknown>, depth = 0): string => {
+  if (f.uidt === 'links') return linksText(ctx, f, row, depth);
+  if (f.uidt === 'lookup' || f.uidt === 'rollup') return lookupText(ctx, f, row, depth);
+  if (f.uidt === 'attachment') return asList(row[f.key]).map((ref) => ctx.index.files.get(String(ref)) ?? '').filter(Boolean).join(SEPARATOR);
   return cellAsText(row[f.key]);
 };
 
@@ -333,7 +465,7 @@ export const makeCellConverter = (doc: SbaseDoc, newType: Record<string, string>
     if (!to) return { ok: true, value: row[field.key] };
     if (['links', 'lookup', 'rollup', 'attachment'].includes(field.uidt)) {
       index ||= buildRowIndex(doc);
-      const text = fieldText(doc, fields, index, field, row);
+      const text = fieldText({ doc, fields, index }, field, row);
       return convertCell(to, text === '' ? null : text);
     }
     return convertCell(to, row[field.key]);
@@ -342,6 +474,13 @@ export const makeCellConverter = (doc: SbaseDoc, newType: Record<string, string>
 
 /** The values of a field that do not fit its new type */
 export type Misfits = { count: number; examples: string[]; message: string };
+
+/** Notes a value of a row that does not fit: counted, with its first examples */
+const recordMisfit = (byField: Record<string, Misfits>, f: SbaseField, error: string): void => {
+  const m = (byField[f.key] ||= { count: 0, examples: [], message: error });
+  m.count += 1;
+  if (m.examples.length < 3) m.examples.push(error.replace(/^the value /, ''));
+};
 
 /** Counts, over all the rows of the file, the values that do not fit the new type of a field, and the rows they are in */
 export const resolveMisfits = (doc: SbaseDoc, resolved: ResolvedSelection, newType: Record<string, string>): { byField: Record<string, Misfits>; rows: number } => {
@@ -357,9 +496,7 @@ export const resolveMisfits = (doc: SbaseDoc, resolved: ResolvedSelection, newTy
       for (const f of changed) {
         const r = convert(row.values ?? {}, f);
         if (r.ok) continue;
-        const m = (byField[f.key] ||= { count: 0, examples: [], message: r.error });
-        m.count += 1;
-        if (m.examples.length < 3) m.examples.push(r.error.replace(/^the value /, ''));
+        recordMisfit(byField, f, r.error);
         badRows.add(`${t.key}|${row._rid}`);
       }
     }

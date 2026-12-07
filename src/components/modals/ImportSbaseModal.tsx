@@ -57,6 +57,115 @@ const baseNameFromFile = (fileName: string): string => {
   return name.replace(/\.(csv|xlsx|json)\.zip$/i, '').replace(/\.(zip|csv|xlsx|json)$/i, '').trim();
 };
 
+const looseKindFor = (format: ExportFormat): LooseKind | null => {
+  if (format === 'csv') return 'csv';
+  if (format === 'json') return 'json';
+  return null;
+};
+
+const dialogLabelFor = (format: ExportFormat): string => {
+  if (format === 'csv') return 'Import Sereni Base CSV';
+  if (format === 'xlsx') return 'Import Sereni Base Excel';
+  if (format === 'json') return 'Import Sereni Base JSON';
+  return 'Import Sereni Base';
+};
+
+const dialogSubtitle = (format: ExportFormat): string => {
+  if (format === 'csv') return 'Create a new base from a .zip of CSV files.';
+  if (format === 'xlsx') return 'Create a new base from an .xlsx file or a .zip of it.';
+  if (format === 'json') return 'Create a new base from .json files or a .zip of them.';
+  return 'Create a new base from a .sbase.zip file.';
+};
+
+const acceptFor = (format: ExportFormat): string => {
+  if (format === 'csv') return '.csv,.zip';
+  if (format === 'xlsx') return '.xlsx,.zip';
+  if (format === 'json') return '.json,.zip';
+  return '.zip';
+};
+
+const pickDialogSize = (csvPick: boolean, fixedPick: boolean): string => {
+  if (csvPick) return CSV_DIALOG_SIZE;
+  return fixedPick ? PICK_DIALOG_SIZE : '';
+};
+
+const bodyClassFor = (csvPick: boolean, fixedPick: boolean): string => {
+  if (csvPick) return 'p-4 flex-1 overflow-y-auto';
+  return fixedPick ? 'p-6 flex-1 min-h-0 overflow-y-auto' : 'p-6';
+};
+
+const renderDropIcon = (hasFile: boolean, hasLoose: boolean): React.ReactNode => {
+  if (hasFile) return <FileArchive className="w-6 h-6 text-green-600" />;
+  if (hasLoose) return <FileText className="w-6 h-6 text-green-600" />;
+  return <Upload className="w-6 h-6 text-gray-600" />;
+};
+
+const emptyDropHint = (looseKind: LooseKind | null, isXlsx: boolean): string => {
+  if (looseKind) return `Several .${looseKind} files, or one .zip of .${looseKind} files`;
+  return isXlsx ? 'Only an .xlsx file or a .zip of it is supported' : 'Only .zip files are supported';
+};
+
+const helpIconColorFor = (nameError: string, typedName: string): string => {
+  if (nameError && typedName) return 'text-red-500';
+  return typedName.length >= 3 ? 'text-green-600' : 'text-gray-400';
+};
+
+const attachmentTipFor = ({ hasLoose, looseLabel, isFlat, includeData }: { hasLoose: boolean; looseLabel: string; isFlat: boolean; includeData: boolean }): string => {
+  if (hasLoose) return `${looseLabel} files carry no attachments. Use a .zip with an attachments folder to import them.`;
+  return isFlat && !includeData ? 'Needs table data.' : 'Restores the uploaded files.';
+};
+
+const emptyNameHint = (defaultBaseName: string, nameUsed: string, isFlat: boolean): string => {
+  if (defaultBaseName) return `Leave empty to use “${nameUsed}”.`;
+  return isFlat ? 'Leave empty to use the file name.' : 'If left empty, the base is created with the name stored in the .zip file.';
+};
+
+const renderNameMessage = ({ nameError, nameErrorFromFile, fileNameProblem, defaultBaseName, nameUsed, isFlat }: { nameError: string; nameErrorFromFile: boolean; fileNameProblem: string; defaultBaseName: string; nameUsed: string; isFlat: boolean }): React.ReactNode => {
+  if (nameError && !nameErrorFromFile) return <p className="text-xs text-red-600" role="alert">{nameError}</p>;
+  if (fileNameProblem) {
+    return <p className={`text-xs ${nameErrorFromFile ? 'text-red-600' : 'text-secondary'}`} role={nameErrorFromFile ? 'alert' : undefined}>{fileNameProblem}</p>;
+  }
+  return <p className="text-xs text-secondary">{emptyNameHint(defaultBaseName, nameUsed, isFlat)}</p>;
+};
+
+const nextButtonLabel = (sbaseReading: boolean, isNext: boolean): string => {
+  if (sbaseReading) return 'Reading…';
+  return isNext ? 'Next' : 'Import Base';
+};
+
+const failedSubtitle = (withProblems: boolean, chosenName: string | undefined, error: string): string => {
+  if (withProblems) {
+    const prefix = chosenName ? `${chosenName}: ` : '';
+    return `${prefix}${error}`;
+  }
+  const of = chosenName ? ` of "${chosenName}"` : '';
+  return `Your import${of} did not finish.`;
+};
+
+const defaultBaseNameFor = (isFlat: boolean, severalLoose: boolean, looseLabel: string, fileName: string): string => {
+  if (!isFlat) return '';
+  return severalLoose ? `Imported ${looseLabel}` : baseNameFromFile(fileName);
+};
+
+const checkBaseName = (typedName: string, title: string, existingBases: ExistingItem[], isFlat: boolean, defaultBaseName: string) => {
+  if (typedName) return validateBaseName(title, existingBases);
+  if (isFlat && defaultBaseName) return validateBaseName(defaultBaseName, []);
+  return { isValid: true as const, error: undefined };
+};
+
+const fileNameLengthWord = (name: string): string => (name.trim().length < 3 ? 'shorter than 3' : 'longer than 50');
+
+// the name the base will get when none is typed: the name of the file, numbered when a base already has it
+const numberedName = (defaultBaseName: string, existingBases: ExistingItem[]): string => {
+  let used = defaultBaseName;
+  let n = 2;
+  while (used && isNameDuplicate(used, existingBases)) {
+    used = `${defaultBaseName} (${n})`;
+    n += 1;
+  }
+  return used;
+};
+
 type Phase = 'pick' | 'running' | 'done' | 'failed';
 
 // What the server is doing at this percent (the import job reports 0..100)
@@ -76,7 +185,7 @@ export const ImportSbaseModal: React.FC<ImportSbaseModalProps> = ({ isOpen, work
   const isJson = format === 'json';
   const isFlat = isCsv || isXlsx || isJson;
   // the kind of loose files this format takes several of (see looseFileCheck.ts); null for the others
-  const looseKind: LooseKind | null = isCsv ? 'csv' : isJson ? 'json' : null;
+  const looseKind = looseKindFor(format);
   const looseLabel = isJson ? 'JSON' : 'CSV';
   const [file, setFile] = useState<File | null>(null);
   // a csv or a json import also takes several loose files (instead of a zip): they are listed here, and file stays empty
@@ -196,6 +305,13 @@ export const ImportSbaseModal: React.FC<ImportSbaseModalProps> = ({ isOpen, work
     }
   };
 
+  // returns '' (not a promise) when there is nothing to open, so choosing a file stays synchronous then
+  const pickedProblem = (picked: File): Promise<string> | string => {
+    if (!isFlat) return sbaseProblem(picked);
+    if (picked.name.toLowerCase().endsWith('.zip')) return zipProblem(picked);
+    return '';
+  };
+
   // Only a .zip can be imported (an export is always one), or for xlsx an .xlsx workbook, as well
   const pickFile = async (picked: File | null) => {
     if (inputRef.current) inputRef.current.value = '';
@@ -214,7 +330,8 @@ export const ImportSbaseModal: React.FC<ImportSbaseModalProps> = ({ isOpen, work
     }
     // a zip of tables is opened now, so one that cannot be imported is refused when it is chosen, not at Next
     // (for Sereni Base, the file is opened the same way, and must hold base.sbase.json)
-    const badZip = !picked ? '' : !isFlat ? await sbaseProblem(picked) : picked.name.toLowerCase().endsWith('.zip') ? await zipProblem(picked) : '';
+    const problem = picked ? pickedProblem(picked) : '';
+    const badZip = typeof problem === 'string' ? problem : await problem;
     if (badZip) {
       setFile(null);
       setFileError(badZip);
@@ -460,29 +577,24 @@ export const ImportSbaseModal: React.FC<ImportSbaseModalProps> = ({ isOpen, work
   // Files belong to rows: for a csv, xlsx or json import, attachments are off while the table data is off (and for loose CSV files, which carry none)
   // The name the new base gets when the name field is left empty: the file name without .csv, .xlsx, .json or .zip (the
   // server does the same); several loose files are named "Imported CSV" or "Imported JSON"
-  const defaultBaseName = !isFlat ? '' : looseFiles.length > 1 ? `Imported ${looseLabel}` : baseNameFromFile(file?.name || looseFiles[0]?.name || '');
+  const defaultBaseName = defaultBaseNameFor(isFlat, looseFiles.length > 1, looseLabel, file?.name || looseFiles[0]?.name || '');
   const attachmentsOff = hasLoose || (isFlat && !includeData);
   // The name of the new base follows the rules of the create base dialog: 3 to 50 characters. A name typed must also not be the
   // name of another base (case does not matter). With none typed, a csv, a workbook or a json file is named after the file: only
   // the length of that name is checked (the user is asked to type one when it cannot be used), and a name that is already used
   // is numbered ("name (2)") when the base is created, as the name stored in a Sereni Base file is, which is not checked.
   const typedName = title.trim();
-  const nameCheck = typedName
-    ? validateBaseName(title, existingBases)
-    : isFlat && defaultBaseName
-      ? validateBaseName(defaultBaseName, [])
-      : { isValid: true as const, error: undefined };
+  const nameCheck = checkBaseName(typedName, title, existingBases, isFlat, defaultBaseName);
   const nameError = nameCheck.isValid ? '' : nameCheck.error ?? 'Invalid base name';
   // true when it is the name of the file that cannot be used, because none is typed
   const nameErrorFromFile = !!nameError && !typedName;
   // what is wrong with the name of the file as a base name (none is typed): said in words about the file, and never offered as
   // the name to use. Empty when the file name can be used (or the format keeps the name stored in the file).
   const fileNameProblem = isFlat && defaultBaseName && !validateBaseName(defaultBaseName, []).isValid
-    ? `The file name is ${defaultBaseName.trim().length < 3 ? 'shorter than 3' : 'longer than 50'} characters. Enter a name.`
+    ? `The file name is ${fileNameLengthWord(defaultBaseName)} characters. Enter a name.`
     : '';
   // the name the base will get when none is typed: the name of the file, numbered when a base already has it
-  let nameUsed = defaultBaseName;
-  for (let n = 2; nameUsed && isNameDuplicate(nameUsed, existingBases); n += 1) nameUsed = `${defaultBaseName} (${n})`;
+  const nameUsed = numberedName(defaultBaseName, existingBases);
 
   const chosenName = file?.name || (hasLoose ? looseFiles.map((f) => f.name).join(', ') : undefined);
   const looseTotalBytes = looseFiles.reduce((sum, f) => sum + f.size, 0);
@@ -518,6 +630,27 @@ export const ImportSbaseModal: React.FC<ImportSbaseModalProps> = ({ isOpen, work
       return { ...current, selection };
     });
 
+  const onJobStarted = (id: string, isAttached: boolean, controller: AbortController) => {
+    jobIdRef.current = id;
+    // minimized while the file was still going up: hand the job over now that it exists
+    if (!isAttached) {
+      trackJob({ id, type: 'import', title: chosenName });
+      controller.abort();
+    }
+  };
+
+  const showFailedJob = (finished: ImportJob, isAttached: boolean) => {
+    const message = finished.error || 'Import failed';
+    if (!isAttached) {
+      toast.error(`Import failed: ${message}`);
+      return;
+    }
+    setError(message);
+    setProblems(finished.result?.problems || []);
+    setServerLog(finished.result?.error_log || '');
+    setPhase('failed');
+  };
+
   const start = async (config?: ImportCsvConfig | SbaseImportConfig) => {
     if (!hasFile || !workspaceId || nameError) return;
     const controller = new AbortController();
@@ -534,14 +667,7 @@ export const ImportSbaseModal: React.FC<ImportSbaseModalProps> = ({ isOpen, work
         { title, includeData, includeAttachments: includeAttachments && !attachmentsOff, includeAutomations: !isFlat && includeAutomations, includeSystemColumns: !isFlat && includeData && includeSystemColumns, format, ...(config ? { config } : {}) },
         (value) => { if (attached()) setPercent(value); },
         controller.signal,
-        (started) => {
-          jobIdRef.current = started.id;
-          // minimized while the file was still going up: hand the job over now that it exists
-          if (!attached()) {
-            trackJob({ id: started.id, type: 'import', title: chosenName });
-            controller.abort();
-          }
-        },
+        (started) => onJobStarted(started.id, attached(), controller),
       );
       if (finished.status === 'completed') {
         onImported(finished);
@@ -551,15 +677,7 @@ export const ImportSbaseModal: React.FC<ImportSbaseModalProps> = ({ isOpen, work
         }
         setJob(finished); setPercent(100); setPhase('done');
       } else {
-        const message = finished.error || 'Import failed';
-        if (!attached()) {
-          toast.error(`Import failed: ${message}`);
-          return;
-        }
-        setError(message);
-        setProblems(finished.result?.problems || []);
-        setServerLog(finished.result?.error_log || '');
-        setPhase('failed');
+        showFailedJob(finished, attached());
       }
     } catch (e: any) {
       if (e?.name === 'AbortError') return;
@@ -613,7 +731,7 @@ export const ImportSbaseModal: React.FC<ImportSbaseModalProps> = ({ isOpen, work
       duplicateRows: 0,
       emptyRowsSkipped: 0,
       duplicatesRemoved: 0,
-      subtitle: problems.length > 0 && error ? `${chosenName ? `${chosenName}: ` : ''}${error}` : `Your import${chosenName ? ` of "${chosenName}"` : ''} did not finish.`,
+      subtitle: failedSubtitle(problems.length > 0 && !!error, chosenName, error),
       errors,
       errorRowsFileContent: serverLog || buildFailedImportLog({ format, fileName: chosenName, message: error, problems }),
       stats: [
@@ -771,10 +889,56 @@ export const ImportSbaseModal: React.FC<ImportSbaseModalProps> = ({ isOpen, work
   const csvPick = (!!modeSwitcher || csvDialog) && phase === 'pick';
   // Sereni Base, Excel and JSON pick dialogs all share one fixed size (their content scrolls if it does not fit)
   const fixedPick = !csvPick && phase === 'pick';
+  const dialogLabel = dialogLabelFor(format);
+  const dialogSize = pickDialogSize(csvPick, fixedPick);
+  const bodyClass = bodyClassFor(csvPick, fixedPick);
+  const dropIcon = renderDropIcon(!!file, hasLoose);
+  const emptyHint = emptyDropHint(looseKind, isXlsx);
+  const helpIconColor = helpIconColorFor(nameError, typedName);
+  const attachmentTip = attachmentTipFor({ hasLoose, looseLabel, isFlat, includeData });
+  const nameMessage = renderNameMessage({ nameError, nameErrorFromFile, fileNameProblem, defaultBaseName, nameUsed, isFlat });
+  const nextLabel = nextButtonLabel(sbaseReading, hasLoose || looseXlsx || zipReview || !isFlat);
+  const looseDropContent = (
+    <>
+      <span className="text-sm text-gray-700 text-center"><span className="block">Drag &amp; Drop more {looseLabel} files here,</span><span className="block">or <span className="text-green-600 font-medium">click to add</span></span></span>
+      <span className="text-xs text-gray-500 text-center">Several .{looseLabel.toLowerCase()} files, or one .zip of .{looseLabel.toLowerCase()} files</span>
+      <span className="text-xs text-gray-500 text-center whitespace-nowrap">({IMPORT_MAX_LABEL} in all)</span>
+    </>
+  );
+  const fileDropContent = (
+    <>
+      <span className="text-sm text-gray-700 font-medium">{file?.name}</span>
+      <span className="text-xs text-gray-500">{file ? formatFileSizeKb(file.size) : null}</span>
+    </>
+  );
+  const emptyDropContent = (
+    <>
+      {looseKind ? (
+        <span className="text-sm text-gray-700 text-center">
+          <span className="block">Drag &amp; Drop {looseLabel} files or a .zip here,</span>
+          <span className="block">or <span className="text-green-600 font-medium">click to add</span></span>
+        </span>
+      ) : (
+        <span className="text-sm text-gray-700 text-center text-balance">
+          Drag &amp; Drop your zip file here, or <span className="text-green-600 font-medium whitespace-nowrap">click to add</span>
+        </span>
+      )}
+      <span className="text-xs text-gray-500 text-center">{emptyHint}</span>
+      <span className="text-xs text-gray-500 text-center whitespace-nowrap">({looseKind ? `${IMPORT_MAX_LABEL} in all` : IMPORT_MAX_LABEL})</span>
+    </>
+  );
+  const dropContent = hasLoose ? looseDropContent : file ? fileDropContent : emptyDropContent;
+  const nextHandler = () => {
+    if (hasLoose) startReview();
+    else if (looseXlsx) startExcelReview();
+    else if (zipReview) void startZipReview();
+    else if (!isFlat) void startSbaseReview();
+    else void start();
+  };
 
   return (
     <div className="bg-modal-backdrop" onKeyDown={(e) => e.key === 'Escape' && close()}>
-      <div key={csvPick ? 'files-step' : 'other-step'} className={`bg-modal max-w-lg! p-0! flex flex-col relative overflow-hidden ${csvPick ? CSV_DIALOG_SIZE : fixedPick ? PICK_DIALOG_SIZE : ''}`} role="dialog" aria-label={isCsv ? 'Import Sereni Base CSV' : isXlsx ? 'Import Sereni Base Excel' : isJson ? 'Import Sereni Base JSON' : 'Import Sereni Base'}>
+      <div key={csvPick ? 'files-step' : 'other-step'} className={`bg-modal max-w-lg! p-0! flex flex-col relative overflow-hidden ${dialogSize}`} role="dialog" aria-label={dialogLabel}>
         <div className="flex items-center justify-between p-4 border-b shrink-0">
           <div className="flex items-center gap-3 min-w-0">
             {onBack && phase === 'pick' && (
@@ -788,8 +952,8 @@ export const ImportSbaseModal: React.FC<ImportSbaseModalProps> = ({ isOpen, work
               </div>
             )}
             <div className="min-w-0">
-              <h2 className="text-xl font-semibold text-primary truncate">{csvPick ? CSV_IMPORT_TITLE : isCsv ? 'Import Sereni Base CSV' : isXlsx ? 'Import Sereni Base Excel' : isJson ? 'Import Sereni Base JSON' : 'Import Sereni Base'}</h2>
-              <p className="text-sm text-secondary truncate">{csvPick ? CSV_IMPORT_SUBTITLE : isCsv ? 'Create a new base from a .zip of CSV files.' : isXlsx ? 'Create a new base from an .xlsx file or a .zip of it.' : isJson ? 'Create a new base from .json files or a .zip of them.' : 'Create a new base from a .sbase.zip file.'}</p>
+              <h2 className="text-xl font-semibold text-primary truncate">{csvPick ? CSV_IMPORT_TITLE : dialogLabel}</h2>
+              <p className="text-sm text-secondary truncate">{csvPick ? CSV_IMPORT_SUBTITLE : dialogSubtitle(format)}</p>
             </div>
           </div>
           <button onClick={close} className="w-8 h-8 rounded-xl hover:bg-gray-100 flex items-center justify-center shrink-0" aria-label={phase === 'running' ? 'Minimize' : 'Close'} title={phase === 'running' ? 'Minimize' : undefined}>
@@ -797,14 +961,14 @@ export const ImportSbaseModal: React.FC<ImportSbaseModalProps> = ({ isOpen, work
           </button>
         </div>
 
-        <div className={`${csvPick ? 'p-4 flex-1 overflow-y-auto' : fixedPick ? 'p-6 flex-1 min-h-0 overflow-y-auto' : 'p-6'} flex flex-col gap-y-4`}>
+        <div className={`${bodyClass} flex flex-col gap-y-4`}>
           {csvPick && modeSwitcher}
           {phase === 'pick' && (
             <>
               <input
                 ref={inputRef}
                 type="file"
-                accept={isCsv ? '.csv,.zip' : isXlsx ? '.xlsx,.zip' : isJson ? '.json,.zip' : '.zip'}
+                accept={acceptFor(format)}
                 className="hidden"
                 multiple={!!looseKind}
                 onChange={(e) => (looseKind ? pickLoose(Array.from(e.target.files || [])) : pickFile(e.target.files?.[0] || null))}
@@ -820,44 +984,18 @@ export const ImportSbaseModal: React.FC<ImportSbaseModalProps> = ({ isOpen, work
                   e.preventDefault();
                   setDragging(false);
                   if (looseKind) {
-                    pickLoose(Array.from(e.dataTransfer.files || []));
+                    void pickLoose(Array.from(e.dataTransfer.files || []));
                     return;
                   }
                   const dropped = e.dataTransfer.files?.[0];
-                  if (dropped) pickFile(dropped);
+                  if (dropped) void pickFile(dropped);
                 }}
                 className={`w-full border-2 border-dashed rounded-xl p-8 flex flex-col items-center gap-2 cursor-pointer transition-colors ${dragging ? 'bg-green-50 border-green-400' : 'hover:bg-gray-50'}`}
               >
                 <span className="w-12 h-12 rounded-xl border bg-card shadow-sm flex items-center justify-center">
-                  {file ? <FileArchive className="w-6 h-6 text-green-600" /> : hasLoose ? <FileText className="w-6 h-6 text-green-600" /> : <Upload className="w-6 h-6 text-gray-600" />}
+                  {dropIcon}
                 </span>
-                {hasLoose ? (
-                  <>
-                    <span className="text-sm text-gray-700 text-center"><span className="block">Drag &amp; Drop more {looseLabel} files here,</span><span className="block">or <span className="text-green-600 font-medium">click to add</span></span></span>
-                    <span className="text-xs text-gray-500 text-center">Several .{looseLabel.toLowerCase()} files, or one .zip of .{looseLabel.toLowerCase()} files</span>
-                    <span className="text-xs text-gray-500 text-center whitespace-nowrap">({IMPORT_MAX_LABEL} in all)</span>
-                  </>
-                ) : file ? (
-                  <>
-                    <span className="text-sm text-gray-700 font-medium">{file.name}</span>
-                    <span className="text-xs text-gray-500">{formatFileSizeKb(file.size)}</span>
-                  </>
-                ) : (
-                  <>
-                    {looseKind ? (
-                      <span className="text-sm text-gray-700 text-center">
-                        <span className="block">Drag &amp; Drop {looseLabel} files or a .zip here,</span>
-                        <span className="block">or <span className="text-green-600 font-medium">click to add</span></span>
-                      </span>
-                    ) : (
-                      <span className="text-sm text-gray-700 text-center text-balance">
-                        Drag &amp; Drop your zip file here, or <span className="text-green-600 font-medium whitespace-nowrap">click to add</span>
-                      </span>
-                    )}
-                    <span className="text-xs text-gray-500 text-center">{looseKind ? `Several .${looseKind} files, or one .zip of .${looseKind} files` : isXlsx ? 'Only an .xlsx file or a .zip of it is supported' : 'Only .zip files are supported'}</span>
-                    <span className="text-xs text-gray-500 text-center whitespace-nowrap">({looseKind ? `${IMPORT_MAX_LABEL} in all` : IMPORT_MAX_LABEL})</span>
-                  </>
-                )}
+                {dropContent}
               </div>
 
               {fileError && <p className="text-xs text-red-600 -mt-2" role="alert">{fileError}</p>}
@@ -895,7 +1033,7 @@ export const ImportSbaseModal: React.FC<ImportSbaseModalProps> = ({ isOpen, work
                   />
                   <div className="absolute right-3 top-1/2 h-5 w-4 transform -translate-y-1/2 z-50">
                     <span className="relative inline-block group">
-                      <HelpCircle className={`w-4 h-4 cursor-help ${nameError && typedName ? 'text-red-500' : typedName.length >= 3 ? 'text-green-600' : 'text-gray-400'}`} aria-label="Base name requirements" />
+                      <HelpCircle className={`w-4 h-4 cursor-help ${helpIconColor}`} aria-label="Base name requirements" />
                       <div className="invisible group-hover:visible absolute right-0 mt-1 mr-2 w-64 bg-card border rounded-xl shadow-lg p-3 text-sm z-50">
                         <h4 className="font-medium text-primary mb-2">Base name requirements:</h4>
                         <ul className="flex flex-col gap-y-1">
@@ -907,13 +1045,7 @@ export const ImportSbaseModal: React.FC<ImportSbaseModalProps> = ({ isOpen, work
                 </div>
                 {/* one line: the message or the hint on the left, the count on the right */}
                 <div className="flex items-start justify-between gap-3 mt-1">
-                  {nameError && !nameErrorFromFile ? (
-                    <p className="text-xs text-red-600" role="alert">{nameError}</p>
-                  ) : fileNameProblem ? (
-                    <p className={`text-xs ${nameErrorFromFile ? 'text-red-600' : 'text-secondary'}`} role={nameErrorFromFile ? 'alert' : undefined}>{fileNameProblem}</p>
-                  ) : (
-                    <p className="text-xs text-secondary">{defaultBaseName ? `Leave empty to use “${nameUsed}”.` : isFlat ? 'Leave empty to use the file name.' : 'If left empty, the base is created with the name stored in the .zip file.'}</p>
-                  )}
+                  {nameMessage}
                   {/* a fixed width, so the text beside it does not wrap differently as the count goes from 9 to 10 */}
                   <span className="shrink-0 w-[5ch] text-right text-xs tabular-nums text-gray-500">{title.length}/50</span>
                 </div>
@@ -936,7 +1068,7 @@ export const ImportSbaseModal: React.FC<ImportSbaseModalProps> = ({ isOpen, work
                     disabled={attachmentsOff}
                     onChange={(e) => setIncludeAttachments(e.target.checked)}
                   />
-                  Import attachment<InfoTip label="import attachment" text={hasLoose ? `${looseLabel} files carry no attachments. Use a .zip with an attachments folder to import them.` : isFlat && !includeData ? 'Needs table data.' : 'Restores the uploaded files.'} />
+                  Import attachment<InfoTip label="import attachment" text={attachmentTip} />
                 </label>
                 {!isFlat && (
                   <>
@@ -985,11 +1117,11 @@ export const ImportSbaseModal: React.FC<ImportSbaseModalProps> = ({ isOpen, work
           {phase === 'pick' && (
             <button
               type="button"
-              onClick={hasLoose ? startReview : looseXlsx ? startExcelReview : zipReview ? () => void startZipReview() : !isFlat ? () => void startSbaseReview() : () => void start()}
+              onClick={nextHandler}
               disabled={!hasFile || !workspaceId || !!nameError || sbaseReading}
               className="px-10 py-2 rounded-xl btn-primary font-medium disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              {sbaseReading ? 'Reading…' : hasLoose || looseXlsx || zipReview || !isFlat ? 'Next' : 'Import Base'}
+              {nextLabel}
             </button>
           )}
         </div>

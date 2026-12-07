@@ -34,7 +34,9 @@ export const ImportDataPreviewGrid: React.FC<Props> = ({
   // cleaned here.
   const cleanedView = useMemo(() => {
     if (!preview.cleaned) return null;
-    const key = removeEmptyRows ? (removeDuplicateRecords ? 'both' : 'empty') : removeDuplicateRecords ? 'duplicates' : 'plain';
+    let key: 'both' | 'empty' | 'duplicates' | 'plain' = 'plain';
+    if (removeEmptyRows) key = removeDuplicateRecords ? 'both' : 'empty';
+    else if (removeDuplicateRecords) key = 'duplicates';
     return preview.cleaned[key];
   }, [preview.cleaned, removeDuplicateRecords, removeEmptyRows]);
 
@@ -67,7 +69,9 @@ export const ImportDataPreviewGrid: React.FC<Props> = ({
   // How many rows the file has with the switches applied. A preview of a large file counted them over the whole file;
   // otherwise the rows held are all the rows.
   const cleaning = removeDuplicateRecords || removeEmptyRows;
-  const filteredTotalRows = cleanedView ? cleanedView.count : cleaning ? filteredRows.length : Math.max(filteredRows.length, totalRows);
+  let filteredTotalRows = Math.max(filteredRows.length, totalRows);
+  if (cleanedView) filteredTotalRows = cleanedView.count;
+  else if (cleaning) filteredTotalRows = filteredRows.length;
 
   const formatCell = (value: unknown) => {
     const text = stringifyImportCellValue(value).trim();

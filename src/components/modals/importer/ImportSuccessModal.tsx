@@ -49,10 +49,35 @@ type Props = {
   onRetry?: () => void;
 };
 
+const CompletedQualityList: React.FC<{ summary: ImportSuccessSummary }> = ({ summary }) => (
+      <ul className="flex flex-col gap-y-2 text-sm text-primary">
+      {summary.timedOut && (
+        <li className="text-red-700" role="alert">
+          The import timed out, so the base is partial: the import log says which steps were not reached
+        </li>
+      )}
+      {(summary.notImported ?? 0) > 0 && (
+        <li className="text-red-700" role="alert">
+          {summary.notImported!.toLocaleString()} {summary.notImported === 1 ? 'item' : 'items'} could not be created. See the import log for details.
+        </li>
+      )}
+      <li>{summary.errorRows.toLocaleString()} rows with errors</li>
+      <li>{summary.emptyRows.toLocaleString()} empty rows found</li>
+      <li>{summary.duplicateRows.toLocaleString()} duplicate rows found</li>
+      {summary.warnings !== undefined && (
+        <li>{summary.warnings.toLocaleString()} {summary.warnings === 1 ? 'warning' : 'warnings'}</li>
+      )}
+    </ul>
+);
+
 export const ImportSuccessModal: React.FC<Props> = ({ open, summary, onClose, onRetry }) => {
   if (!open || !summary) return null;
 
   const failed = summary.variant === 'failed';
+  let title = 'Data Imported Successfully';
+  if (failed) title = 'Import Failed';
+  else if (summary.timedOut) title = 'Import Timed Out';
+  const tableSuffix = summary.tableTitle ? ` for "${summary.tableTitle}".` : '.';
   const errors = summary.errors ?? [];
   const hasLog = Boolean(summary.errorRowsFileContent || summary.errorRowsFilePath);
 
@@ -96,9 +121,9 @@ export const ImportSuccessModal: React.FC<Props> = ({ open, summary, onClose, on
           <div className={`w-20 h-20 rounded-full flex items-center justify-center mb-6 ${failed ? 'bg-red-600' : 'bg-green-600'}`}>
             {failed ? <X className="w-10 h-10 text-white" /> : <Check className="w-10 h-10 text-white" />}
           </div>
-          <h3 id="import-success-title" className="text-3xl font-semibold text-primary">{failed ? 'Import Failed' : summary.timedOut ? 'Import Timed Out' : 'Data Imported Successfully'}</h3>
+          <h3 id="import-success-title" className="text-3xl font-semibold text-primary">{title}</h3>
           <p className="mt-2 text-secondary">
-            {summary.subtitle ?? `Your import is complete${summary.tableTitle ? ` for "${summary.tableTitle}".` : '.'}`}
+            {summary.subtitle ?? `Your import is complete${tableSuffix}`}
           </p>
         </div>
 
@@ -169,24 +194,7 @@ export const ImportSuccessModal: React.FC<Props> = ({ open, summary, onClose, on
                     <li>0 rows imported</li>
                   </ul>
                 ) : (
-                  <ul className="flex flex-col gap-y-2 text-sm text-primary">
-                    {summary.timedOut && (
-                      <li className="text-red-700" role="alert">
-                        The import timed out, so the base is partial: the import log says which steps were not reached
-                      </li>
-                    )}
-                    {(summary.notImported ?? 0) > 0 && (
-                      <li className="text-red-700" role="alert">
-                        {summary.notImported!.toLocaleString()} {summary.notImported === 1 ? 'item' : 'items'} could not be created. See the import log for details.
-                      </li>
-                    )}
-                    <li>{summary.errorRows.toLocaleString()} rows with errors</li>
-                    <li>{summary.emptyRows.toLocaleString()} empty rows found</li>
-                    <li>{summary.duplicateRows.toLocaleString()} duplicate rows found</li>
-                    {summary.warnings !== undefined && (
-                      <li>{summary.warnings.toLocaleString()} {summary.warnings === 1 ? 'warning' : 'warnings'}</li>
-                    )}
-                  </ul>
+                  <CompletedQualityList summary={summary} />
                 )}
               </div>
             )}

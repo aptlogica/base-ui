@@ -13,6 +13,12 @@ export const ZIP_UNPACKED_MAX_BYTES = 25 * 1024 * 1024;
 /** More entries than this is refused, so a zip of many tiny files cannot freeze the page */
 export const ZIP_MAX_ENTRIES = 10000;
 
+/** Orders names by UTF-16 code unit, the same order as the default sort */
+const compareCodeUnits = (a: string, b: string): number => {
+  if (a < b) return -1;
+  return a > b ? 1 : 0;
+};
+
 const EXTENSIONS: Record<ZipKind, string> = { csv: '.csv', json: '.json', xlsx: '.xlsx' };
 
 /** The last part of a path inside a zip */
@@ -54,7 +60,7 @@ export async function openZipTables(file: File, kind: ZipKind): Promise<OpenedZi
   const entries = Object.values(zip.files);
   if (entries.length > ZIP_MAX_ENTRIES) throw new Error('the zip has too many files');
 
-  const names = entries.filter((e) => !e.dir && isTableEntry(e.name, kind)).map((e) => e.name).sort();
+  const names = entries.filter((e) => !e.dir && isTableEntry(e.name, kind)).map((e) => e.name).sort(compareCodeUnits);
   const ext = EXTENSIONS[kind];
   if (names.length === 0) throw new Error(`the zip has no ${ext} file`);
   if (kind === 'xlsx' && names.length > 1) throw new Error('the zip has more than one .xlsx file');

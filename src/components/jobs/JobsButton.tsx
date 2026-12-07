@@ -146,6 +146,10 @@ const JobsButton: React.FC = () => {
   if (!selectedWorkspaceId || !isHomePath(pathname)) return null;
 
   const running = runningCount > 0;
+  let buttonTone = 'bg-card border-gray-200 text-gray-500 hover:bg-(--color-gray-100) hover:text-black';
+  if (open) buttonTone = 'bg-green-200 border-green-200 text-green-600';
+  else if (running) buttonTone = 'bg-green-50 border-green-200 text-green-600';
+
   return (
     <>
       <button
@@ -156,13 +160,7 @@ const JobsButton: React.FC = () => {
         aria-expanded={open}
         aria-label={running ? `Jobs, ${runningCount} running` : 'Jobs'}
         title="Jobs"
-        className={`relative p-2 rounded-xl border transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-(--ring-color-primary) focus-visible:ring-offset-2 ${
-          open
-            ? 'bg-green-200 border-green-200 text-green-600'
-            : running
-              ? 'bg-green-50 border-green-200 text-green-600'
-              : 'bg-card border-gray-200 text-gray-500 hover:bg-(--color-gray-100) hover:text-black'
-        }`}
+        className={`relative p-2 rounded-xl border transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-(--ring-color-primary) focus-visible:ring-offset-2 ${buttonTone}`}
       >
         <ArrowDownUp className="w-5 h-5 relative" />
         {running && (

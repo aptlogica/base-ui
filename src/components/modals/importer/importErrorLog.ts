@@ -21,10 +21,11 @@ export const buildFailedImportLog = (input: {
   now?: Date;
 }): string => {
   const problems = input.problems ?? [];
+  const fileSuffix = input.fileName ? `      File: ${input.fileName}` : '';
   const lines: string[] = [
     'Import Issues Report',
     `Generated: ${(input.now ?? new Date()).toISOString()}`,
-    `Format: ${FORMAT_LABELS[input.format ?? 'sbase'] ?? input.format}${input.fileName ? `      File: ${input.fileName}` : ''}`,
+    `Format: ${FORMAT_LABELS[input.format ?? 'sbase'] ?? input.format}${fileSuffix}`,
     'Result: failed (nothing was created)',
     '='.repeat(100),
     '',

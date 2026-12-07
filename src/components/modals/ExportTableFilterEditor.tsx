@@ -27,7 +27,9 @@ const LOGIC_MENU = 'flex flex-col absolute z-50 gap-y-1 mt-1 p-1 left-0 w-20 bg-
 const INPUT = 'w-full min-w-0 px-3 py-1.5 text-sm border rounded-xl bg-background text-primary placeholder-gray-400 focus:outline-none focus:border-brand-600';
 const OPTION = 'rounded-xl hover:bg-(--color-bg-brand-primary) hover:text-black transition-colors';
 
-const NUMBER_TYPES = ['number', 'decimal', 'currency', 'percent', 'year', 'rating', 'duration'];
+const NUMBER_TYPES = new Set(['number', 'decimal', 'currency', 'percent', 'year', 'rating', 'duration']);
+
+const noop = () => undefined;
 
 const operatorsOf = (uidt: string) => FIELD_TYPE_OPERATORS[uidt] || FIELD_TYPE_OPERATORS.default;
 
@@ -88,7 +90,7 @@ export const ExportTableFilterEditor: React.FC<ExportTableFilterEditorProps> = (
     const multi = field.uidt === 'multiSelect' || (field.uidt === 'select' && cond.operator.includes('any of'));
     if (multi && options.length > 0) {
       return (
-        <div className="flex-1 min-w-0 w-full" onClick={stop} onKeyDown={stop}>
+        <div className="flex-1 min-w-0 w-full" role="presentation" onClick={stop} onKeyDown={stop}>
           <MultiSelect
             value={parseMultiSelectValue(cond.value)}
             onChange={(val: string[]) => update(index, { value: val.length > 0 ? JSON.stringify(val) : '' })}
@@ -101,14 +103,14 @@ export const ExportTableFilterEditor: React.FC<ExportTableFilterEditorProps> = (
     }
     if (field.uidt === 'select' && options.length > 0) {
       return (
-        <div className="flex-1 min-w-0 w-full" onClick={stop} onKeyDown={stop}>
+        <div className="flex-1 min-w-0 w-full" role="presentation" onClick={stop} onKeyDown={stop}>
           <SingleSelect value={cond.value} onChange={(val: string) => update(index, { value: val })} options={options} allowEdit={true} isBorder={true} />
         </div>
       );
     }
     if (field.uidt === 'date') {
       return (
-        <div className="flex-1 min-w-0 w-full" onClick={stop}>
+        <div className="flex-1 min-w-0 w-full" role="presentation" onClick={stop} onKeyDown={noop}>
           <DateField
             value={cond.value}
             onChange={(v: unknown) => update(index, { value: String(v) })}
@@ -122,7 +124,7 @@ export const ExportTableFilterEditor: React.FC<ExportTableFilterEditorProps> = (
     }
     if (field.uidt === 'time') {
       return (
-        <div className="flex-1 min-w-0 w-full" onClick={stop}>
+        <div className="flex-1 min-w-0 w-full" role="presentation" onClick={stop} onKeyDown={noop}>
           <Time
             value={cond.value}
             onChange={(v: unknown) => update(index, { value: String(v) })}
@@ -135,7 +137,7 @@ export const ExportTableFilterEditor: React.FC<ExportTableFilterEditorProps> = (
     }
     return (
       <input
-        type={NUMBER_TYPES.includes(field.uidt) ? 'number' : 'text'}
+        type={NUMBER_TYPES.has(field.uidt) ? 'number' : 'text'}
         className={INPUT}
         placeholder="Enter a value"
         value={cond.value}

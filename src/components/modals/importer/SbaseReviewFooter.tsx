@@ -51,6 +51,14 @@ const KIND_LABEL: Record<string, [string, string]> = {
  * the import. Warnings (amber) do not: what will not be imported, what a changed type touches, and the values that do not fit a
  * new type, which are skipped and logged. With nothing to say it tells that the import runs in the background.
  */
+const misfitWarning = (
+  m: { count: number; examples: string[] },
+  fieldTitle: string,
+  tableTitle: string,
+  type: string,
+): string =>
+  `${m.count.toLocaleString()} value${m.count === 1 ? "" : "s"} in the column "${fieldTitle}" of table "${tableTitle}" cannot be converted to ${type} (for example ${m.examples.join("; ")}).`;
+
 export const SbaseReviewFooter: React.FC<Props> = ({
   opened,
   selection,
@@ -88,10 +96,7 @@ export const SbaseReviewFooter: React.FC<Props> = ({
     for (const t of opened.doc.schema.tables) {
       for (const f of t.fields) {
         const m = misfits.byField[f.key];
-        if (m)
-          list.push(
-            `${m.count.toLocaleString()} value${m.count === 1 ? "" : "s"} in the column "${f.title}" of table "${t.title}" cannot be converted to ${typeLabel(typeChanges.newType[f.key])} (for example ${m.examples.join("; ")}).`,
-          );
+        if (m) list.push(misfitWarning(m, f.title, t.title, typeLabel(typeChanges.newType[f.key])));
       }
     }
     return [...new Set(list)];
@@ -106,6 +111,12 @@ export const SbaseReviewFooter: React.FC<Props> = ({
     return Object.entries(c);
   }, [all]);
 
+  const misfitRowsLabel = misfits.rows === 1 ? "" : "s";
+  const misfitSummary =
+    misfits.rows > 0
+      ? ` · ${misfits.rows.toLocaleString()} row${misfitRowsLabel} with a value that cannot be converted`
+      : "";
+
   return (
     <div className="shrink-0">
       {(problems.length > 0 || all.length > 0 || misfits.rows > 0) && (
@@ -115,7 +126,8 @@ export const SbaseReviewFooter: React.FC<Props> = ({
               {problems[0]}
               {problems.length > 1 ? ` (and ${problems.length - 1} more)` : ""}
             </p>
-          ) : all.length > 0 || misfits.rows > 0 ? (
+          ) : null}
+          {problems.length === 0 && (all.length > 0 || misfits.rows > 0) && (
             <div
               className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-amber-800"
               role="status"
@@ -129,9 +141,7 @@ export const SbaseReviewFooter: React.FC<Props> = ({
                 <span className="font-semibold">
                   {all.length} {all.length === 1 ? "item" : "items"} will not be
                   imported or will change
-                  {misfits.rows > 0
-                    ? ` · ${misfits.rows.toLocaleString()} row${misfits.rows === 1 ? "" : "s"} with a value that cannot be converted`
-                    : ""}
+                  {misfitSummary}
                 </span>
                 {counts.map(([k, n]) => (
                   <span
@@ -169,7 +179,7 @@ export const SbaseReviewFooter: React.FC<Props> = ({
                 </p>
               )}
             </div>
-          ) : null}
+          )}
         </div>
       )}
       <div className="flex items-center justify-between gap-3 p-4 border-t">

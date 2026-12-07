@@ -102,8 +102,8 @@ const DB_NAME_SUFFIX_LENGTH = 16;
 
 /** The problem with a field title ('' when it can be used): too long for the database name. */
 export const getFieldNameLengthError = (name: string): string => {
-  const slug = name.trim().replace(/ /g, '_').replace(/[^a-zA-Z0-9_]+/g, '');
-  const base = slug === '' || /^[0-9]/.test(slug) ? `table_${slug}` : slug;
+  const slug = name.trim().replace(/ /g, '_').replace(/\W+/g, '');
+  const base = slug === '' || /^\d/.test(slug) ? `table_${slug}` : slug;
   const over = base.length + DB_NAME_SUFFIX_LENGTH - DB_NAME_LIMIT;
   // a name that starts with a digit has "table_" in front, so it gets 6 characters less
   const limit = DB_NAME_LIMIT - DB_NAME_SUFFIX_LENGTH - (base.length - slug.length);

@@ -87,13 +87,22 @@ export interface ExportBaseOptions {
   title?: string;
 }
 
+/** Strips the underscores at both ends (linear time, unlike a `^_+|_+$` regex) */
+function trimUnderscores(value: string): string {
+  let start = 0;
+  let end = value.length;
+  while (start < end && value[start] === '_') start++;
+  while (end > start && value[end - 1] === '_') end--;
+  return value.slice(start, end);
+}
+
 /**
  * "My Base: 2026" -> "My_Base_2026.sbase.zip" (or ".csv.zip"), the same cleaning the server does for its file name. An
  * xlsx export is the plain workbook (".xlsx"), or a zip of the workbook and its attachments/ (".xlsx.zip") when files
  * are included; csv and json exports are always zips (".csv.zip", ".json.zip").
  */
 function exportFileName(title?: string, format: ExportFormat = 'sbase', zipped = true): string {
-  const name = (title || '').replace(/[^A-Za-z0-9._-]+/g, '_').replace(/^_+|_+$/g, '') || 'base';
+  const name = trimUnderscores((title || '').replace(/[^A-Za-z0-9._-]+/g, '_')) || 'base';
   if (format === 'xlsx') return zipped ? `${name}.xlsx.zip` : `${name}.xlsx`;
   return `${name}.${format}.zip`;
 }
@@ -290,15 +299,19 @@ export async function importBaseFromSbase(
   onJobStarted?.(job);
   onProgress?.(job.progress ?? 0);
 
-  while (job.status === 'queued' || job.status === 'running') {
+  // each poll waits for the previous one, so it is a chain of calls rather than a loop
+  const pollOnce = async (current: ImportJob): Promise<ImportJob> => {
+    if (current.status !== 'queued' && current.status !== 'running') return current;
     await new Promise((r) => setTimeout(r, 1500));
     if (signal?.aborted) throw new DOMException('Import cancelled', 'AbortError');
+    let next: ImportJob;
     try {
-      job = dataOf<ImportJob>(await getImportJobService(job.id, signal));
+      next = dataOf<ImportJob>(await getImportJobService(current.id, signal));
     } catch (e) {
       throw abortedOrElse(e, signal, () => new Error(messageOf(e, 'Import failed')));
     }
-    onProgress?.(job.progress ?? 0);
-  }
-  return job;
+    onProgress?.(next.progress ?? 0);
+    return pollOnce(next);
+  };
+  return pollOnce(job);
 }

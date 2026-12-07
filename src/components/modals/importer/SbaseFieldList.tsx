@@ -81,6 +81,9 @@ export const SbaseFieldList: React.FC<Props> = ({ table, selection, resolved, on
           const problem = included ? validateColumnTitle(title) : '';
           const forced = typeChanges.newType[f.key] !== undefined && typeChanges.newType[f.key] !== (state?.uidt ?? f.uidt);
           const uidt = typeChanges.newType[f.key] ?? state?.uidt ?? f.uidt;
+          let checkboxTitle: string | undefined;
+          if (reason) checkboxTitle = `Not imported: ${reason}. Tick it to import it with what it needs.`;
+          else if (isPrimary) checkboxTitle = 'Unticking a primary key column leaves out the whole key; the table keeps its default key';
           return (
             <div key={f.key} className={`grid ${rowTemplate} gap-3 items-start p-3 border-b last:border-b-0 ${included ? '' : 'bg-gray-50'}`}>
               <div className="h-6 w-6 inline-flex items-center justify-center">
@@ -90,7 +93,7 @@ export const SbaseFieldList: React.FC<Props> = ({ table, selection, resolved, on
                   checked={included}
                   onChange={() => onToggle(f.key)}
                   aria-label={`Include ${f.title}`}
-                  title={reason ? `Not imported: ${reason}. Tick it to import it with what it needs.` : isPrimary ? 'Unticking a primary key column leaves out the whole key; the table keeps its default key' : undefined}
+                  title={checkboxTitle}
                 />
               </div>
 

@@ -3,7 +3,7 @@
 // Websites: https://www.aptlogica.com | https://www.serenibase.com
 // Support: support@aptlogica.com | support@serenibase.com
 
-import type { SbaseDoc } from './sbaseFile';
+import type { SbaseDoc, SbaseField, SbaseTable } from './sbaseFile';
 import { validateColumnTitle } from './importColumnTitle';
 import type { ImportCleanupOptionsState } from './ImportCleanupOptions';
 import { SBASE_FIELD_TYPES, hasNoDefault } from './sbaseFieldType';
@@ -42,6 +42,41 @@ export type SbaseImportConfig = {
 const REF = /^@[a-z][a-z0-9_]{0,62}$/;
 const ref = (key: string) => `@${key}`;
 
+/** Orders strings by UTF-16 code unit, the same order as the default sort */
+const compareCodeUnits = (a: string, b: string): number => {
+  if (a < b) return -1;
+  return a > b ? 1 : 0;
+};
+
+/** A value as the text it is compared as: text as it is, other plain values as String() gives them, nothing as '' */
+const keyText = (v: unknown): string => {
+  if (typeof v === 'string') return v;
+  if (typeof v === 'number' || typeof v === 'boolean' || typeof v === 'bigint') return String(v);
+  if (Array.isArray(v)) return v.join(',');
+  return v === null || v === undefined ? '' : '[object Object]';
+};
+
+/** The relation (without its @) a link field belongs to, or '' when the field is not a link of a relation */
+const relationOf = (f: SbaseField): string => {
+  const rel = typeof f.meta?.relation_id === 'string' ? f.meta.relation_id.replace(/^@/, '') : '';
+  return rel && f.uidt === 'links' ? rel : '';
+};
+
+/** The link fields of each relation, by relation */
+const relationMembers = (tables: SbaseTable[]): Record<string, string[]> => {
+  const relations: Record<string, string[]> = {};
+  for (const t of tables) {
+    for (const f of t.fields) {
+      const rel = relationOf(f);
+      if (!rel) continue;
+      const members = relations[rel] ?? [];
+      members.push(f.key);
+      relations[rel] = members;
+    }
+  }
+  return relations;
+};
+
 /** Every @key in a value (strings and map keys, at any depth) */
 export const collectRefs = (value: unknown, out: Set<string> = new Set()): Set<string> => {
   if (typeof value === 'string') {
@@ -68,31 +103,77 @@ export const initialSelection = (doc: SbaseDoc): SbaseSelection => {
   return { tables };
 };
 
+type TableConfig = SbaseImportConfig['tables'][string];
+type FieldConfig = NonNullable<TableConfig['fields']>[string];
+
+/** The type a field becomes by a config; it must be one the server creates */
+const applyFieldType = (choice: SbaseFieldChoice, field: SbaseField, fc: FieldConfig): void => {
+  if (fc.uidt === undefined || fc.uidt.trim() === '' || fc.uidt === field.uidt) return;
+  if (!SBASE_FIELD_TYPES.includes(fc.uidt)) throw new Error(`field "${field.title}" cannot become "${fc.uidt}"`);
+  choice.uidt = fc.uidt;
+};
+
+const applyFieldConfig = (sel: SbaseSelection, table: SbaseTable, tkey: string, fkey: string, fc: FieldConfig): void => {
+  const field = table.fields.find((f) => f.key === fkey);
+  if (!field) throw new Error(`the settings name field "${fkey}", which is not in table "${tkey}"`);
+  if (fc.title !== undefined && !fc.title.trim()) throw new Error(`the title of field ${fkey} cannot be empty`);
+  if (fc.include === false && field.system) throw new Error(`field "${field.title}" is a system column`);
+  if (field.system) return;
+  const choice = sel.tables[tkey].fields[fkey];
+  if (fc.include === false) choice.include = false;
+  if (fc.title !== undefined) choice.title = fc.title.trim();
+  applyFieldType(choice, field, fc);
+  if (fc.default_value !== undefined) choice.defaultValue = fc.default_value;
+};
+
+const applyTableConfig = (doc: SbaseDoc, sel: SbaseSelection, tkey: string, tc: TableConfig): void => {
+  const table = doc.schema.tables.find((t) => t.key === tkey);
+  if (!table) throw new Error(`the settings name table "${tkey}", which is not in the file`);
+  if (tc.title !== undefined && !tc.title.trim()) throw new Error(`the title of table ${tkey} cannot be empty`);
+  if (tc.title !== undefined) sel.tables[tkey].title = tc.title.trim();
+  if (tc.settings) sel.tables[tkey].settings = { removeDuplicateRecords: tc.settings.remove_duplicate_records, trimExtraSpaces: tc.settings.trim_extra_spaces, removeEmptyRows: tc.settings.remove_empty_rows };
+  for (const [fkey, fc] of Object.entries(tc.fields ?? {})) applyFieldConfig(sel, table, tkey, fkey, fc);
+};
+
 /** The selection of a config (what the server takes): used to check the rules against the cases shared with the server */
 export const selectionFromConfig = (doc: SbaseDoc, config: SbaseImportConfig): SbaseSelection => {
   const sel = initialSelection(doc);
-  for (const [tkey, tc] of Object.entries(config.tables ?? {})) {
-    const table = doc.schema.tables.find((t) => t.key === tkey);
-    if (!table) throw new Error(`the settings name table "${tkey}", which is not in the file`);
-    if (tc.title !== undefined && !tc.title.trim()) throw new Error(`the title of table ${tkey} cannot be empty`);
-    if (tc.title !== undefined) sel.tables[tkey].title = tc.title.trim();
-    if (tc.settings) sel.tables[tkey].settings = { removeDuplicateRecords: tc.settings.remove_duplicate_records, trimExtraSpaces: tc.settings.trim_extra_spaces, removeEmptyRows: tc.settings.remove_empty_rows };
-    for (const [fkey, fc] of Object.entries(tc.fields ?? {})) {
-      const field = table.fields.find((f) => f.key === fkey);
-      if (!field) throw new Error(`the settings name field "${fkey}", which is not in table "${tkey}"`);
-      if (fc.title !== undefined && !fc.title.trim()) throw new Error(`the title of field ${fkey} cannot be empty`);
-      if (fc.include === false && field.system) throw new Error(`field "${field.title}" is a system column`);
-      if (field.system) continue;
-      if (fc.include === false) sel.tables[tkey].fields[fkey].include = false;
-      if (fc.title !== undefined) sel.tables[tkey].fields[fkey].title = fc.title.trim();
-      if (fc.uidt !== undefined && fc.uidt.trim() !== '' && fc.uidt !== field.uidt) {
-        if (!SBASE_FIELD_TYPES.includes(fc.uidt)) throw new Error(`field "${field.title}" cannot become "${fc.uidt}"`);
-        sel.tables[tkey].fields[fkey].uidt = fc.uidt;
-      }
-      if (fc.default_value !== undefined) sel.tables[tkey].fields[fkey].defaultValue = fc.default_value;
-    }
-  }
+  for (const [tkey, tc] of Object.entries(config.tables ?? {})) applyTableConfig(doc, sel, tkey, tc);
   return sel;
+};
+
+type FieldChange = { include?: boolean; title?: string; uidt?: string; default_value?: string };
+
+/** What a field changes from the file: nothing leaves the change empty */
+const fieldChange = (fc: SbaseFieldChoice, f: SbaseField): FieldChange => {
+  const change: FieldChange = {};
+  if (!fc.include) {
+    change.include = false;
+    return change;
+  }
+  if (fc.title.trim() !== f.title) change.title = fc.title.trim();
+  if (fc.uidt !== f.uidt) change.uidt = fc.uidt;
+  if (fc.defaultValue !== '' && !hasNoDefault(fc.uidt)) change.default_value = fc.defaultValue;
+  return change;
+};
+
+/** What a table changes from the file: nothing leaves the entry empty */
+const tableEntry = (t: SbaseTable, choice: SbaseSelection['tables'][string]): TableConfig => {
+  const entry: TableConfig = {};
+  if (choice.title.trim() !== t.title) entry.title = choice.title.trim();
+  const fields: NonNullable<TableConfig['fields']> = {};
+  for (const f of t.fields) {
+    const fc = choice.fields[f.key];
+    if (!fc) continue;
+    const change = fieldChange(fc, f);
+    if (Object.keys(change).length > 0) fields[f.key] = change;
+  }
+  if (Object.keys(fields).length > 0) entry.fields = fields;
+  const clean = choice.settings;
+  if (clean.removeDuplicateRecords || clean.trimExtraSpaces || clean.removeEmptyRows) {
+    entry.settings = { remove_duplicate_records: clean.removeDuplicateRecords, trim_extra_spaces: clean.trimExtraSpaces, remove_empty_rows: clean.removeEmptyRows };
+  }
+  return entry;
 };
 
 /** The settings to send: only the tables and fields the user left out or renamed; null when the file is imported as it is */
@@ -101,26 +182,7 @@ export const selectionToConfig = (doc: SbaseDoc, sel: SbaseSelection): SbaseImpo
   for (const t of doc.schema.tables) {
     const choice = sel.tables[t.key];
     if (!choice) continue;
-    const entry: SbaseImportConfig['tables'][string] = {};
-    if (choice.title.trim() !== t.title) entry.title = choice.title.trim();
-    const fields: NonNullable<SbaseImportConfig['tables'][string]['fields']> = {};
-    for (const f of t.fields) {
-      const fc = choice.fields[f.key];
-      if (!fc) continue;
-      const change: { include?: boolean; title?: string; uidt?: string; default_value?: string } = {};
-      if (!fc.include) change.include = false;
-      else {
-        if (fc.title.trim() !== f.title) change.title = fc.title.trim();
-        if (fc.uidt !== f.uidt) change.uidt = fc.uidt;
-        if (fc.defaultValue !== '' && !hasNoDefault(fc.uidt)) change.default_value = fc.defaultValue;
-      }
-      if (Object.keys(change).length > 0) fields[f.key] = change;
-    }
-    if (Object.keys(fields).length > 0) entry.fields = fields;
-    const clean = choice.settings;
-    if (clean.removeDuplicateRecords || clean.trimExtraSpaces || clean.removeEmptyRows) {
-      entry.settings = { remove_duplicate_records: clean.removeDuplicateRecords, trim_extra_spaces: clean.trimExtraSpaces, remove_empty_rows: clean.removeEmptyRows };
-    }
+    const entry = tableEntry(t, choice);
     if (Object.keys(entry).length > 0) tables[t.key] = entry;
   }
   if (Object.keys(tables).length === 0) return null;
@@ -136,14 +198,12 @@ export const selectionToConfig = (doc: SbaseDoc, sel: SbaseSelection): SbaseImpo
  */
 export const includeSbaseField = (doc: SbaseDoc, sel: SbaseSelection, fieldKey: string): void => {
   const fieldTable: Record<string, string> = {};
-  const relations: Record<string, string[]> = {};
+  const relations = relationMembers(doc.schema.tables);
   const metaOf: Record<string, Record<string, unknown> | undefined> = {};
   for (const t of doc.schema.tables) {
     for (const f of t.fields) {
       fieldTable[f.key] = t.key;
       metaOf[f.key] = f.meta;
-      const rel = typeof f.meta?.relation_id === 'string' ? f.meta.relation_id.replace(/^@/, '') : '';
-      if (rel && f.uidt === 'links') (relations[rel] ||= []).push(f.key);
     }
   }
   const queue = [fieldKey];
@@ -191,7 +251,7 @@ export const cleanViewMeta = (meta: Record<string, unknown> | undefined, removed
   for (const [k, v] of Object.entries(meta)) {
     const itemKey = VIEW_LISTS[k];
     if (itemKey && Array.isArray(v)) {
-      const kept = v.filter((item) => !(item && typeof item === 'object' && removed.has(String((item as Record<string, unknown>)[itemKey] ?? ''))));
+      const kept = v.filter((item) => !(item && typeof item === 'object' && removed.has(keyText((item as Record<string, unknown>)[itemKey]))));
       if (kept.length !== v.length) changed = true;
       out[k] = kept;
     } else if (typeof v === 'string' && removed.has(v)) {
@@ -214,7 +274,7 @@ const viewUses = (meta: Record<string, unknown> | undefined, removed: ReadonlySe
     if (LAYOUT_KEYS.has(k)) continue;
     for (const r of collectRefs(v)) if (removed.has(r) && isField(r.slice(1))) gone.push(titles[r.slice(1)]);
   }
-  return gone.sort()[0] ?? '';
+  return [...gone].sort(compareCodeUnits)[0] ?? '';
 };
 
 const mentions = (sql: string | undefined, keys: Iterable<string>): boolean => {
@@ -223,80 +283,221 @@ const mentions = (sql: string | undefined, keys: Iterable<string>): boolean => {
   return false;
 };
 
+type ResolveCtx = {
+  tables: SbaseTable[];
+  sel: SbaseSelection;
+  /** "@key" of every table, field, relation and function that is not imported */
+  removed: Set<string>;
+  reasons: Record<string, string>;
+  order: string[];
+  titles: Record<string, string>;
+  tableOf: Record<string, string>;
+  relations: Record<string, string[]>;
+};
+
+const isFieldKey = (ctx: ResolveCtx, key: string): boolean => key in ctx.tableOf;
+
+const removeKey = (ctx: ResolveCtx, key: string, because: string): boolean => {
+  if (ctx.removed.has(ref(key))) return false;
+  ctx.removed.add(ref(key));
+  if (because) { ctx.reasons[key] = because; ctx.order.push(key); }
+  return true;
+};
+
+const describeRef = (ctx: ResolveCtx, r: string, from = ''): string => {
+  const { titles, tableOf, relations, removed } = ctx;
+  const key = r.slice(1);
+  if (key in titles) return `${isFieldKey(ctx, key) ? 'the column' : 'the table'} "${titles[key]}"`;
+  // a relation is named by the column of the linked table that goes with it
+  const end = (relations[key] ?? []).find((m) => removed.has(ref(m)) && m !== from);
+  if (end) return `the linked column "${titles[end]}" in table "${titles[tableOf[end]]}"`;
+  return 'the column it is linked to';
+};
+
+const userUnchecked = (sel: SbaseSelection, tableKey: string, fieldKey: string): boolean => {
+  const c = sel.tables[tableKey]?.fields[fieldKey];
+  return !!c && !c.include;
+};
+
+/** What the user unchecked */
+const removeUnchecked = (ctx: ResolveCtx): void => {
+  for (const t of ctx.tables) {
+    const choice = ctx.sel.tables[t.key];
+    for (const f of t.fields) if (!f.system && choice?.fields[f.key] && !choice.fields[f.key].include) removeKey(ctx, f.key, '');
+  }
+};
+
+/** A table whose primary key has a column that was unchecked cannot be made: the table is not imported, as if it was left out */
+const removeTablesWithLostKey = (ctx: ResolveCtx): Array<{ table: string; column: string }> => {
+  const lostKeys: Array<{ table: string; column: string }> = [];
+  for (const t of ctx.tables) {
+    const lost = (t.primary_key ?? []).find((k) => ctx.removed.has(ref(k)));
+    if (!lost) continue;
+    lostKeys.push({ table: t.key, column: lost });
+    removeKey(ctx, t.key, `its primary key column "${ctx.titles[lost]}" is not being imported`);
+    for (const f of t.fields) removeKey(ctx, f.key, '');
+  }
+  return lostKeys;
+};
+
+/** A relation goes when one of its link fields is removed; says whether one was added */
+const removeBrokenRelations = (ctx: ResolveCtx): boolean => {
+  let changed = false;
+  for (const [rel, members] of Object.entries(ctx.relations)) {
+    if (!ctx.removed.has(ref(rel)) && members.some((m) => ctx.removed.has(ref(m)))) { ctx.removed.add(ref(rel)); changed = true; }
+  }
+  return changed;
+};
+
+/** The first thing a field refers to that is removed (a table or field says more than a relation, so it is named first) */
+const firstGoneRef = (ctx: ResolveCtx, f: SbaseField): string | undefined => {
+  const goneRefs = [...collectRefs(f.meta)].filter((r) => ctx.removed.has(r)).sort(compareCodeUnits);
+  return goneRefs.find((r) => r.slice(1) in ctx.titles) ?? goneRefs[0];
+};
+
+/** A field that refers to something removed goes too; says whether one was removed */
+const removeDependentFields = (ctx: ResolveCtx): boolean => {
+  let changed = false;
+  for (const t of ctx.tables) {
+    if (ctx.removed.has(ref(t.key))) continue;
+    for (const f of t.fields) {
+      if (f.system || ctx.removed.has(ref(f.key))) continue;
+      const gone = firstGoneRef(ctx, f);
+      if (gone && removeKey(ctx, f.key, `it depends on ${describeRef(ctx, gone, f.key)}, which is not being imported`)) changed = true;
+    }
+  }
+  return changed;
+};
+
+/** What refers to something removed, until nothing more goes */
+const propagateRemovals = (ctx: ResolveCtx): void => {
+  for (let changed = true; changed; ) {
+    changed = removeBrokenRelations(ctx);
+    if (removeDependentFields(ctx)) changed = true;
+  }
+};
+
+/** The functions of one table that go now; says whether one did */
+const removeFunctionsOf = (ctx: ResolveCtx, t: SbaseTable, removedFunctions: Set<string>, notes: string[]): boolean => {
+  let changed = false;
+  for (const fn of t.functions ?? []) {
+    if (removedFunctions.has(fn.key)) continue;
+    if (ctx.removed.has(ref(t.key)) || mentions(fn.context, plainKeys(ctx))) {
+      removedFunctions.add(fn.key);
+      ctx.removed.add(ref(fn.key));
+      if (!ctx.removed.has(ref(t.key))) notes.push(`The function "${fn.title}" in table "${t.title}" will not be imported because it uses a table or column that is not being imported.`);
+      changed = true;
+    }
+  }
+  return changed;
+};
+
+/** The functions that use something removed (and the functions of removed tables) go, and the triggers that use them */
+const removeUnusableFunctions = (ctx: ResolveCtx, notes: string[]): Set<string> => {
+  const removedFunctions = new Set<string>();
+  for (let changed = true; changed; ) {
+    changed = false;
+    for (const t of ctx.tables) {
+      if (removeFunctionsOf(ctx, t, removedFunctions, notes)) changed = true;
+    }
+  }
+  return removedFunctions;
+};
+
+const plainKeys = (ctx: ResolveCtx): string[] => [...ctx.removed].map((r) => r.slice(1));
+
+const LINKED_NOTE_TYPES = ['links', 'lookup', 'rollup', 'formula', 'attachment'];
+
+/** A link, lookup or formula the user left out: say it, because the other end and what reads it go with it */
+const noteLeftOutColumns = (ctx: ResolveCtx, t: SbaseTable, fieldIncluded: Record<string, boolean>, notes: string[]): void => {
+  for (const f of t.fields) {
+    if (f.system || fieldIncluded[f.key] || ctx.reasons[f.key] || !LINKED_NOTE_TYPES.includes(f.uidt)) continue;
+    notes.push(`The ${f.uidt === 'links' ? 'link' : f.uidt} column "${f.title}" in table "${t.title}" is unchecked and will not be imported.`);
+  }
+};
+
+/** The problems of the titles of the fields that stay in a table; returns how many stay */
+const checkTableFields = (t: SbaseTable, choice: SbaseSelection['tables'][string] | undefined, title: string, fieldIncluded: Record<string, boolean>, problems: string[]): number => {
+  const left = t.fields.filter((f) => !f.system && fieldIncluded[f.key]);
+  if (left.length === 0) problems.push(`Table "${title}" has no field left: include a field or leave the table out.`);
+  const seen = new Set<string>();
+  for (const f of left) {
+    const ftitle = (choice?.fields[f.key]?.title ?? f.title).trim();
+    const fProblem = validateColumnTitle(ftitle);
+    if (fProblem) problems.push(`Field "${f.title}" of table "${title}": ${fProblem.toLowerCase()}`);
+    const lower = ftitle.toLowerCase();
+    if (seen.has(lower)) problems.push(`Table "${title}" has two fields called "${ftitle}": rename one.`);
+    seen.add(lower);
+  }
+  return left.length;
+};
+
+type ResolveOut = {
+  viewMeta: ResolvedSelection['viewMeta'];
+  counts: ResolvedSelection['counts'];
+  notes: string[];
+};
+
+/** The views of a table that stay (counted, with the meta they keep); the ones that work from a removed column go */
+const resolveViews = (ctx: ResolveCtx, t: SbaseTable, out: ResolveOut): void => {
+  const isField = (key: string) => isFieldKey(ctx, key);
+  for (const v of t.views ?? []) {
+    // a view that works from a column that is not imported (a filter, sort or group on it, the column a kanban stacks by, ...) is not imported either
+    const used = viewUses(v.meta, ctx.removed, isField, ctx.titles);
+    if (used) {
+      out.notes.push(`The view "${v.title}" in table "${t.title}" will not be imported because it uses the column "${used}", which is not being imported.`);
+      continue;
+    }
+    const cleaned = cleanViewMeta(v.meta, ctx.removed);
+    out.viewMeta[v.key] = cleaned.meta;
+    out.counts.views += 1;
+    if (cleaned.changed) out.notes.push(`The view "${v.title}" in table "${t.title}" will be imported without the columns that are not being imported.`);
+  }
+};
+
+/** The constraints, functions and triggers of a table that stay are counted; the others get a note */
+const resolveRules = (ctx: ResolveCtx, t: SbaseTable, removedFunctions: Set<string>, out: ResolveOut): void => {
+  const keys = plainKeys(ctx);
+  for (const c of t.constraints ?? []) {
+    const gone = mentions(c.condition, keys) || (c.field_keys ?? []).some((k) => ctx.removed.has(ref(k)));
+    if (gone) out.notes.push(`The constraint "${c.title}" in table "${t.title}" will not be imported because it uses a column that is not being imported.`);
+    else out.counts.constraints += 1;
+  }
+  out.counts.functions += (t.functions ?? []).filter((fn) => !removedFunctions.has(fn.key)).length;
+  for (const tr of t.triggers ?? []) {
+    if (mentions(tr.context, plainKeys(ctx))) out.notes.push(`The trigger "${tr.title}" in table "${t.title}" will not be imported because it uses a table, column or function that is not being imported.`);
+    else out.counts.triggers += 1;
+  }
+};
+
+/** The problems of the tables that are imported and have the same title */
+const duplicateTableProblems = (ctx: ResolveCtx, tableIncluded: Record<string, boolean>): string[] => {
+  const tableTitles = new Map<string, number>();
+  for (const t of ctx.tables) {
+    if (!tableIncluded[t.key]) continue;
+    const lower = (ctx.sel.tables[t.key]?.title ?? t.title).trim().toLowerCase();
+    tableTitles.set(lower, (tableTitles.get(lower) ?? 0) + 1);
+  }
+  const problems: string[] = [];
+  for (const [title, n] of tableTitles) if (n > 1) problems.push(`Two tables are called "${title}": rename one.`);
+  return problems;
+};
+
 /** Works out what the selection comes to, by the rules above */
 export const resolveSelection = (doc: SbaseDoc, sel: SbaseSelection): ResolvedSelection => {
   const tables = doc.schema.tables;
-  const removed = new Set<string>(); // "@key" of every table, field, relation and function that is not imported
-  const reasons: Record<string, string> = {};
-  const order: string[] = [];
   const titles: Record<string, string> = {};
   const tableOf: Record<string, string> = {};
-  const isField = (key: string) => key in tableOf;
   for (const t of tables) {
     titles[t.key] = t.title;
     for (const f of t.fields) { titles[f.key] = f.title; tableOf[f.key] = t.key; }
   }
-  const relations: Record<string, string[]> = {};
-  for (const t of tables) {
-    for (const f of t.fields) {
-      const rel = typeof f.meta?.relation_id === 'string' ? f.meta.relation_id.replace(/^@/, '') : '';
-      if (rel && f.uidt === 'links') (relations[rel] ||= []).push(f.key);
-    }
-  }
-  const remove = (key: string, because: string) => {
-    if (removed.has(ref(key))) return false;
-    removed.add(ref(key));
-    if (because) { reasons[key] = because; order.push(key); }
-    return true;
-  };
-  const describe = (r: string, from = '') => {
-    const key = r.slice(1);
-    if (key in titles) return `${isField(key) ? 'the column' : 'the table'} "${titles[key]}"`;
-    // a relation is named by the column of the linked table that goes with it
-    const end = (relations[key] ?? []).find((m) => removed.has(ref(m)) && m !== from);
-    if (end) return `the linked column "${titles[end]}" in table "${titles[tableOf[end]]}"`;
-    return 'the column it is linked to';
-  };
+  const ctx: ResolveCtx = { tables, sel, removed: new Set<string>(), reasons: {}, order: [], titles, tableOf, relations: relationMembers(tables) };
 
-  const userUnchecked = (tableKey: string, fieldKey: string) => {
-    const c = sel.tables[tableKey]?.fields[fieldKey];
-    return !!c && !c.include;
-  };
-  // what the user unchecked
-  for (const t of tables) {
-    const choice = sel.tables[t.key];
-    for (const f of t.fields) if (!f.system && choice?.fields[f.key] && !choice.fields[f.key].include) remove(f.key, '');
-  }
+  removeUnchecked(ctx);
+  const lostKeys = removeTablesWithLostKey(ctx);
+  propagateRemovals(ctx);
 
-  // a table whose primary key has a column that was unchecked cannot be made: the table is not imported, as if it was left out
-  const lostKeys: Array<{ table: string; column: string }> = [];
-  for (const t of tables) {
-    const lost = (t.primary_key ?? []).find((k) => removed.has(ref(k)));
-    if (!lost) continue;
-    lostKeys.push({ table: t.key, column: lost });
-    remove(t.key, `its primary key column "${titles[lost]}" is not being imported`);
-    for (const f of t.fields) remove(f.key, '');
-  }
-
-  // what refers to something removed, until nothing more goes
-  for (let changed = true; changed; ) {
-    changed = false;
-    for (const [rel, members] of Object.entries(relations)) {
-      if (!removed.has(ref(rel)) && members.some((m) => removed.has(ref(m)))) { removed.add(ref(rel)); changed = true; }
-    }
-    for (const t of tables) {
-      if (removed.has(ref(t.key))) continue;
-      for (const f of t.fields) {
-        if (f.system || removed.has(ref(f.key))) continue;
-        // a table or field says more than a relation, so it is named first
-        const goneRefs = [...collectRefs(f.meta)].filter((r) => removed.has(r)).sort();
-        const gone = goneRefs.find((r) => r.slice(1) in titles) ?? goneRefs[0];
-        if (gone && remove(f.key, `it depends on ${describe(gone, f.key)}, which is not being imported`)) changed = true;
-      }
-    }
-  }
-
-  const plain = () => [...removed].map((r) => r.slice(1));
   const notes: string[] = [];
   const problems: string[] = [];
   const tableIncluded: Record<string, boolean> = {};
@@ -304,91 +505,32 @@ export const resolveSelection = (doc: SbaseDoc, sel: SbaseSelection): ResolvedSe
   const fieldShown: Record<string, boolean> = {};
   for (const { table, column } of lostKeys) notes.push(`The table "${titles[table]}" will not be imported because its primary key column "${titles[column]}" is not being imported. Tick the column again to import the table.`);
   const counts = { tables: 0, fields: 0, views: 0, constraints: 0, functions: 0, triggers: 0 };
-
-  // the functions that use something removed (and the functions of removed tables) go, and the triggers that use them
-  const removedFunctions = new Set<string>();
-  for (let changed = true; changed; ) {
-    changed = false;
-    for (const t of tables) {
-      for (const fn of t.functions ?? []) {
-        if (removedFunctions.has(fn.key)) continue;
-        if (removed.has(ref(t.key)) || mentions(fn.context, plain())) {
-          removedFunctions.add(fn.key);
-          removed.add(ref(fn.key));
-          if (!removed.has(ref(t.key))) notes.push(`The function "${fn.title}" in table "${t.title}" will not be imported because it uses a table or column that is not being imported.`);
-          changed = true;
-        }
-      }
-    }
-  }
+  const removedFunctions = removeUnusableFunctions(ctx, notes);
 
   const viewMeta: ResolvedSelection['viewMeta'] = {};
-  const keys = plain();
+  const out: ResolveOut = { viewMeta, counts, notes };
   for (const t of tables) {
-    const included = !removed.has(ref(t.key));
+    const included = !ctx.removed.has(ref(t.key));
     tableIncluded[t.key] = included;
-    for (const f of t.fields) fieldIncluded[f.key] = included && !removed.has(ref(f.key));
+    for (const f of t.fields) fieldIncluded[f.key] = included && !ctx.removed.has(ref(f.key));
     const lostKey = lostKeys.some((l) => l.table === t.key);
-    for (const f of t.fields) fieldShown[f.key] = lostKey ? !f.system && !userUnchecked(t.key, f.key) : fieldIncluded[f.key];
+    for (const f of t.fields) fieldShown[f.key] = lostKey ? !f.system && !userUnchecked(sel, t.key, f.key) : fieldIncluded[f.key];
     if (!included) continue;
-    // a link, lookup or formula the user left out: say it, because the other end and what reads it go with it
-    for (const f of t.fields) {
-      if (f.system || fieldIncluded[f.key] || reasons[f.key] || !['links', 'lookup', 'rollup', 'formula', 'attachment'].includes(f.uidt)) continue;
-      notes.push(`The ${f.uidt === 'links' ? 'link' : f.uidt} column "${f.title}" in table "${t.title}" is unchecked and will not be imported.`);
-    }
+    noteLeftOutColumns(ctx, t, fieldIncluded, notes);
     counts.tables += 1;
     const choice = sel.tables[t.key];
     const title = (choice?.title ?? t.title).trim();
     const tableProblem = validateColumnTitle(title);
     if (tableProblem) problems.push(`Table "${t.title}": ${tableProblem.toLowerCase()}`);
-
-    const left = t.fields.filter((f) => !f.system && fieldIncluded[f.key]);
-    counts.fields += left.length;
-    if (left.length === 0) problems.push(`Table "${title}" has no field left: include a field or leave the table out.`);
-    const seen = new Set<string>();
-    for (const f of left) {
-      const ftitle = (choice?.fields[f.key]?.title ?? f.title).trim();
-      const fProblem = validateColumnTitle(ftitle);
-      if (fProblem) problems.push(`Field "${f.title}" of table "${title}": ${fProblem.toLowerCase()}`);
-      const lower = ftitle.toLowerCase();
-      if (seen.has(lower)) problems.push(`Table "${title}" has two fields called "${ftitle}": rename one.`);
-      seen.add(lower);
-    }
-
-    for (const v of t.views ?? []) {
-      // a view that works from a column that is not imported (a filter, sort or group on it, the column a kanban stacks by, ...) is not imported either
-      const used = viewUses(v.meta, removed, isField, titles);
-      if (used) {
-        notes.push(`The view "${v.title}" in table "${t.title}" will not be imported because it uses the column "${used}", which is not being imported.`);
-        continue;
-      }
-      const cleaned = cleanViewMeta(v.meta, removed);
-      viewMeta[v.key] = cleaned.meta;
-      counts.views += 1;
-      if (cleaned.changed) notes.push(`The view "${v.title}" in table "${t.title}" will be imported without the columns that are not being imported.`);
-    }
-    for (const c of t.constraints ?? []) {
-      const gone = mentions(c.condition, keys) || (c.field_keys ?? []).some((k) => removed.has(ref(k)));
-      if (gone) notes.push(`The constraint "${c.title}" in table "${t.title}" will not be imported because it uses a column that is not being imported.`);
-      else counts.constraints += 1;
-    }
-    counts.functions += (t.functions ?? []).filter((fn) => !removedFunctions.has(fn.key)).length;
-    for (const tr of t.triggers ?? []) {
-      if (mentions(tr.context, plain())) notes.push(`The trigger "${tr.title}" in table "${t.title}" will not be imported because it uses a table, column or function that is not being imported.`);
-      else counts.triggers += 1;
-    }
+    counts.fields += checkTableFields(t, choice, title, fieldIncluded, problems);
+    resolveViews(ctx, t, out);
+    resolveRules(ctx, t, removedFunctions, out);
   }
   if (counts.tables === 0) problems.push('No table is left: include at least one table.');
-  const tableTitles = new Map<string, number>();
-  for (const t of tables) {
-    if (!tableIncluded[t.key]) continue;
-    const lower = (sel.tables[t.key]?.title ?? t.title).trim().toLowerCase();
-    tableTitles.set(lower, (tableTitles.get(lower) ?? 0) + 1);
-  }
-  for (const [title, n] of tableTitles) if (n > 1) problems.push(`Two tables are called "${title}": rename one.`);
+  problems.push(...duplicateTableProblems(ctx, tableIncluded));
 
-  const fieldNotes = order
-    .filter((k) => isField(k))
-    .map((k) => `The column "${titles[k]}" in table "${titles[tableOf[k]]}" will not be imported because ${reasons[k]}.`);
-  return { tableIncluded, fieldIncluded, fieldShown, reasons, viewMeta, counts, notes: [...fieldNotes, ...notes], problems };
+  const fieldNotes = ctx.order
+    .filter((k) => isFieldKey(ctx, k))
+    .map((k) => `The column "${titles[k]}" in table "${titles[tableOf[k]]}" will not be imported because ${ctx.reasons[k]}.`);
+  return { tableIncluded, fieldIncluded, fieldShown, reasons: ctx.reasons, viewMeta, counts, notes: [...fieldNotes, ...notes], problems };
 };

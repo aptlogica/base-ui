@@ -62,9 +62,14 @@ const isStrictDate = (value: string): boolean => {
 };
 
 /** An ISO date and time, with or without a zone, on a day and a time that exist */
+const ISO_HEAD = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(.*)$/;
+const ISO_TAIL = /^(?::(\d{2})(?:\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?$/;
 const isStrictDateTime = (value: string): boolean => {
-  const m = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?$/.exec(value);
-  return !!m && validDay(+m[1], +m[2], +m[3]) && +m[4] < 24 && +m[5] < 60 && (m[6] === undefined || +m[6] < 60);
+  const head = ISO_HEAD.exec(value);
+  const tail = head ? ISO_TAIL.exec(head[6]) : null;
+  if (!head || !tail) return false;
+  const second = tail[1];
+  return validDay(+head[1], +head[2], +head[3]) && +head[4] < 24 && +head[5] < 60 && (second === undefined || +second < 60);
 };
 
 /** A time of day: 18:30, 18:30:05 or 6:30 PM */
