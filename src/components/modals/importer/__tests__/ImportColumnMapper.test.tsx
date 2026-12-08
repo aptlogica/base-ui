@@ -153,8 +153,16 @@ describe('ImportColumnMapper', () => {
     it('should render each column label in the grid', () => {
       render(<ImportColumnMapper {...defaultProps} />);
 
-      expect(screen.getByTitle('Name')).toBeInTheDocument();
-      expect(screen.getByTitle('Email')).toBeInTheDocument();
+      // the label and the title input both carry the name as a hover tooltip
+      expect(screen.getAllByTitle('Name').length).toBeGreaterThan(0);
+      expect(screen.getAllByTitle('Email').length).toBeGreaterThan(0);
+    });
+
+    it('should show the full column title as a hover tooltip on the title input', () => {
+      render(<ImportColumnMapper {...defaultProps} />);
+
+      const input = screen.getAllByPlaceholderText('Column title')[0];
+      expect(input).toHaveAttribute('title', (input as HTMLInputElement).value);
     });
 
     it('should render empty state when no columns are detected', () => {

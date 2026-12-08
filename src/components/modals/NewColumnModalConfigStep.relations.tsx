@@ -4,6 +4,7 @@
 // Support: support@aptlogica.com | support@serenibase.com
 import AdvancedDropdown from '../../components/common/dropdown/AdvancedDropdown';
 import { renderDescriptionToggle } from './NewColumnModalConfigStep';
+import { getFieldNameLengthError, MAX_FIELD_NAME_LENGTH } from './NewColumnModal.logic';
 
 const getRelationButtonClass = (isEditing: boolean, isSelected: boolean) =>
   `p-3 min-h-[150px] rounded-xl border-2 transition-all ${isEditing
@@ -46,6 +47,7 @@ export function renderRelationsConfigStep(props: any) {
     setHasUserModifiedLookupColumn,
     isTargetTableLoading,
   } = props;
+  const inverseTitleError = getFieldNameLengthError(inverseTitle || '');
 
   switch (selectedType?.key) {
     case 'links':
@@ -166,14 +168,22 @@ export function renderRelationsConfigStep(props: any) {
               <label htmlFor="inverseTitle" className="block text-sm font-medium text-(--color-text-tertiary) mb-2">
                 Field name in linked table
               </label>
+              <div className="relative">
               <input
                 id="inverseTitle"
                 type="text"
+                maxLength={MAX_FIELD_NAME_LENGTH}
+                style={{ paddingRight: 64 }}
                 value={inverseTitle}
                 onChange={(e) => setInverseTitle(e.target.value)}
                 placeholder="Defaults to this table's name"
-                className="w-full px-3 py-2 border border-gray-300 bg-(--color-alpha-white) text-(--color-gray-900) rounded-xl text-sm outline-none field-component-focus"
+                className={`w-full pl-3 py-2 border bg-(--color-alpha-white) text-(--color-gray-900) rounded-xl text-sm outline-none field-component-focus ${inverseTitleError ? 'border-red-500' : 'border-gray-300'}`}
               />
+              <span className={`pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[11px] tabular-nums ${inverseTitleError ? 'text-red-500 font-semibold' : 'text-gray-500'}`}>
+                {(inverseTitle || '').length}/{MAX_FIELD_NAME_LENGTH}
+              </span>
+              </div>
+              {inverseTitleError && <div className="mt-1 text-xs text-red-500" role="alert">{inverseTitleError}</div>}
               <div className="mt-1 text-xs text-gray-500">
                 The linked table gets a field that shows the records linked back to this table.
               </div>

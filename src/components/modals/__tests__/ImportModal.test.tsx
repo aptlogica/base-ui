@@ -301,11 +301,11 @@ describe('ImportModal', () => {
       expect(screen.getByRole('button', { name: /Next/i })).toBeEnabled();
     });
 
-    it('shows 0 Bytes for empty files', async () => {
+    it('shows 0.0 KB for empty files', async () => {
       renderWithQueryClient(<ImportModal {...defaultProps} />);
       await uploadCsv('empty.csv', '');
 
-      expect(screen.getByText('0 Bytes')).toBeInTheDocument();
+      expect(screen.getByText('0.0 KB')).toBeInTheDocument();
     });
 
     it('removes selected file when Remove file is clicked', async () => {
@@ -405,7 +405,7 @@ describe('ImportModal', () => {
       await user.click(screen.getByRole('button', { name: /Cancel/i }));
       await user.click(screen.getByLabelText('Close modal'));
       await user.click(screen.getByLabelText('Close'));
-      fireEvent.keyDown(screen.getByText(/Import CSV/i).closest('.fixed')!, {
+      fireEvent.keyDown(screen.getByText(/Import CSV/i).closest('.bg-modal-backdrop')!, {
         key: 'Escape',
       });
 
@@ -498,6 +498,25 @@ describe('ImportModal', () => {
 
       expect(screen.getByText(/Import CSV/i)).toBeInTheDocument();
       expect(screen.getByText('sample.csv')).toBeInTheDocument();
+    });
+
+    it('the review box has one fixed size: unchecking columns does not shrink it, and Back builds a new box', async () => {
+      renderWithQueryClient(<ImportModal {...defaultProps} />);
+      const user = await goToReviewStep();
+      const box = () => document.querySelector('.rounded-xl.shadow-2xl') as HTMLElement;
+      const reviewBox = box();
+      expect(reviewBox.className).toContain('w-[94vw]');
+      expect(reviewBox.className).toContain('h-[90vh]');
+      const before = reviewBox.className;
+
+      const firstInclude = screen.getAllByRole('checkbox', { name: /include-/ })[0];
+      await user.click(firstInclude);
+      expect(box()).toBe(reviewBox);
+      expect(box().className).toBe(before);
+
+      await user.click(screen.getByRole('button', { name: /Back/i }));
+      expect(box()).not.toBe(reviewBox);
+      expect(box().className).not.toContain('h-[90vh]');
     });
 
     it('updates cleanup options from the cleanup panel', async () => {
@@ -724,7 +743,9 @@ describe('ImportModal', () => {
       const columns = mockMutateAsync.mock.calls[0][0].config.columns;
       expect(columns[0].meta.defaultValue).toBe(true);
       expect(columns[1].meta.defaultValue).toBe(false);
-      expect(columns[2].meta.ratingDefault).toBe(0);
+      // a rating default that is not a number is no default: nothing is stored
+      expect(columns[2].meta.ratingDefault).toBeUndefined();
+      expect(columns[2].meta.defaultValue).toBeUndefined();
     });
 
     it('excludes columns with include false from payload and skips empty text defaults', async () => {

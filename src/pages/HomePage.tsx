@@ -11,7 +11,9 @@ import { useNavigationActions } from '../hooks/useNavigationActions';
 import { Loader } from '../components/ui/Loader';
 import { CreateBaseModal, type CreateBaseData } from '../components/modals/CreateBaseModal';
 import { ImportDataModal } from '../components/modals/ImportDataModal';
+import { ImportCsvModal } from '../components/modals/ImportCsvModal';
 import { ImportModal } from '../components/modals/ImportModal';
+import { ImportSbaseModal } from '../components/modals/ImportSbaseModal';
 import { EditItemModal } from '../components/modals/EditItemModal';
 import { AddBaseMembersModal } from '../components/modals/AddBaseMembersModal';
 import { DeleteBaseModal } from '../components/modals/DeleteBaseModal';
@@ -19,6 +21,7 @@ import { DeleteBaseModal } from '../components/modals/DeleteBaseModal';
 const CreateTableModal = lazy(() =>
   import('../components/modals/CreateTableModal').then(m => ({ default: m.CreateTableModal }))
 );
+import { useBaseExport } from '../hooks/useBaseExport';
 import { BaseMenu } from '../components/common/BaseMenu';
 import { useToast } from '../components/common/Toast';
 import { useWorkspaceAccess } from '../hooks/useWorkspaceAccess';
@@ -40,6 +43,7 @@ const BaseMenuWrapper: React.FC<{
   onAddMembers: (base: any) => void;
   onDelete: (base: any) => void;
 }> = ({ base, onEdit, onAddMembers, onDelete }) => {
+  const { exportBase, exportProgressModal } = useBaseExport();
   const { canUpdateBase: canUpdateBaseFromWorkspace, canDeleteBase: canDeleteBaseFromWorkspace, canAssignUsers } = useWorkspaceAccess(base.workspace_id);
   const { canUpdateBase: canUpdateBaseFromBase, canDeleteBase: canDeleteBaseFromBase, canManageBaseMembers, baseAccess } = useBaseAccess(base.id);
 
@@ -64,10 +68,12 @@ const BaseMenuWrapper: React.FC<{
         onEdit={onEdit}
         onAddMembers={onAddMembers}
         onDelete={onDelete}
+        onExport={exportBase}
         canEdit={canEdit}
         canDelete={canDelete}
         canAddMembers={canAddMembers}
       />
+      {exportProgressModal}
     </div>
   );
 };
@@ -118,6 +124,10 @@ const HomePage: React.FC = () => {
   const [showCreateBase, setShowCreateBase] = useState(false);
   const [showImportData, setShowImportData] = useState(false);
   const [showImportModal, setShowImportModal] = useState(false);
+  const [showImportCsv, setShowImportCsv] = useState(false);
+  const [showImportSbase, setShowImportSbase] = useState(false);
+  const [showImportXlsx, setShowImportXlsx] = useState(false);
+  const [showImportJson, setShowImportJson] = useState(false);
   const [selectedImportType, setSelectedImportType] = useState<'csv' | 'excel' | 'sql' | 'json' | 'airtable' | 'nocodb' | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
   const [sortOption, setSortOption] = useState<'recent' | 'a-z' | 'z-a'>('recent');
@@ -349,10 +359,21 @@ const HomePage: React.FC = () => {
     }
   };
 
+  // the back arrow of an import dialog: close it and show the choice of what to import again
+  const backToImportTypes = (close: (open: boolean) => void) => {
+    close(false);
+    setShowImportData(true);
+  };
+
   const handleImportTypeSelect = (importType: string) => {
     if (importType === 'csv') {
-      setSelectedImportType('csv');
-      setShowImportModal(true);
+      setShowImportCsv(true);
+    } else if (importType === 'sbase') {
+      setShowImportSbase(true);
+    } else if (importType === 'xlsxbase') {
+      setShowImportXlsx(true);
+    } else if (importType === 'jsonbase') {
+      setShowImportJson(true);
     } else {
       toast.info(`${importType.toUpperCase()} import will be available soon`);
     }
@@ -701,6 +722,44 @@ const HomePage: React.FC = () => {
         isOpen={showImportData}
         onClose={() => setShowImportData(false)}
         onSelectImportType={handleImportTypeSelect}
+      />
+
+      <ImportSbaseModal
+        isOpen={showImportSbase}
+        onBack={() => backToImportTypes(setShowImportSbase)}
+        workspaceId={selectedWorkspaceId || ''}
+        existingBases={allBases || []}
+        onClose={() => setShowImportSbase(false)}
+        onImported={() => invalidateBaseQueries(queryClient, selectedWorkspaceId)}
+      />
+
+      <ImportCsvModal
+        isOpen={showImportCsv}
+        onBack={() => backToImportTypes(setShowImportCsv)}
+        workspaceId={selectedWorkspaceId || ''}
+        existingBases={allBases || []}
+        onClose={() => setShowImportCsv(false)}
+        onImported={() => invalidateBaseQueries(queryClient, selectedWorkspaceId)}
+      />
+
+      <ImportSbaseModal
+        isOpen={showImportXlsx}
+        onBack={() => backToImportTypes(setShowImportXlsx)}
+        format="xlsx"
+        workspaceId={selectedWorkspaceId || ''}
+        existingBases={allBases || []}
+        onClose={() => setShowImportXlsx(false)}
+        onImported={() => invalidateBaseQueries(queryClient, selectedWorkspaceId)}
+      />
+
+      <ImportSbaseModal
+        isOpen={showImportJson}
+        onBack={() => backToImportTypes(setShowImportJson)}
+        format="json"
+        workspaceId={selectedWorkspaceId || ''}
+        existingBases={allBases || []}
+        onClose={() => setShowImportJson(false)}
+        onImported={() => invalidateBaseQueries(queryClient, selectedWorkspaceId)}
       />
 
       {selectedImportType && (

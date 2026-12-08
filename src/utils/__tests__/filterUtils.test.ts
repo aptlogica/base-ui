@@ -129,7 +129,7 @@ describe('matchesFilter and applyFilters', () => {
   it('handles numeric/boolean/date operators', () => {
     expect(matchesFilter(card, { column: 'score', operator: 'greater than', value: 9 }, columns)).toBe(true);
     expect(matchesFilter(card, { column: 'done', operator: 'is checked', value: '' }, columns)).toBe(true);
-    expect(matchesFilter(card, { column: 'due', operator: 'after', value: '2026-01-01' }, columns)).toBe(true);
+    expect(matchesFilter(card, { column: 'due', operator: 'range', value: JSON.stringify({ from: '2026-01-01', to: '2026-01-31' }) }, columns)).toBe(true);
   });
 
   it('handles empty checks and not-equal comparisons', () => {
@@ -155,7 +155,7 @@ describe('matchesFilter and applyFilters', () => {
     const localCard = { data: { done: '1', score: 'not-a-number', due: 'invalid' } };
     expect(matchesFilter(localCard, { column: 'done', operator: 'is checked', value: '' }, localColumns)).toBe(true);
     expect(matchesFilter(localCard, { column: 'score', operator: 'greater than', value: 1 }, localColumns)).toBe(false);
-    expect(matchesFilter(localCard, { column: 'due', operator: 'before', value: '2026-01-01' }, localColumns)).toBe(false);
+    expect(matchesFilter(localCard, { column: 'due', operator: 'range', value: JSON.stringify({ from: '2026-01-01', to: '2026-01-31' }) }, localColumns)).toBe(false);
   });
 
   it('returns true when referenced column is missing', () => {
@@ -172,11 +172,16 @@ describe('matchesFilter and applyFilters', () => {
     expect(matchesFilter(localCard, { column: 'done', operator: 'is not checked', value: '' }, localColumns)).toBe(true);
   });
 
-  it('handles date equality and inequality', () => {
+  it('handles date range matching for a single day and for multiple days', () => {
     const localColumns = [{ key: 'due', uidt: 'date' }];
     const localCard = { data: { due: '2026-01-10' } };
-    expect(matchesFilter(localCard, { column: 'due', operator: 'is equal', value: '2026-01-10' }, localColumns)).toBe(true);
-    expect(matchesFilter(localCard, { column: 'due', operator: 'is not equal', value: '2026-01-11' }, localColumns)).toBe(true);
+    // blank "to" filters a single day
+    expect(matchesFilter(localCard, { column: 'due', operator: 'range', value: JSON.stringify({ from: '2026-01-10', to: '' }) }, localColumns)).toBe(true);
+    expect(matchesFilter(localCard, { column: 'due', operator: 'range', value: JSON.stringify({ from: '2026-01-11', to: '' }) }, localColumns)).toBe(false);
+    // both bounds filter an inclusive range
+    expect(matchesFilter(localCard, { column: 'due', operator: 'range', value: JSON.stringify({ from: '2026-01-01', to: '2026-01-10' }) }, localColumns)).toBe(true);
+    // no "from" never matches
+    expect(matchesFilter(localCard, { column: 'due', operator: 'range', value: JSON.stringify({ from: '', to: '2026-01-31' }) }, localColumns)).toBe(false);
   });
 
   it('falls back to string comparison for unknown types', () => {
@@ -253,3 +258,19 @@ describe('filter helper utilities', () => {
   });
 });
 
+
+
+describe('applyFilters joins conditions from first to last', () => {
+  const columns = [{ key: 'a', type: 'number' }, { key: 'b', type: 'number' }];
+  const rows = [{ a: 1, b: 1 }];
+
+  it('a later OR can still match after an AND that failed', () => {
+    // (a > 5 AND b > 0) OR b < 10  ->  false OR true
+    const filters = [
+      { column: 'a', operator: 'greater than', value: '5' },
+      { column: 'b', operator: 'greater than', value: '0', logic: 'AND' },
+      { column: 'b', operator: 'less than', value: '10', logic: 'OR' },
+    ];
+    expect(applyFilters(rows, filters, columns)).toHaveLength(1);
+  });
+});

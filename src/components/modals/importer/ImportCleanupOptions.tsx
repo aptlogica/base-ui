@@ -13,6 +13,11 @@ export type ImportCleanupOptionsState = {
 type Props = {
   value: ImportCleanupOptionsState;
   onChange: (next: ImportCleanupOptionsState) => void;
+  /** The Multiple CSV review: whether the switches are the same for every table (the checkbox under the switches) */
+  scope?: {
+    all: boolean;
+    onChange: (all: boolean) => void;
+  };
 };
 
 const ToggleRow: React.FC<{
@@ -32,7 +37,7 @@ const ToggleRow: React.FC<{
   );
 };
 
-export const ImportCleanupOptions: React.FC<Props> = ({ value, onChange }) => {
+export const ImportCleanupOptions: React.FC<Props> = ({ value, onChange, scope }) => {
   return (
     <div className="pb-4 border-b">
       <div className="text-sm font-semibold text-primary">Clean & Map Data</div>
@@ -57,6 +62,19 @@ export const ImportCleanupOptions: React.FC<Props> = ({ value, onChange }) => {
           onToggle={() => onChange({ ...value, removeEmptyRows: !value.removeEmptyRows })}
         />
       </div>
+      {scope && (
+        <div className="mt-3 pt-3 border-t">
+          <label className="inline-flex items-center gap-2 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={scope.all}
+              onChange={(e) => scope.onChange(e.target.checked)}
+              className="checkbox-primary-brand"
+            />
+            <span className="text-sm text-primary">Apply Cleanup Settings to All Tables</span>
+          </label>
+        </div>
+      )}
     </div>
   );
 };

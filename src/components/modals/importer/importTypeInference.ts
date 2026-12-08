@@ -48,8 +48,43 @@ const isDateLike = (value: string): boolean => {
   return !Number.isNaN(parsed);
 };
 
-const isDateOnlyLike = (value: string): boolean => {
-  return /^\d{4}-\d{2}-\d{2}$/.test(value) || /^\d{2}\/\d{2}\/\d{4}$/.test(value);
+const validDay = (y: number, m: number, d: number): boolean => {
+  const t = new Date(Date.UTC(y, m - 1, d));
+  return t.getUTCFullYear() === y && t.getUTCMonth() === m - 1 && t.getUTCDate() === d;
+};
+
+/** A date the import reads as it is: YYYY-MM-DD, or DD/MM/YYYY (day first, as the server reads it), and a day that exists */
+const isStrictDate = (value: string): boolean => {
+  let m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (m) return validDay(+m[1], +m[2], +m[3]);
+  m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(value);
+  return !!m && validDay(+m[3], +m[2], +m[1]);
+};
+
+/** An ISO date and time, with or without a zone, on a day and a time that exist */
+const ISO_HEAD = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(.*)$/;
+const ISO_SECONDS = /^(?::(\d{2})(?:\.\d+)?)?/;
+const ISO_ZONE = /^(Z|[+-]\d{2}:?\d{2})?$/;
+/** What follows the minutes of an ISO time: optional seconds (with a fraction), then an optional zone */
+const isoTail = (rest: string): { second: string | undefined; zone: string | undefined } | null => {
+  const seconds = ISO_SECONDS.exec(rest);
+  const zone = seconds ? ISO_ZONE.exec(rest.slice(seconds[0].length)) : null;
+  return seconds && zone ? { second: seconds[1], zone: zone[1] } : null;
+};
+const isStrictDateTime = (value: string): boolean => {
+  const head = ISO_HEAD.exec(value);
+  const tail = head ? isoTail(head[6]) : null;
+  if (!head || !tail) return false;
+  const second = tail.second;
+  return validDay(+head[1], +head[2], +head[3]) && +head[4] < 24 && +head[5] < 60 && (second === undefined || +second < 60);
+};
+
+/** A time of day: 18:30, 18:30:05 or 6:30 PM */
+const isStrictTime = (value: string): boolean => {
+  let m = /^(\d{1,2}):(\d{2})(?::(\d{2}))?$/.exec(value);
+  if (m) return +m[1] < 24 && +m[2] < 60 && (m[3] === undefined || +m[3] < 60);
+  m = /^(\d{1,2}):(\d{2})(?::(\d{2}))? ?(AM|PM)$/i.exec(value);
+  return !!m && +m[1] >= 1 && +m[1] <= 12 && +m[2] < 60 && (m[3] === undefined || +m[3] < 60);
 };
 
 const includesAny = (name: string, terms: string[]): boolean => {
@@ -88,6 +123,20 @@ const TYPE_INFERENCE_RULES: TypeInferenceRule[] = [
     fieldType: FieldType.URL,
   },
   {
+    // the dates and times come before the phone rule: 2026-12-31 is made of digits and hyphens, so it would read as a phone
+    // number. They are guessed from the values alone, and only when every sample is one the import can read.
+    match: (_name, samples) => allSamplesMatch(samples, isStrictDate),
+    fieldType: FieldType.Date,
+  },
+  {
+    match: (_name, samples) => allSamplesMatch(samples, isStrictDateTime),
+    fieldType: FieldType.DateTime,
+  },
+  {
+    match: (_name, samples) => allSamplesMatch(samples, isStrictTime),
+    fieldType: FieldType.Time,
+  },
+  {
     match: (name, samples) => includesAny(name, ['phone', 'mobile']) || allSamplesMatch(samples, (value) => PHONE_RE.test(value)),
     fieldType: FieldType.PhoneNumber,
   },
@@ -99,7 +148,7 @@ const TYPE_INFERENCE_RULES: TypeInferenceRule[] = [
     fieldType: FieldType.Boolean,
   },
   {
-    match: (name, samples) => name.includes('date') || allSamplesMatch(samples, isDateOnlyLike),
+    match: (name, samples) => name.includes('date') && allSamplesMatch(samples, isDateLike),
     fieldType: FieldType.Date,
   },
   {
@@ -152,17 +201,5 @@ export const inferImportFieldType = (label: string, values: string[]): string =>
   return FieldType.Text;
 };
 
-export const inferImportDefaultValue = (fieldType: string): string => {
-  switch (fieldType) {
-    case FieldType.Boolean:
-      return 'false';
-    case FieldType.Number:
-    case FieldType.Decimal:
-    case FieldType.Currency:
-    case FieldType.Percent:
-    case FieldType.Year:
-      return '0';
-    default:
-      return '';
-  }
-};
+/** No column gets a default of its own: a default is only what the user types in the review */
+export const inferImportDefaultValue = (_fieldType: string): string => '';

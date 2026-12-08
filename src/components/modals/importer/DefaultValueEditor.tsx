@@ -13,7 +13,7 @@ type Props = {
 };
 
 const inputBase =
-  "field-component field-component-border field-component-focus h-10! rounded-xl! disabled:opacity-60 disabled:cursor-not-allowed";
+  "field-component field-component-border field-component-focus h-10! w-full! rounded-xl! disabled:opacity-60 disabled:cursor-not-allowed";
 
 export const DefaultValueEditor: React.FC<Props> = ({ fieldType, value, disabled = false, onChange }) => {
   const normalizedType = String(fieldType || '').trim();
@@ -39,46 +39,10 @@ export const DefaultValueEditor: React.FC<Props> = ({ fieldType, value, disabled
           className="checkbox-primary-brand"
           checked={checked}
           disabled={disabled}
-          onChange={(e) => onChange(e.target.checked ? 'true' : 'false')}
+          onChange={(e) => onChange(e.target.checked ? 'true' : '')}
         />
-        <span>Default: {checked ? 'true' : 'false'}</span>
+        <span>{checked ? 'Default: true' : 'Default value'}</span>
       </label>
-    );
-  }
-
-  if (normalizedType === FieldType.Date) {
-    return (
-      <input
-        type="date"
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        className={inputBase}
-        disabled={disabled}
-      />
-    );
-  }
-
-  if (normalizedType === FieldType.DateTime) {
-    return (
-      <input
-        type="datetime-local"
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        className={inputBase}
-        disabled={disabled}
-      />
-    );
-  }
-
-  if (normalizedType === FieldType.Time) {
-    return (
-      <input
-        type="time"
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        className={inputBase}
-        disabled={disabled}
-      />
     );
   }
 
@@ -92,14 +56,14 @@ export const DefaultValueEditor: React.FC<Props> = ({ fieldType, value, disabled
         min={normalizedType === FieldType.Rating ? '0' : undefined}
         max={normalizedType === FieldType.Rating ? '5' : undefined}
         onChange={(e) => onChange(e.target.value)}
-        placeholder={normalizedType === FieldType.Rating ? '0-5' : '0'}
+        placeholder="default value"
         className={inputBase}
         disabled={disabled}
       />
     );
   }
 
-  // Easy/default: plain string default.
+  // Easy/default: plain string default (dates and times are typed as text too, e.g. 2026-11-04, 2026-11-04T18:30, 18:30).
   return (
     <input
       type="text"

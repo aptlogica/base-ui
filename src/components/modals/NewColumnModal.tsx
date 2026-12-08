@@ -16,7 +16,7 @@ import { useNavigationStore } from '../../stores/navigationStore';
 import { useToast } from '../../components/common/Toast';
 import { checkFieldUsageInViews, checkCriticalFieldUsageInViews } from '../../utils/fieldUsageUtils';
 import { renderNewColumnConfigStep } from './NewColumnModalConfigStep';
-import { buildColumnPayload, buildFieldMeta, getUniqueColumnNameByUidt, isDuplicateFieldName, getBaseFormatDefaults } from './NewColumnModal.logic';
+import { buildColumnPayload, buildFieldMeta, getUniqueColumnNameByUidt, isDuplicateFieldName, getBaseFormatDefaults, getFieldNameLengthError, MAX_FIELD_NAME_LENGTH } from './NewColumnModal.logic';
 import { CHECK_DEFAULT_CONFLICT_MESSAGE, UNIQUE_DEFAULT_CONFLICT_MESSAGE, hasDefaultValue, keyHasDefaultConflict } from './constraints/constraintUtils';
 import { apiErrorMessage } from '../../utils/apiErrors';
 import { validateFormula } from '../../utils/formulaHelper';
@@ -397,6 +397,9 @@ export function NewColumnModal({ isOpen, onClose, onSave, initialValues, fields 
   const [selectedTableId, setSelectedTableId] = useState<string>('');
   const [selectedTable, setSelectedTable] = useState<any>(null);
   const [inverseTitle, setInverseTitle] = useState<string>('');
+  // too long for the database name: checked as it is typed, for a new field and for an edited one
+  const fieldNameLengthError = getFieldNameLengthError(fieldName);
+  const inverseTitleLengthError = getFieldNameLengthError(inverseTitle);
   // Column of the linked table this link shows for each linked record ('' = the first text column).
   // The field created on the other table is not asked for: it shows the Id column of this table.
   const [displayColumnId, setDisplayColumnId] = useState<string>('');
@@ -989,6 +992,9 @@ export function NewColumnModal({ isOpen, onClose, onSave, initialValues, fields 
       setFieldName(finalFieldName); // Optionally update the UI as well
     }
 
+    // the messages are already shown under the inputs
+    if (fieldNameLengthError || (selectedType?.key === 'links' && inverseTitleLengthError)) return;
+
     const currentId = initialValues?.id || initialValues?.key;
     const isDuplicate = isDuplicateFieldName({
       fieldName,
@@ -1357,10 +1363,13 @@ export function NewColumnModal({ isOpen, onClose, onSave, initialValues, fields 
 
   const renderTypeSelectionStep = () => step === 1 && (
             <>
+              <div className="relative mb-2">
               <input
                 ref={fieldNameInputRef}
-                className={`w-full px-3 py-2 bg-(--color-alpha-white) border border-(--color-border-primary) rounded-xl text-sm focus:outline-none focus:ring-1 focus:ring-(--color-focus-ring) text-(--text-color-primary) placeholder:text-(--color-text-placeholder) ${nameError ? "" : "mb-2"}`}
+                className={`w-full pl-3 py-2 bg-(--color-alpha-white) border border-(--color-border-primary) rounded-xl text-sm focus:outline-none focus:ring-1 focus:ring-(--color-focus-ring) text-(--text-color-primary) placeholder:text-(--color-text-placeholder) ${fieldNameLengthError || nameError ? "border-red-500" : ""}`}
                 placeholder="Enter Field name"
+                maxLength={MAX_FIELD_NAME_LENGTH}
+                style={{ paddingRight: 64 }}
                 value={fieldName}
                 onChange={e => {
                   const value = e?.target?.value;
@@ -1368,8 +1377,12 @@ export function NewColumnModal({ isOpen, onClose, onSave, initialValues, fields 
                   setFieldName(capitalized);
                 }}
               />
-              {nameError && (
-                <div className="text-red-500 text-xs mb-2 mt-1">{nameError}</div>
+                <span className={`pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[11px] tabular-nums ${fieldNameLengthError ? 'text-red-500 font-semibold' : 'text-gray-500'}`}>
+                  {fieldName.length}/{MAX_FIELD_NAME_LENGTH}
+                </span>
+              </div>
+              {(fieldNameLengthError || nameError) && (
+                <div className="text-red-500 text-xs mb-2">{fieldNameLengthError || nameError}</div>
               )}
               <div className="mb-0">
                 <div className="relative">
@@ -1407,18 +1420,25 @@ export function NewColumnModal({ isOpen, onClose, onSave, initialValues, fields 
           );
   const renderFieldConfigStep = () => step === 2 && selectedType && (
             <>
+              <div className="relative mb-2">
               <input
                 ref={fieldNameInputRef}
-                className={`w-full px-3 py-2 bg-(--color-alpha-white) border border-(--color-border-primary) rounded-xl text-sm focus:outline-none focus:ring-1 focus:ring-(--color-focus-ring) text-(--text-color-primary) placeholder:text-(--color-text-placeholder) ${nameError ? "" : "mb-2"}`}
+                className={`w-full pl-3 py-2 bg-(--color-alpha-white) border border-(--color-border-primary) rounded-xl text-sm focus:outline-none focus:ring-1 focus:ring-(--color-focus-ring) text-(--text-color-primary) placeholder:text-(--color-text-placeholder) ${fieldNameLengthError || nameError ? "border-red-500" : ""}`}
                 placeholder="Enter Field name"
+                maxLength={MAX_FIELD_NAME_LENGTH}
+                style={{ paddingRight: 64 }}
                 value={fieldName}
                 onChange={e => {
                   const value = e?.target?.value;
                   const capitalized = value?.charAt(0)?.toUpperCase() + value?.slice(1);
                   setFieldName(capitalized);
                 }}/>
-              <div className={`text-red-500 text-xs mt-1 transition-all duration-300 ease-in-out ${nameError ? 'opacity-100 max-h-6 mb-2' : 'opacity-0 max-h-0 overflow-hidden'}`}>
-                {nameError}
+                <span className={`pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[11px] tabular-nums ${fieldNameLengthError ? 'text-red-500 font-semibold' : 'text-gray-500'}`}>
+                  {fieldName.length}/{MAX_FIELD_NAME_LENGTH}
+                </span>
+              </div>
+              <div className={`text-red-500 text-xs transition-all duration-300 ease-in-out ${fieldNameLengthError || nameError ? 'opacity-100 max-h-16 mb-2' : 'opacity-0 max-h-0 overflow-hidden'}`}>
+                {fieldNameLengthError || nameError}
               </div>
 
               {/* Custom field type dropdown - preserves FIELD_TYPES order (not alphabetical) */}

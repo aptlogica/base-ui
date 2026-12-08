@@ -84,17 +84,18 @@ describe('DefaultValueEditor', () => {
 
       await user.click(screen.getByRole('checkbox'));
 
-      expect(mockOnChange).toHaveBeenCalledWith('false');
+      // unticking leaves no default (nothing is stored)
+      expect(mockOnChange).toHaveBeenCalledWith('');
     });
   });
 
   describe('Date field type', () => {
-    it('should render date input for date field type', () => {
+    it('should render a plain text input for date field type', () => {
       render(
         <DefaultValueEditor fieldType={FieldType.Date} value="2024-01-15" onChange={mockOnChange} />
       );
 
-      expect(screen.getByDisplayValue('2024-01-15')).toHaveAttribute('type', 'date');
+      expect(screen.getByDisplayValue('2024-01-15')).toHaveAttribute('type', 'text');
     });
 
     it('should call onChange when date value changes', async () => {
@@ -110,7 +111,7 @@ describe('DefaultValueEditor', () => {
   });
 
   describe('DateTime field type', () => {
-    it('should render datetime-local input for datetime field type', () => {
+    it('should render a plain text input for datetime field type', () => {
       render(
         <DefaultValueEditor
           fieldType={FieldType.DateTime}
@@ -119,17 +120,17 @@ describe('DefaultValueEditor', () => {
         />
       );
 
-      expect(screen.getByDisplayValue('2024-01-15T10:30')).toHaveAttribute('type', 'datetime-local');
+      expect(screen.getByDisplayValue('2024-01-15T10:30')).toHaveAttribute('type', 'text');
     });
   });
 
   describe('Time field type', () => {
-    it('should render time input for time field type', () => {
+    it('should render a plain text input for time field type', () => {
       render(
         <DefaultValueEditor fieldType={FieldType.Time} value="14:30" onChange={mockOnChange} />
       );
 
-      expect(screen.getByDisplayValue('14:30')).toHaveAttribute('type', 'time');
+      expect(screen.getByDisplayValue('14:30')).toHaveAttribute('type', 'text');
     });
   });
 
@@ -190,7 +191,7 @@ describe('DefaultValueEditor', () => {
         <DefaultValueEditor fieldType={FieldType.Number} value="" onChange={mockOnChange} />
       );
 
-      await user.type(screen.getByPlaceholderText('0'), '7');
+      await user.type(screen.getByPlaceholderText('default value'), '7');
 
       expect(mockOnChange).toHaveBeenCalled();
     });

@@ -4,16 +4,19 @@
 // Support: support@aptlogica.com | support@serenibase.com
 /* eslint-disable sonarjs/cognitive-complexity */
 import React, { useState, useRef, useEffect } from 'react';
-import { Upload, X, Loader2, FileText } from 'lucide-react';
+import { Upload, X, Loader2, FileText, ArrowLeft } from 'lucide-react';
 import { useToast } from '../common/Toast';
 import { validateTableName } from '../../utils/nameValidation';
 import type { ImportColumnMapping, ImportPreview, ImportPayload } from './importer/ImportTypes';
+import { findColumnTitleProblem } from './importer/importColumnTitle';
 import { ImportColumnMapper } from './importer/ImportColumnMapper';
 import { ImportDataPreviewGrid } from './importer/ImportDataPreviewGrid';
+import { CSV_DIALOG_SIZE, CSV_IMPORT_SUBTITLE, CSV_IMPORT_TITLE } from './importer/CsvModeRadio';
 import { ImportCleanupOptions } from './importer/ImportCleanupOptions';
 import type { ImportCleanupOptionsState } from './importer/ImportCleanupOptions';
-import { avoidSystemColumnTitle, buildImportPreview, buildInitialMappings } from './importer/importPreviewBuilder';
-import { getImportFieldMeta, normalizeImportFieldType } from './importer/importFieldConfig';
+import { buildImportPreview, buildInitialMappings } from './importer/importPreviewBuilder';
+import { buildImportPayload } from './importer/importPayload';
+import { formatFileSizeKb } from './importer/importFileSize';
 import { useImportData } from '../../hooks/useApi';
 import { useLocation, useNavigate } from 'react-router-dom';
 
@@ -25,6 +28,10 @@ interface ImportModalProps {
   baseId?: string; // Optional: required from sidebar, optional from home page
   workspaceId: string;
   existingTables?: any[];
+  /** Optional: shown under the header on the first step (the CSV Single / Multiple radio). Not shown on the review step. */
+  modeSwitcher?: React.ReactNode;
+  /** Optional: shows a back arrow on the first step, to go back to the choice of what to import */
+  onBack?: () => void;
 }
 
 const IMPORT_CONFIG = {
@@ -81,51 +88,6 @@ const getFileUploadStateClass = (isDragOver: boolean, fileError: string | null, 
 
 type ImportUiStep = 'select' | 'review';
 
-const normalizeDefaultValue = (fieldType: string, value: string): string => {
-  const normalizedType = normalizeImportFieldType(fieldType);
-
-  if (normalizedType === 'boolean') {
-    return value === 'true' || value === '1' || value.toLowerCase() === 'yes' ? 'true' : 'false';
-  }
-
-  if (normalizedType === 'rating') {
-    const parsed = Number.parseInt(value, 10);
-    return Number.isFinite(parsed) ? String(Math.max(0, Math.min(parsed, 5))) : '0';
-  }
-
-  return value;
-};
-
-const buildFieldMeta = (fieldType: string, defaultValue: string): Record<string, unknown> => {
-  const normalizedType = normalizeImportFieldType(fieldType);
-  const baseMeta = { ...getImportFieldMeta(normalizedType) };
-
-  if (normalizedType === 'boolean') {
-    return {
-      ...baseMeta,
-      defaultValue: defaultValue === 'true',
-    };
-  }
-
-  if (normalizedType === 'rating') {
-    const parsed = Number.parseInt(defaultValue, 10);
-    return {
-      ...baseMeta,
-      ratingDefault: Number.isFinite(parsed) ? Math.max(0, Math.min(parsed, 5)) : 0,
-    };
-  }
-
-  // Add default value to meta for all other field types
-  if (defaultValue) {
-    return {
-      ...baseMeta,
-      defaultValue,
-    };
-  }
-
-  return baseMeta;
-};
-
 export const ImportModal: React.FC<ImportModalProps> = ({
   isOpen,
   onClose,
@@ -134,6 +96,8 @@ export const ImportModal: React.FC<ImportModalProps> = ({
   baseId: _baseId,
   workspaceId,
   existingTables = [],
+  modeSwitcher,
+  onBack,
 }) => {
   const [uiStep, setUiStep] = useState<ImportUiStep>('select');
   const [title, setTitle] = useState('');
@@ -204,27 +168,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
     }
   }, [isOpen]);
 
-  const buildImportPayload = (): ImportPayload => {
-    const includedColumns = preview?.columns.filter((column) => mappings[column.key]?.include !== false) || [];
-
-    return {
-      settings: {
-        remove_duplicate_records: cleanupOptions.removeDuplicateRecords,
-        trim_extra_spaces: cleanupOptions.trimExtraSpaces,
-        remove_empty_rows: cleanupOptions.removeEmptyRows,
-      },
-      columns: includedColumns.map((column) => {
-        const mapping = mappings[column.key];
-        const fieldType = normalizeImportFieldType(mapping?.fieldType || 'text');
-        return {
-          column_name: column.label,
-          title: avoidSystemColumnTitle(mapping?.sourceName || column.label),
-          uidt: fieldType,
-          meta: buildFieldMeta(fieldType, normalizeDefaultValue(fieldType, mapping?.defaultValue || '')),
-        };
-      }),
-    };
-  };
+  const buildPayload = (): ImportPayload => buildImportPayload(preview, mappings, cleanupOptions);
 
   const formatFileSize = (bytes: number): string => {
     if (bytes === 0) return '0 Bytes';
@@ -352,8 +296,14 @@ export const ImportModal: React.FC<ImportModalProps> = ({
       return;
     }
 
+    const titleProblem = findColumnTitleProblem(preview, mappings);
+    if (titleProblem) {
+      setError(titleProblem);
+      return;
+    }
+
     try {
-      const payload = buildImportPayload();
+      const payload = buildPayload();
       if (isSubmittingRef.current || isSubmitting || importTableMutation.isPending) {
         return;
       }
@@ -441,10 +391,23 @@ export const ImportModal: React.FC<ImportModalProps> = ({
   if (!isOpen) return null;
 
   const fileUploadStateClass = getFileUploadStateClass(isDragOver, fileError, selectedFile);
+  // In the CSV Single / Multiple dialog the first step is as small as the zip popup, so switching the radio does not resize it
+  const compact = !!modeSwitcher && uiStep === 'select';
+  // The review has one fixed size, so unchecking columns (a narrower table) does not make the dialog shrink
+  const reviewing = uiStep === 'review';
+  let dialogSizeClass = 'max-w-[94vw]';
+  if (compact) dialogSizeClass = CSV_DIALOG_SIZE;
+  else if (reviewing) dialogSizeClass = 'w-[94vw] max-w-[1500px] h-[90vh]';
+  let headerTitle = `Import ${config.label}`;
+  let headerSubtitle = `Upload your ${config.label} file to create a new table`;
+  if (compact) {
+    headerTitle = CSV_IMPORT_TITLE;
+    headerSubtitle = CSV_IMPORT_SUBTITLE;
+  }
 
   return (
     <div // NOSONAR
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/[0.169] backdrop-blur-sm transition-all duration-200 p-4"
+      className="bg-modal-backdrop"
       onKeyDown={handleKeyDown}
     >
       <button
@@ -457,13 +420,20 @@ export const ImportModal: React.FC<ImportModalProps> = ({
         }}
       />
       <div // NOSONAR
-        className="bg-(--color-card) border border-(--color-border-primary) rounded-xl shadow-2xl max-w-[94vw] max-h-[94vh] flex flex-col relative overflow-hidden transform transition-all duration-200"
+        // its own key per step: going between the steps builds a new box, so the dialog does not slowly grow or shrink
+        key={reviewing ? 'review-step' : 'select-step'}
+        className={`bg-(--color-card) border border-(--color-border-primary) rounded-xl shadow-2xl ${dialogSizeClass} max-h-[94vh] flex flex-col relative overflow-hidden transform transition-all duration-200`}
         onClick={(e) => e.stopPropagation()}
         onKeyDown={(e) => e.stopPropagation()}
       >
         {/* Header */}
         <div className="flex items-center justify-between p-4 border-b shrink-0">
           <div className="flex items-center gap-3 min-w-0">
+            {onBack && uiStep === 'select' && !isImporting && (
+              <button type="button" onClick={onBack} className="w-8 h-8 rounded-xl hover:bg-gray-100 flex items-center justify-center shrink-0 cursor-pointer" aria-label="Back to import types" title="Back">
+                <ArrowLeft className="text-gray-500 h-5 w-5" />
+              </button>
+            )}
             <div className="w-10 h-10 bg-brand-100 text-brand-800 rounded-xl flex items-center justify-center shrink-0">
               <Upload className="text-green-600 h-5 w-5" />
             </div>
@@ -471,12 +441,12 @@ export const ImportModal: React.FC<ImportModalProps> = ({
               <h2 className="text-xl font-semibold text-primary truncate">
                 {uiStep === 'review'
                   ? 'Review and clean your data'
-                  : `Import ${config.label}`}
+                  : headerTitle}
               </h2>
               <p className="text-sm text-secondary truncate">
                 {uiStep === 'review'
                   ? 'Check your data preview, choose which columns to import, and fix any columns before continuing.'
-                  : `Upload your ${config.label} file to create a new table`}
+                  : headerSubtitle}
               </p>
             </div>
           </div>
@@ -493,6 +463,8 @@ export const ImportModal: React.FC<ImportModalProps> = ({
           </button>
         </div>
 
+        {modeSwitcher && uiStep === 'select' && !isImporting && <div className="px-4 pt-4 shrink-0">{modeSwitcher}</div>}
+
         {/* Scrollable Content Area */}
         <form
           id="import-form"
@@ -502,12 +474,12 @@ export const ImportModal: React.FC<ImportModalProps> = ({
               : 'overflow-y-auto overflow-x-hidden'
             }`}
         >
-          <div className={uiStep === 'review' ? 'flex-1 grid grid-cols-1 gap-6 lg:gap-0 lg:min-h-0 lg:grid-cols-[44%_56%]' : 'p-4 flex flex-col gap-y-4 overflow-y-auto overflow-x-hidden'}>
+          <div className={uiStep === 'review' ? 'flex-1 grid grid-cols-1 gap-6 lg:gap-0 lg:min-h-0 lg:grid-cols-[44%_56%] lg:grid-rows-[minmax(0,1fr)]' : 'p-4 flex flex-col gap-y-4 overflow-y-auto overflow-x-hidden'}>
             {uiStep === 'review' ? (
               <>
                 {/* Left: Column Mapping + Cleanup - independently scrollable */}
-                <div className="p-6 relative z-10 bg-(--color-card) lg:min-h-0 lg:overflow-y-auto lg:overflow-x-hidden lg:border-r">
-                  <ImportCleanupOptions value={cleanupOptions} onChange={setCleanupOptions} />
+                <div className="p-6 relative z-10 bg-(--color-card) flex flex-col lg:min-h-0 lg:overflow-hidden lg:border-r">
+                  <div className="shrink-0"><ImportCleanupOptions value={cleanupOptions} onChange={setCleanupOptions} /></div>
                   {preview ? (
                     <ImportColumnMapper
                       preview={preview}
@@ -531,14 +503,14 @@ export const ImportModal: React.FC<ImportModalProps> = ({
                 </div>
 
                 {/* Right: Preview - independently scrollable */}
-                <div className="p-6 relative z-0 bg-(--color-card) border-t lg:border-t-0 lg:min-h-0 lg:overflow-y-auto lg:overflow-x-hidden">
+                <div className="p-6 relative z-0 bg-(--color-card) border-t lg:border-t-0 min-h-0 flex flex-col overflow-hidden">
                   {preview ? (
                     <ImportDataPreviewGrid
                       preview={preview}
                       mappings={mappings}
                       removeDuplicateRecords={cleanupOptions.removeDuplicateRecords}
                       removeEmptyRows={cleanupOptions.removeEmptyRows}
-
+                      fillHeight
                     />
                   ) : (
                     <div className="border rounded-xl bg-card p-4 text-sm text-secondary">Loading preview...</div>
@@ -554,7 +526,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
                   </label>
                   <div //NOSONAR
                     id="file-upload-input"
-                    className={`border-2 border-dashed rounded-xl p-8 min-w-[40vw] min-h-[40vh] flex items-center justify-center text-center transition-colors cursor-pointer ${fileUploadStateClass}`}
+                    className={`border-2 border-dashed rounded-xl p-8 ${compact ? 'min-h-[200px]' : 'min-w-[40vw] min-h-[40vh]'} flex items-center justify-center text-center transition-colors cursor-pointer ${fileUploadStateClass}`}
                     onDrop={handleDrop}
                     onDragOver={handleDragOver}
                     onDragLeave={handleDragLeave}
@@ -583,7 +555,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
                         </div>
                         <div className="flex flex-col gap-y-1">
                           <div className="text-sm font-semibold text-primary">{selectedFile.name}</div>
-                          <div className="text-xs text-secondary">{formatFileSize(selectedFile.size)}</div>
+                          <div className="text-xs text-secondary">{formatFileSizeKb(selectedFile.size)}</div>
                         </div>
                         <button
                           type="button"

@@ -21,29 +21,51 @@ interface ImportOption {
 
 const IMPORT_OPTIONS: ImportOption[] = [
   {
+    id: 'sbase',
+    label: 'Sereni Base',
+    description: 'Import a .zip exported from Sereni Base',
+    iconPath: '/assets/sereni-logo.svg',
+    bgColor: 'bg-white',
+  },
+  {
     id: 'csv',
     label: 'CSV',
+    description: 'Import one CSV file, or a .zip of several',
     iconPath: '/assets/csv.png',
     bgColor: 'bg-white',
   },
   {
-    id: 'excel',
+    id: 'xlsxbase',
     label: 'Excel',
+    description: 'Import a .zip of Excel files, or one .xlsx file',
     iconPath: '/assets/docx.png', // Using docx icon as placeholder for Excel
     bgColor: 'bg-white',
   },
+  {
+    id: 'jsonbase',
+    label: 'JSON',
+    description: 'Import a .zip of JSON files, or one .json file',
+    iconPath: '/assets/json.png',
+    bgColor: 'bg-white',
+  },
+  // {
+  //   id: 'excel',
+  //   label: 'Excel',
+  //   iconPath: '/assets/docx.png', // Using docx icon as placeholder for Excel
+  //   bgColor: 'bg-white',
+  // },
   {
     id: 'sql',
     label: 'SQL',
     iconPath: '/assets/sql.png',
     bgColor: 'bg-white',
   },
-  {
-    id: 'json',
-    label: 'Json',
-    iconPath: '/assets/json.png',
-    bgColor: 'bg-white',
-  },
+  // {
+  //   id: 'json',
+  //   label: 'Json',
+  //   iconPath: '/assets/json.png',
+  //   bgColor: 'bg-white',
+  // },
 ];
 
 const OPTIONAL_IMPORT_OPTIONS: ImportOption[] = [
@@ -75,14 +97,14 @@ export const ImportDataModal: React.FC<ImportDataModalProps> = ({
   };
 
   const handleOptionClick = (optionId: string) => {
-    // Only allow CSV to be clicked
-    if (optionId !== 'csv') return;
+    // Only CSV, Sereni Base, Sereni Base CSV, Sereni Base Excel and Sereni Base JSON can be clicked
+    if (isOptionDisabled(optionId)) return;
     onSelectImportType(optionId);
     onClose();
   };
 
   const isOptionDisabled = (optionId: string) => {
-    return optionId !== 'csv';
+    return optionId !== 'csv' && optionId !== 'sbase' && optionId !== 'csvzip' && optionId !== 'xlsxbase' && optionId !== 'jsonbase';
   };
 
   if (!isOpen) return null;
