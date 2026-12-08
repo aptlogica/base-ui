@@ -202,9 +202,8 @@ export const DateRangePicker: React.FC<DateRangePickerProps> = ({
       </div>
 
       {isOpen && position && createPortal(
-        <div
+        <div //NOSONAR - container only stops event propagation out of the portal
           ref={panelRef}
-          role="presentation"
           className="fixed z-[9999] bg-background border border-gray-200 rounded-xl shadow-lg flex"
           style={{ top: position.top, left: position.left }}
           onClick={(e) => e.stopPropagation()}
