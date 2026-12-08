@@ -294,7 +294,7 @@ describe('FilterPopover', () => {
   });
 
   describe('Column availability controls', () => {
-    it('disables Add filter button when no unused columns remain', async () => {
+    it('keeps Add filter button enabled when no unused columns remain (OR can reuse fields)', async () => {
       render(
         <FilterPopover
           columns={[defaultColumns[0]]}
@@ -306,7 +306,27 @@ describe('FilterPopover', () => {
       );
       await userEvent.click(screen.getByRole('button', { name: /Filter/i }));
       const addButton = screen.getByRole('button', { name: /Add filter/i });
-      expect(addButton).toBeDisabled();
+      expect(addButton).toBeEnabled();
+    });
+
+    it('shows already used columns in new filter dropdown when logic is OR', async () => {
+      render(
+        <FilterPopover
+          columns={defaultColumns}
+          filters={[{ column: 'name', operator: 'is equal', value: 'x', logic: 'AND' }]}
+          onAddFilter={mockOnAddFilter}
+          onRemoveFilter={mockOnRemoveFilter}
+          onUpdateFilter={mockOnUpdateFilter}
+        />
+      );
+      await userEvent.click(screen.getByRole('button', { name: /Filter/i }));
+      await userEvent.click(screen.getByRole('button', { name: /Add filter/i }));
+      await userEvent.click(screen.getByRole('button', { name: /^AND/ }));
+      await userEvent.click(screen.getByRole('button', { name: 'OR' }));
+      await userEvent.click(screen.getByRole('button', { name: /Select field/i }));
+      const dropdownScope = within(screen.getByTestId('filter-new-field-options'));
+      expect(dropdownScope.getByText('Name')).toBeInTheDocument();
+      expect(dropdownScope.getByText('Count')).toBeInTheDocument();
     });
 
     it('hides already used columns in new filter dropdown', async () => {
