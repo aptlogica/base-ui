@@ -91,10 +91,7 @@ export const DateRangePicker: React.FC<DateRangePickerProps> = ({
   };
 
   const handleDayClick = (iso: string) => {
-    if (!draftFrom || draftTo) {
-      setDraftFrom(iso);
-      setDraftTo('');
-    } else if (iso < draftFrom) {
+    if (!draftFrom || draftTo || iso < draftFrom) {
       setDraftFrom(iso);
       setDraftTo('');
     } else {
@@ -172,9 +169,12 @@ export const DateRangePicker: React.FC<DateRangePickerProps> = ({
     );
   };
 
-  const displayLabel = value.from
-    ? (value.to && value.to !== value.from ? `${formatDisplay(value.from)} – ${formatDisplay(value.to)}` : formatDisplay(value.from))
-    : placeholder;
+  let displayLabel = placeholder;
+  if (value.from) {
+    displayLabel = value.to && value.to !== value.from
+      ? `${formatDisplay(value.from)} – ${formatDisplay(value.to)}`
+      : formatDisplay(value.from);
+  }
 
   return (
     <div className="relative w-full">
@@ -204,6 +204,7 @@ export const DateRangePicker: React.FC<DateRangePickerProps> = ({
       {isOpen && position && createPortal(
         <div
           ref={panelRef}
+          role="presentation"
           className="fixed z-[9999] bg-background border border-gray-200 rounded-xl shadow-lg flex"
           style={{ top: position.top, left: position.left }}
           onClick={(e) => e.stopPropagation()}
