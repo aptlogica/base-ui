@@ -506,7 +506,7 @@ describe('ImportSbaseModal shows what a csv import skipped', () => {
     fireEvent.click(screen.getByText(/View data import log/));
     expect(download).toHaveBeenCalledTimes(1);
     expect(download.mock.calls[0][0]).toContain('Orders.csv, line 3');
-    expect(download.mock.calls[0][1]).toMatch(/\.txt$/);
+    expect(download.mock.calls[0][1]).toMatch(/\.log$/);
   });
 
   it('a log with only warnings (no row was left out) still has the link', async () => {
@@ -679,7 +679,7 @@ describe('ImportSbaseModal when the import fails', () => {
     expect(text).toContain('Import Issues Report');
     expect(text).toContain('Format: Sereni Base      File: Sales.sbase.zip');
     expect(text).toContain('ERROR:\nthe zip has no base.sbase.json');
-    expect(name).toMatch(/\.txt$/);
+    expect(name).toMatch(/\.log$/);
   });
 
   it('lists the first three problems and counts the rest, and the log has them all', async () => {
