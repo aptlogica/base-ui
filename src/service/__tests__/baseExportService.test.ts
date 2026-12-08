@@ -222,12 +222,12 @@ describe('importBaseFromSbase', () => {
 describe('downloadImportLog', () => {
   it('saves the log text under the name the server gives, or a default name', async () => {
     const names = recordDownloads();
-    m.downloadLog.mockResolvedValueOnce({ text: 'Import Issues Report', fileName: 'Sales_import_error_rows_report.txt' });
+    m.downloadLog.mockResolvedValueOnce({ text: 'Import Issues Report', fileName: 'import_error_rows_report.log' });
     await downloadImportLog('j1');
     m.downloadLog.mockResolvedValueOnce({ text: 'x' });
     await downloadImportLog('j1');
     expect(m.downloadLog).toHaveBeenCalledWith('j1');
-    expect(names).toEqual(['Sales_import_error_rows_report.txt', 'import_error_rows_report.txt']);
+    expect(names).toEqual(['import_error_rows_report.log', 'import_error_rows_report.log']);
   });
 
   it('says so when the log is not there', async () => {

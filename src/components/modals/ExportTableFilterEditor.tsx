@@ -41,6 +41,15 @@ const operatorsOf = (uidt: string) => FIELD_TYPE_OPERATORS[uidt] || FIELD_TYPE_O
 export const ExportTableFilterEditor: React.FC<ExportTableFilterEditorProps> = ({ fields, conditions, onChange }) => {
   const [openMenu, setOpenMenu] = useState<OpenMenu>(null);
   const rootRef = useRef<HTMLDivElement>(null);
+  // one id for each row, kept in step with the list, so a row keeps its own state when another row is removed
+  const rowIds = useRef<string[]>([]);
+  const lastRowId = useRef(0);
+  while (rowIds.current.length < conditions.length) {
+    lastRowId.current += 1;
+    rowIds.current.push(`condition-${lastRowId.current}`);
+  }
+  rowIds.current.length = conditions.length;
+  const rows = conditions.map((cond, position) => ({ cond, id: rowIds.current[position] }));
 
   // a menu closes when the user clicks anywhere else
   useEffect(() => {
@@ -67,6 +76,7 @@ export const ExportTableFilterEditor: React.FC<ExportTableFilterEditorProps> = (
 
   const remove = (index: number) => {
     setOpenMenu(null);
+    rowIds.current.splice(index, 1);
     onChange(conditions.filter((_, i) => i !== index));
   };
 
@@ -151,13 +161,13 @@ export const ExportTableFilterEditor: React.FC<ExportTableFilterEditorProps> = (
 
   return (
     <div ref={rootRef} className="min-w-0 bg-background border border-gray-200 rounded-xl p-4">
-      {conditions.map((cond, index) => {
+      {rows.map(({ cond, id }, index) => {
         const field = fields.find((f) => f.id === cond.column) || fields[0];
         if (!field) return null;
         const operators = operatorsOf(field.uidt);
         const logic = cond.logic || 'AND';
         return (
-          <div key={index} className="flex items-center gap-2 mb-3">
+          <div key={id} className="flex items-center gap-2 mb-3">
             {/* Where / AND / OR */}
             <div className="relative shrink-0">
               {index === 0 ? (

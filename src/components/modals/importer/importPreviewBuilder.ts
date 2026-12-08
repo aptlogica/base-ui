@@ -227,10 +227,21 @@ type StreamingOptions = {
 const hashText = (text: string): number => {
   let h1 = 0xdeadbeef;
   let h2 = 0x41c6ce57;
+  const mix = (unit: number) => {
+    h1 = Math.imul(h1 ^ unit, 2654435761);
+    h2 = Math.imul(h2 ^ unit, 1597334677);
+  };
   for (let i = 0; i < text.length; i++) {
-    const ch = text.charCodeAt(i);
-    h1 = Math.imul(h1 ^ ch, 2654435761);
-    h2 = Math.imul(h2 ^ ch, 1597334677);
+    const point = text.codePointAt(i) ?? 0;
+    if (point > 0xffff) {
+      // a character outside the basic plane is mixed as its two UTF-16 units, as before
+      const offset = point - 0x10000;
+      mix(0xd800 + (offset >> 10));
+      mix(0xdc00 + (offset & 0x3ff));
+      i++;
+    } else {
+      mix(point);
+    }
   }
   h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
   h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);

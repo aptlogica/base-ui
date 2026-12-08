@@ -255,7 +255,7 @@ export async function downloadImportLog(jobId: string): Promise<void> {
   } catch (e) {
     throw new Error(messageOf(e, 'The error log could not be downloaded'));
   }
-  downloadTextContent(log.text, log.fileName || 'import_error_rows_report.txt');
+  downloadTextContent(log.text, log.fileName || 'import_error_rows_report.log');
 }
 
 /**

@@ -84,7 +84,7 @@ export const ImportSuccessModal: React.FC<Props> = ({ open, summary, onClose, on
   const handleDownloadImportLog = () => {
     const textContent = summary.errorRowsFileContent?.trim();
     if (textContent) {
-      downloadTextContent(textContent, 'import_error_rows_report.txt');
+      downloadTextContent(textContent, 'import_error_rows_report.log');
       return;
     }
 
