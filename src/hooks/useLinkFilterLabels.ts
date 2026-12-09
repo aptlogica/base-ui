@@ -23,8 +23,10 @@ const parseMeta = (meta: unknown): Record<string, any> => {
 
 // A part of a key as text; a part that is itself an object is written as JSON, not as "[object Object]"
 const keyPart = (part: unknown): string => {
+  if (typeof part === 'string') return part;
+  if (typeof part === 'number' || typeof part === 'boolean' || typeof part === 'bigint') return String(part);
   if (part === null || part === undefined) return '';
-  return typeof part === 'object' ? JSON.stringify(part) : String(part);
+  return JSON.stringify(part) ?? '';
 };
 
 // The text of a linked row that is not in the linked table (yet): its key, a composite key as its parts joined

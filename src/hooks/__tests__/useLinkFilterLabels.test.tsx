@@ -76,6 +76,13 @@ describe('useLinkFilterLabels', () => {
     expect(result.current.owner([{ a: 'x', b: 'y' }])).toEqual(['x / y']);
   });
 
+  it('writes the parts of a key as text: numbers, booleans, empty parts, and a part that is an object as JSON', () => {
+    const { result } = renderHook(() => useLinkFilterLabels([linkColumn()], [{ column: 'owner' }]), { wrapper });
+    expect(result.current.owner([{ a: 1, b: true, c: null }])).toEqual(['1 / true / ']);
+    expect(result.current.owner([{ a: { n: 1 }, b: [1, 2] }])).toEqual(['{"n":1} / [1,2]']);
+    expect(result.current.owner([{ a: () => 1 }])).toEqual(['']);
+  });
+
   it('copes with missing columns and filters', () => {
     const { result } = renderHook(() => useLinkFilterLabels(undefined as unknown as any[], undefined as unknown as any[]), { wrapper });
     expect(result.current).toEqual({});
