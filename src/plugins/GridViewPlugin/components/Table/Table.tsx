@@ -30,6 +30,7 @@ import { useToast } from '../../../../components/common/Toast';
 import { apiErrorMessage } from '../../../../utils/apiErrors';
 import { sortRowsByDataKey } from '../../../../utils/sortUtils';
 import { applyFilters } from '../../../../utils/filterUtils';
+import { useLinkFilterLabels } from '../../../../hooks/useLinkFilterLabels';
 import { formatCompactNumber } from '../../../../utils/helpers';
 const NewColumnModal = lazy(() =>
   import('../../../../components/modals/NewColumnModal').then(m => ({ default: m.NewColumnModal }))
@@ -620,6 +621,9 @@ export const Table: React.FC<TableProps> = ({
     return visibleColumns.map(c => ({ key: c.key, type: String(c.type) }));
   }, [visibleColumns]);
 
+  // The text of the linked rows, for the filters on link fields
+  const linkFilterLabels = useLinkFilterLabels(columns, realTimeFilter ? [...viewConfigState.filters, realTimeFilter] : viewConfigState.filters);
+
   // This ensures filters/search work on entire dataset, not just loaded page
   const filteredAndSortedData = useMemo(() => {
     // Start with ALL records (full dataset from backend)
@@ -642,7 +646,7 @@ export const Table: React.FC<TableProps> = ({
 
     // Apply all filters at once
     if (allFilters.length > 0) {
-      result = applyFilters(result, allFilters, columns);
+      result = applyFilters(result, allFilters, columns, linkFilterLabels);
     }
 
     // Apply sorting using shared util for consistency
@@ -660,6 +664,7 @@ export const Table: React.FC<TableProps> = ({
     selectedSearchField,
     columns,
     realTimeFilter,
+    linkFilterLabels,
     minimalColumnsForSorting // Memoized columns for sorting
   ]);
 
@@ -1419,6 +1424,7 @@ export const Table: React.FC<TableProps> = ({
                 />
               )}
               <FilterPopover
+                allowLinkFilters
                 columns={columns}
                 filters={viewConfigState.filters}
                 onAddFilter={handleAddFilter}

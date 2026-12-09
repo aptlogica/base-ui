@@ -4,10 +4,11 @@
 // Support: support@aptlogica.com | support@serenibase.com
 import React, { useEffect, useRef, useState } from 'react';
 import { Check, ChevronDown, Plus, Trash2 } from 'lucide-react';
-import { FIELD_TYPE_OPERATORS, getDefaultOperator, operatorRequiresValue, parseMultiSelectValue } from '../../utils/filterUtils';
+import { FIELD_TYPE_OPERATORS, getDefaultOperator, normalizeDateRangeValue, operatorRequiresValue, parseDateRangeValue, parseMultiSelectValue } from '../../utils/filterUtils';
 import { FieldSelectDropdown } from '../shared/table/FieldSelectDropdown';
-import { DateField } from '../common/Fields/DateField';
+import { DateRangePicker } from '../common/Fields/DateRangePicker';
 import { MultiSelect, SingleSelect, Time } from '../common/Fields';
+import { LinkFilterValue } from '../shared/table/LinkFilterValue';
 import type { ExportFieldInfo, ExportFilterCondition } from '../../service/baseExportService';
 
 interface ExportTableFilterEditorProps {
@@ -119,15 +120,13 @@ export const ExportTableFilterEditor: React.FC<ExportTableFilterEditorProps> = (
       );
     }
     if (field.uidt === 'date') {
+      // like the filter of a table view: a range of days, inclusive, one day when the end is left blank
       return (
         <div className="flex-1 min-w-0 w-full" role="none" onClick={stop} onKeyDown={noop}>
-          <DateField
-            value={cond.value}
-            onChange={(v: unknown) => update(index, { value: String(v) })}
-            format="YYYY-MM-DD"
-            allowEdit={true}
+          <DateRangePicker
+            value={parseDateRangeValue(cond.value)}
+            onChange={(next) => update(index, { value: normalizeDateRangeValue(next) })}
             isBorder={true}
-            config={{}}
           />
         </div>
       );
@@ -143,6 +142,17 @@ export const ExportTableFilterEditor: React.FC<ExportTableFilterEditorProps> = (
             isBorder={true}
           />
         </div>
+      );
+    }
+    if (field.uidt === 'links') {
+      return (
+        <LinkFilterValue
+          value={cond.value}
+          onChange={(v) => update(index, { value: v })}
+          linkedTableId={field.linked_table_id}
+          displayColumnId={field.display_column_id}
+          inputClassName={INPUT}
+        />
       );
     }
     return (
@@ -204,7 +214,7 @@ export const ExportTableFilterEditor: React.FC<ExportTableFilterEditorProps> = (
             {/* Field */}
             <div className="relative flex-1 min-w-0">
               <FieldSelectDropdown
-                options={fields.map((f) => ({ key: f.id, title: f.title, uidt: f.uidt }))}
+                options={fields.map((f) => ({ key: f.id, title: f.linked_table ? `${f.title} (link to ${f.linked_table})` : f.title, uidt: f.uidt }))}
                 selectedKey={field.id}
                 isOpen={openMenu?.row === index && openMenu.kind === 'field'}
                 onToggle={() => toggle(index, 'field')}
@@ -223,7 +233,8 @@ export const ExportTableFilterEditor: React.FC<ExportTableFilterEditorProps> = (
               />
             </div>
 
-            {/* Operator */}
+            {/* Operator (a date is always "is within" a range, so like in a table view there is nothing to choose) */}
+            {field.uidt !== 'date' && (
             <div className="relative shrink-0">
               <button type="button" className={BUTTON} onClick={() => toggle(index, 'operator')} aria-label="Operator">
                 {operators.find((op) => op.value === cond.operator)?.label || 'is'}
@@ -248,6 +259,7 @@ export const ExportTableFilterEditor: React.FC<ExportTableFilterEditorProps> = (
                 </div>
               )}
             </div>
+            )}
 
             {/* Value */}
             <div className="flex-1 min-w-0">{renderValue(index, cond, field)}</div>

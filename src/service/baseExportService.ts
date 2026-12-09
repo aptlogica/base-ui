@@ -114,6 +114,11 @@ export interface ExportFieldInfo {
   uidt: string;
   /** the choices of a select or multi-select field */
   options?: string[];
+  /** the title of the table a link field points at */
+  linked_table?: string;
+  /** the id of that table, and the column of it the link shows (to pick a linked row by name) */
+  linked_table_id?: string;
+  display_column_id?: string;
 }
 
 export interface ExportTableInfo {

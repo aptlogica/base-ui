@@ -1,7 +1,25 @@
 import { describe, it, expect, vi } from 'vitest';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, fireEvent, within } from '@testing-library/react';
 import { ExportTableFilterEditor } from '../ExportTableFilterEditor';
 import type { ExportFieldInfo, ExportFilterCondition } from '../../../service/baseExportService';
+
+const useTableMock = vi.fn(() => ({ data: undefined }));
+vi.mock('../../../hooks/useApi', () => ({
+  useTable: (...args: unknown[]) => useTableMock(...args),
+  useInsertRelationData: () => ({ mutateAsync: vi.fn() }),
+  useGetTenantUsers: () => ({ data: undefined }),
+}));
+// the list of the picker is virtual; jsdom has no layout, so every row is shown
+vi.mock('@tanstack/react-virtual', () => ({
+  useVirtualizer: ({ count }: { count: number }) => ({
+    getTotalSize: () => count * 88,
+    getVirtualItems: () => Array.from({ length: count }, (_, index) => ({ index, start: index * 88 })),
+    scrollToIndex: () => undefined,
+    measureElement: () => undefined,
+  }),
+}));
+vi.mock('../../common/Toast', () => ({ useToast: () => ({ success: vi.fn(), error: vi.fn() }) }));
 
 vi.mock('../../../types/fieldTypes', () => ({
   getFieldTypeIconComponent: vi.fn(() => null),
@@ -101,10 +119,63 @@ describe('ExportTableFilterEditor (looks and works like the filter of a table vi
     const conds: ExportFilterCondition[] = [
       { column: 'f-status', operator: 'is equal', value: '' },
       { column: 'f-tags', operator: 'contains any of', value: '', logic: 'AND' },
-      { column: 'f-due', operator: 'is equal', value: '', logic: 'AND' },
+      { column: 'f-due', operator: 'range', value: '', logic: 'AND' },
     ];
     const { container } = render(<ExportTableFilterEditor fields={many} conditions={conds} onChange={vi.fn()} />);
     // three rows, each with its own value control
     expect(container.querySelectorAll('.mb-3').length).toBe(3);
+  });
+
+  it('a date is filtered like in a table view: a range picker and no operator to choose', () => {
+    const dates: ExportFieldInfo[] = [{ id: 'f-due', title: 'Due', uidt: 'date' }];
+    const value = JSON.stringify({ from: '2026-01-01', to: '2026-01-31' });
+    render(<ExportTableFilterEditor fields={dates} conditions={[{ column: 'f-due', operator: 'range', value }]} onChange={vi.fn()} />);
+    expect(screen.queryByLabelText('Operator')).toBeNull();
+    expect(document.body.textContent).toContain('2026');
+  });
+
+  it('lists a link field with its table and offers the link operators, in the same row layout as other fields', () => {
+    const onChange = vi.fn();
+    const withLink: ExportFieldInfo[] = [...fields, { id: 'f-owner', title: 'Owner', uidt: 'links', linked_table: 'Users' }];
+    const { rerender } = render(<ExportTableFilterEditor fields={withLink} conditions={[{ column: 'f-owner', operator: 'contains any of', value: '["Acme"]' }]} onChange={onChange} />);
+    expect(screen.getByText('Owner (link to Users)')).toBeTruthy();
+    expect(screen.queryByTestId('export-filter-link-help-0')).toBeNull();
+    fireEvent.click(screen.getByLabelText('Operator'));
+    expect(screen.getByText('does not contains any of')).toBeTruthy();
+    fireEvent.click(screen.getByText('is not empty'));
+    expect(onChange).toHaveBeenCalledWith([{ column: 'f-owner', operator: 'is not empty', value: '' }]);
+    rerender(<ExportTableFilterEditor fields={withLink} conditions={[{ column: 'f-owner', operator: 'is empty', value: '' }]} onChange={onChange} />);
+    expect(screen.queryByLabelText('Value')).toBeNull();
+  });
+
+  it('a link value uses the picker of the link field: search the linked records, add them, keep their names', () => {
+    (useTableMock as any).mockReturnValue({
+      data: { data: { columns: [{ id: 'col-name', column_name: 'name', title: 'Name', uidt: 'text' }], records: [{ id: 1, name: 'Acme' }, { id: 2, name: 'Globex' }, { id: 3, name: 'Initech' }] } },
+    });
+    const onChange = vi.fn();
+    const link: ExportFieldInfo[] = [{ id: 'f-owner', title: 'Owner', uidt: 'links', linked_table: 'Customers', linked_table_id: 't-cust', display_column_id: 'col-name' }];
+    const wrap = (value: string) => (
+      <QueryClientProvider client={new QueryClient()}>
+        <ExportTableFilterEditor fields={link} conditions={[{ column: 'f-owner', operator: 'contains any of', value }]} onChange={onChange} />
+      </QueryClientProvider>
+    );
+    render(wrap('["Globex"]'));
+    expect(useTableMock).toHaveBeenCalledWith('t-cust');
+    // the chosen name is shown as a chip of the link field
+    expect(screen.getByText('Globex')).toBeTruthy();
+    // opening it shows the link picker
+    fireEvent.click(screen.getByLabelText('Value - 1 record linked'));
+    expect(screen.getByPlaceholderText('Search records to link...')).toBeTruthy();
+    expect(screen.getByText(/1 of 3 selected/)).toBeTruthy();
+    // adding a record adds its name to the value
+    fireEvent.click(screen.getByLabelText('Link Acme'));
+    expect(onChange).toHaveBeenCalledWith([{ column: 'f-owner', operator: 'contains any of', value: '["Globex","Acme"]' }]);
+  });
+
+  it('a link without a display column is typed, with no list (the server compares that column)', () => {
+    (useTableMock as any).mockReturnValue({ data: undefined });
+    render(<ExportTableFilterEditor fields={[{ id: 'f-owner', title: 'Owner', uidt: 'links', linked_table_id: 't-cust' }]} conditions={[{ column: 'f-owner', operator: 'contains', value: '' }]} onChange={vi.fn()} />);
+    const input = screen.getByLabelText('Value');
+    expect(input.getAttribute('placeholder')).toBe('Enter names, separated by commas');
   });
 });

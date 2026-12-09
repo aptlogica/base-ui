@@ -975,4 +975,6 @@ export const timeZoneOptions = [
 ];
 
 export const fieldsToFilter = ['lookup', 'createdTime', 'lastModifiedTime', 'createdBy', 'lastModifiedBy'];
+// A table view's filter can use a link field (it compares the text the link shows); search and group cannot
+export const fieldsToExcludeInViewFilter = ['lookup', 'datetime', 'attachment', 'json', 'id', 'createdTime', 'lastModifiedTime', 'createdBy', 'lastModifiedBy'];
 export const fieldsToExcludeInFilter = ['links', 'lookup', 'datetime', 'attachment', 'json', 'id', 'createdTime', 'lastModifiedTime', 'createdBy', 'lastModifiedBy'];

@@ -274,3 +274,44 @@ describe('applyFilters joins conditions from first to last', () => {
     expect(applyFilters(rows, filters, columns)).toHaveLength(1);
   });
 });
+
+describe('filters on a link field', () => {
+  const columns = [{ key: 'orders', id: 'c-orders', title: 'Orders', type: 'links' }];
+  const rows = [
+    { data: { orders: [{ id: 1 }, { id: 2 }] } },
+    { data: { orders: [] } },
+    { data: { orders: [{ id: 3 }] } },
+  ];
+  const names: Record<number, string> = { 1: 'Order-101', 2: 'Order-102', 3: 'Order-205' };
+  // what the grid builds from the records of the linked table
+  const labels = { orders: (cell: unknown) => (Array.isArray(cell) ? cell.map((i: { id: number }) => names[i.id]) : []) };
+  const pick = (operator: string, chosen: string[] = []) =>
+    applyFilters(rows, [{ column: 'orders', operator, value: chosen.length ? JSON.stringify(chosen) : '' }], columns, labels).map(r => rows.indexOf(r));
+
+  it('is empty / is not empty look at whether the row has links', () => {
+    expect(pick('is empty')).toEqual([1]);
+    expect(pick('is not empty')).toEqual([0, 2]);
+  });
+
+  it('contains any of matches when a linked row has one of the chosen names, ignoring case', () => {
+    expect(pick('contains any of', ['order-101'])).toEqual([0]);
+    expect(pick('contains any of', ['Order-102', 'Order-205'])).toEqual([0, 2]);
+    expect(pick('contains any of', ['nothing'])).toEqual([]);
+  });
+
+  it('does not contain any of matches when no linked row has a chosen name, also a row with no links', () => {
+    expect(pick('does not contain any of', ['Order-101'])).toEqual([1, 2]);
+    expect(pick('does not contains any of', ['Order-101'])).toEqual([1, 2]);
+  });
+
+  it('is equal needs the same names, is not equal the opposite', () => {
+    expect(pick('is equal', ['Order-101', 'Order-102'])).toEqual([0]);
+    expect(pick('is equal', ['Order-101'])).toEqual([]);
+    expect(pick('is not equal', ['Order-205'])).toEqual([0, 1]);
+  });
+
+  it('without the linked table the keys are the names', () => {
+    const got = applyFilters(rows, [{ column: 'orders', operator: 'contains any of', value: '["3"]' }], columns);
+    expect(got).toEqual([rows[2]]);
+  });
+});

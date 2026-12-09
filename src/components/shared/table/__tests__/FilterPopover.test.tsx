@@ -94,6 +94,7 @@ vi.mock('../../../../utils/filterUtils', () => ({
 
 vi.mock('../../../../types/constants', () => ({
   fieldsToExcludeInFilter: [],
+  fieldsToExcludeInViewFilter: [],
 }));
 
 const defaultColumns = [
