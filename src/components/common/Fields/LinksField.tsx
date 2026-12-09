@@ -40,6 +40,10 @@ interface LinksFieldProps {
     currentTableId?: string;
     persistImmediately?: boolean;
     isBorder?: boolean;
+    /** Allow several records whatever the relation is (a filter chooses names, not links) */
+    allowMultiple?: boolean;
+    /** Text for the header of the list instead of the relation type */
+    headerTitle?: string;
 }
 
 interface RelatedRecord {
@@ -56,7 +60,9 @@ export const LinksField: React.FC<LinksFieldProps> = ({
     currentRowId,
     currentTableId,
     persistImmediately = true, // Default to true for backward compatibility
-    isBorder = false // Default to false for backward compatibility
+    isBorder = false, // Default to false for backward compatibility
+    allowMultiple = false,
+    headerTitle
 }) => {
     const [isOpen, setIsOpen] = useState(false);
     const [searchTerm, setSearchTerm] = useState('');
@@ -131,7 +137,7 @@ export const LinksField: React.FC<LinksFieldProps> = ({
     const entityRole = field?.meta?.entity_role || 'source';
     const isSelfLink = !!field?.meta?.is_self_link || (!!targetTableId && targetTableId === currentTableId);
     // This side stores a single ID in one-to-one, and on the child (target) side of has-many.
-    const isSingleSelect = relationType === 'one-to-one' || (relationType === 'has-many' && entityRole === 'target');
+    const isSingleSelect = !allowMultiple && (relationType === 'one-to-one' || (relationType === 'has-many' && entityRole === 'target'));
 
     const { data: tableData, isLoading: isTableLoading } = useTable(targetTableId || '');
     const insertRelationMutation = useInsertRelationData();
@@ -470,6 +476,7 @@ export const LinksField: React.FC<LinksFieldProps> = ({
     // Scroll focused record into view handled by virtualizer
 
     const getRelationTypeDisplay = () => {
+        if (headerTitle) return headerTitle;
         switch (relationType) {
             case 'one-to-one': return 'One to One';
             case 'has-many': return 'Has Many';

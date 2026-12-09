@@ -3,6 +3,8 @@
 // Websites: https://www.aptlogica.com | https://www.serenibase.com
 // Support: support@aptlogica.com | support@serenibase.com
 /* eslint-disable sonarjs/cognitive-complexity */
+import { linkItemLabel, linkItems } from './linkValues';
+
 export type FilterOp =
   | 'is equal'
   | 'is not equal'
@@ -125,7 +127,34 @@ const evaluateStringComparison = (raw: any, op: string, val: any): boolean => {
   return true;
 };
 
-export const matchesFilter = (card: any, f: any, columns: any): boolean => {
+// Turns the cell of a link field into the text of each linked row (the display column of the linked table). The grid
+// builds one from the records of the linked table; without one a linked row is named by its key.
+export type LinkLabelResolver = (cell: unknown) => string[];
+export type LinkLabelResolvers = Record<string, LinkLabelResolver>;
+
+const defaultLinkLabels: LinkLabelResolver = cell => linkItems(cell).map(linkItemLabel);
+
+// A link is compared with a list of names, like a multi-select: "is equal" when both lists have the same names,
+// "contains any of" when a linked row has one of the names, "does not contain any of" when none does (so also a row with
+// no links). Names are compared without case and surrounding spaces.
+const evaluateLinkComparison = (labels: string[], op: string, val: any): boolean => {
+  if (op === 'is empty') return labels.length === 0;
+  if (op === 'is not empty') return labels.length > 0;
+  const norm = (text: string) => text.trim().toLowerCase();
+  const have = new Set(labels.map(norm));
+  const want = new Set(parseMultiSelectValue(val).map(norm));
+  // No record chosen yet: the condition is not finished, so it does not hide any row.
+  if (want.size === 0) return true;
+  const hasAny = [...have].some(name => want.has(name));
+  const same = have.size === want.size && [...have].every(name => want.has(name));
+  if (op === 'is equal') return same;
+  if (op === 'is not equal') return !same;
+  if (op === 'contains any of') return hasAny;
+  if (op === 'does not contain any of' || op === 'does not contains any of') return !hasAny;
+  return true;
+};
+
+export const matchesFilter = (card: any, f: any, columns: any, linkLabels?: LinkLabelResolvers): boolean => {
   const findColumnByKey = (key: string) =>
     columns.find((c: any) => c.key === key || c.id === key || c.title === key || c.column_name === key);
 
@@ -137,6 +166,10 @@ export const matchesFilter = (card: any, f: any, columns: any): boolean => {
   const type = String(col?.type || col?.uidt);
   const op = f.operator;
   const val = f.value;
+
+  if (type === 'links') {
+    return evaluateLinkComparison((linkLabels?.[String(dataKey)] ?? defaultLinkLabels)(raw), op, val);
+  }
 
   if (op === 'is empty') return isEmpty(raw);
   if (op === 'is not empty') return !isEmpty(raw);
@@ -235,7 +268,7 @@ export const matchesFilter = (card: any, f: any, columns: any): boolean => {
 };
 
 
-export const applyFilters = (cards: any[], filters: any[], columns: any) => {
+export const applyFilters = (cards: any[], filters: any[], columns: any, linkLabels?: LinkLabelResolvers) => {
   if (!Array.isArray(filters) || filters.length === 0) return cards;
 
   return cards.filter(card => {
@@ -243,12 +276,12 @@ export const applyFilters = (cards: any[], filters: any[], columns: any) => {
     if (filters.length === 0) return true;
 
     // First filter always applies
-    let result = matchesFilter(card, filters[0], columns);
+    let result = matchesFilter(card, filters[0], columns, linkLabels);
 
     // Apply remaining filters with their logic
     for (let i = 1; i < filters.length; i++) {
       const filter = filters[i];
-      const matches = matchesFilter(card, filter, columns);
+      const matches = matchesFilter(card, filter, columns, linkLabels);
 
       // The logic property determines how this filter combines with previous result
       // Default to 'AND' for backward compatibility
@@ -446,6 +479,15 @@ export const FIELD_TYPE_OPERATORS: Record<string, { value: FilterOp; label: stri
     { value: 'less than or equal', label: 'less than or equal' },
     { value: 'greater than', label: 'greater than' },
     { value: 'greater than or equal', label: 'greater than or equal' },
+    { value: 'is empty', label: 'is empty' },
+    { value: 'is not empty', label: 'is not empty' },
+  ],
+  // A link is compared with a list of the names it shows, like a multi-select field
+  links: [
+    { value: 'is equal', label: 'is equal' },
+    { value: 'is not equal', label: 'is not equal' },
+    { value: 'contains any of', label: 'contains any of' },
+    { value: 'does not contains any of', label: 'does not contains any of' },
     { value: 'is empty', label: 'is empty' },
     { value: 'is not empty', label: 'is not empty' },
   ],

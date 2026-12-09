@@ -3,6 +3,7 @@ import { render, screen, fireEvent, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { FilterPopover } from '../FilterPopover';
 import * as filterUtils from '../../../../utils/filterUtils';
+import * as constants from '../../../../types/constants';
 
 const mockPosition = { top: 100, left: 200 };
 
@@ -59,6 +60,21 @@ vi.mock('../../../common/Fields', () => ({
   ),
 }));
 
+vi.mock('../LinkFilterValue', () => ({
+  LinkFilterValue: (props: { value: string; onChange: (v: string) => void; linkedTableId?: string; displayColumnId?: string; requireDisplayColumn?: boolean }) => (
+    <button
+      type="button"
+      data-testid="mock-link-value"
+      data-table={props.linkedTableId ?? ''}
+      data-display={props.displayColumnId ?? ''}
+      data-require={String(props.requireDisplayColumn)}
+      onClick={() => props.onChange('["Acme"]')}
+    >
+      {props.value || 'mock-link-value'}
+    </button>
+  ),
+}));
+
 vi.mock('../../../../hooks/useApi', () => ({
   useGetTenantUsers: vi.fn(() => ({
     data: [
@@ -94,6 +110,7 @@ vi.mock('../../../../utils/filterUtils', () => ({
 
 vi.mock('../../../../types/constants', () => ({
   fieldsToExcludeInFilter: [],
+  fieldsToExcludeInViewFilter: [],
 }));
 
 const defaultColumns = [
@@ -468,6 +485,90 @@ describe('FilterPopover', () => {
 
       await userEvent.click(screen.getByRole('button', { name: /Filter/i }));
       expect(screen.queryByRole('button', { name: /^is equal$/i })).not.toBeInTheDocument();
+    });
+
+    it('renders the link picker for a link filter and updates the names of the existing condition', async () => {
+      vi.mocked(filterUtils.operatorRequiresValue).mockReturnValue(true);
+      render(
+        <FilterPopover
+          allowLinkFilters
+          columns={[
+            { id: 'col-owner', title: 'Owner', column_name: 'owner', uidt: 'links', config: { relation: { with: 'tbl-users' }, display_column_id: 'c-name' } },
+          ]}
+          filters={[{ column: 'owner', operator: 'contains any of', value: '', logic: 'AND' }]}
+          onAddFilter={mockOnAddFilter}
+          onRemoveFilter={mockOnRemoveFilter}
+          onUpdateFilter={mockOnUpdateFilter}
+        />
+      );
+
+      await userEvent.click(screen.getByRole('button', { name: /Filter/i }));
+      const picker = screen.getByTestId('mock-link-value');
+      // a view compares what its cells show, so it does not need a display column
+      expect(picker.dataset.table).toBe('tbl-users');
+      expect(picker.dataset.display).toBe('c-name');
+      expect(picker.dataset.require).toBe('false');
+      await userEvent.click(picker);
+      expect(mockOnUpdateFilter).toHaveBeenCalledWith(0, { value: '["Acme"]' });
+    });
+
+    it('passes no table to the link picker when the link has none', async () => {
+      vi.mocked(filterUtils.operatorRequiresValue).mockReturnValue(true);
+      render(
+        <FilterPopover
+          allowLinkFilters
+          columns={[{ id: 'col-owner', title: 'Owner', column_name: 'owner', uidt: 'links', config: null }]}
+          filters={[{ column: 'owner', operator: 'contains any of', value: '', logic: 'AND' }]}
+          onAddFilter={mockOnAddFilter}
+          onRemoveFilter={mockOnRemoveFilter}
+          onUpdateFilter={mockOnUpdateFilter}
+        />
+      );
+      await userEvent.click(screen.getByRole('button', { name: /Filter/i }));
+      expect(screen.getByTestId('mock-link-value').dataset.table).toBe('');
+    });
+
+    it('shows no value control for a link filter that needs no value', async () => {
+      vi.mocked(filterUtils.operatorRequiresValue).mockReturnValue(false);
+      render(
+        <FilterPopover
+          allowLinkFilters
+          columns={[{ id: 'col-owner', title: 'Owner', column_name: 'owner', uidt: 'links', config: {} }]}
+          filters={[{ column: 'owner', operator: 'is empty', value: '', logic: 'AND' }]}
+          onAddFilter={mockOnAddFilter}
+          onRemoveFilter={mockOnRemoveFilter}
+          onUpdateFilter={mockOnUpdateFilter}
+        />
+      );
+      await userEvent.click(screen.getByRole('button', { name: /Filter/i }));
+      expect(screen.queryByTestId('mock-link-value')).toBeNull();
+    });
+
+    it('offers the link fields only to a view that can filter them', async () => {
+      render(
+        <FilterPopover
+          allowLinkFilters
+          columns={defaultColumns}
+          filters={[]}
+          onAddFilter={mockOnAddFilter}
+          onRemoveFilter={mockOnRemoveFilter}
+          onUpdateFilter={mockOnUpdateFilter}
+        />
+      );
+      expect(vi.mocked(filterUtils.getVisibleColumns)).toHaveBeenLastCalledWith(defaultColumns, constants.fieldsToExcludeInViewFilter);
+    });
+
+    it('keeps the link fields out of the filter of the other views', async () => {
+      render(
+        <FilterPopover
+          columns={defaultColumns}
+          filters={[]}
+          onAddFilter={mockOnAddFilter}
+          onRemoveFilter={mockOnRemoveFilter}
+          onUpdateFilter={mockOnUpdateFilter}
+        />
+      );
+      expect(vi.mocked(filterUtils.getVisibleColumns)).toHaveBeenLastCalledWith(defaultColumns, constants.fieldsToExcludeInFilter);
     });
 
     it('renders duration input and updates existing duration value', async () => {

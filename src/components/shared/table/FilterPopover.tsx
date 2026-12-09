@@ -23,8 +23,9 @@ import {
 } from '../../../utils/filterUtils';
 import { DateRangePicker, Duration, MultiSelect, Rating, SingleSelect, Time, User } from '../../common/Fields';
 import { useGetTenantUsers } from '../../../hooks/useApi';
-import { fieldsToExcludeInFilter } from '../../../types/constants';
+import { fieldsToExcludeInFilter, fieldsToExcludeInViewFilter } from '../../../types/constants';
 import { FieldSelectDropdown, FieldSelectOption } from './FieldSelectDropdown';
+import { LinkFilterValue } from './LinkFilterValue';
 
 const OPERATORS = [
   { value: 'is equal', label: 'is equal' },
@@ -51,9 +52,11 @@ interface FilterPopoverProps {
   readonly onAddFilter: (filter: FilterCondition) => void;
   readonly onRemoveFilter: (index: number) => void;
   readonly onUpdateFilter: (index: number, updates: Partial<FilterCondition>) => void;
+  /** Offer link fields (compared by the text they show). Only a view that loads the linked tables can do that. */
+  readonly allowLinkFilters?: boolean;
 }
 
-export function FilterPopover({ columns, filters, onAddFilter, onRemoveFilter, onUpdateFilter }: FilterPopoverProps) {
+export function FilterPopover({ columns, filters, onAddFilter, onRemoveFilter, onUpdateFilter, allowLinkFilters = false }: FilterPopoverProps) {
   const [open, setOpen] = useState(false);
   const [newFilter, setNewFilter] = useState<FilterCondition>({
     column: '',
@@ -150,7 +153,7 @@ export function FilterPopover({ columns, filters, onAddFilter, onRemoveFilter, o
   };
 
   // Get visible columns using utility function
-  const visibleColumns = getVisibleColumns(columns, fieldsToExcludeInFilter);
+  const visibleColumns = getVisibleColumns(columns, allowLinkFilters ? fieldsToExcludeInViewFilter : fieldsToExcludeInFilter);
   const getColumnKey = (col: ColumnConfig) => String(col.column_name || col.key || '').trim();
 
   const usedColumnsByFilters = useMemo(() => {
@@ -482,6 +485,29 @@ export function FilterPopover({ columns, filters, onAddFilter, onRemoveFilter, o
             isBorder={true}
           />
         </div>
+      );
+    }
+
+    if (fieldType === 'links' && operatorRequiresValue(filter.operator)) {
+      const meta = typeof column.config === 'object' && column.config ? column.config : {};
+      const setValue = (valStr: string) => {
+        if (isNewFilter) {
+          setNewFilter(f => ({ ...f, value: valStr }));
+          setInputValue(valStr);
+          setHasUserInteracted(true);
+        } else {
+          onUpdateFilter(filterIndex, { value: valStr });
+        }
+      };
+      return (
+        <LinkFilterValue
+          value={String(filter.value ?? '')}
+          onChange={setValue}
+          linkedTableId={meta.relation?.with ? String(meta.relation.with) : undefined}
+          displayColumnId={meta.display_column_id ? String(meta.display_column_id) : undefined}
+          requireDisplayColumn={false}
+          inputClassName="w-full min-w-0 px-3 py-1.5 text-sm border rounded-xl bg-background text-primary placeholder-gray-400 focus:outline-none focus:border-brand-600"
+        />
       );
     }
 
