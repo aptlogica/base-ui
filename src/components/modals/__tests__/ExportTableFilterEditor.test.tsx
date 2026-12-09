@@ -134,6 +134,20 @@ describe('ExportTableFilterEditor (looks and works like the filter of a table vi
     expect(document.body.textContent).toContain('2026');
   });
 
+  it('choosing a date range keeps it as {"from","to"}, like the table view filter does', () => {
+    const onChange = vi.fn();
+    const dates: ExportFieldInfo[] = [{ id: 'f-due', title: 'Due', uidt: 'date' }];
+    render(<ExportTableFilterEditor fields={dates} conditions={[{ column: 'f-due', operator: 'range', value: '' }]} onChange={onChange} />);
+    fireEvent.click(screen.getByRole('button', { name: /select dates/i }));
+    fireEvent.click(screen.getByText('Last 7 days'));
+    fireEvent.click(screen.getByText('Apply'));
+    const [[next]] = onChange.mock.calls;
+    expect(next[0].operator).toBe('range');
+    const range = JSON.parse(next[0].value);
+    expect(range.from).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    expect(range.to).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+  });
+
   it('lists a link field with its table and offers the link operators, in the same row layout as other fields', () => {
     const onChange = vi.fn();
     const withLink: ExportFieldInfo[] = [...fields, { id: 'f-owner', title: 'Owner', uidt: 'links', linked_table: 'Users' }];

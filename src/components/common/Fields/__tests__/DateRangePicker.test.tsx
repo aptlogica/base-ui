@@ -131,4 +131,24 @@ describe('DateRangePicker', () => {
       expect(screen.queryByText('Select date')).not.toBeInTheDocument();
     });
   });
+
+  describe('Placement', () => {
+    const panel = () => document.querySelector('div.fixed.z-\\[9999\\]') as HTMLElement;
+
+    it('stops at the left edge of the page content, so it does not cover the sidebar', async () => {
+      const main = document.createElement('main');
+      main.getBoundingClientRect = () => ({ left: 290, right: 1000, top: 0, bottom: 600, width: 710, height: 600, x: 290, y: 0, toJSON: () => ({}) });
+      document.body.appendChild(main);
+      render(<DateRangePicker value={{ from: '', to: '' }} onChange={mockOnChange} />);
+      await userEvent.click(screen.getByRole('button', { name: /select dates/i }));
+      expect(parseFloat(panel().style.left)).toBeGreaterThanOrEqual(298);
+      main.remove();
+    });
+
+    it('is not held back when the page has no content area', async () => {
+      render(<DateRangePicker value={{ from: '', to: '' }} onChange={mockOnChange} />);
+      await userEvent.click(screen.getByRole('button', { name: /select dates/i }));
+      expect(parseFloat(panel().style.left)).toBeLessThan(298);
+    });
+  });
 });

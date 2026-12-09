@@ -21,6 +21,18 @@ const parseMeta = (meta: unknown): Record<string, any> => {
   return meta && typeof meta === 'object' ? (meta as Record<string, any>) : {};
 };
 
+// A part of a key as text; a part that is itself an object is written as JSON, not as "[object Object]"
+const keyPart = (part: unknown): string => {
+  if (part === null || part === undefined) return '';
+  return typeof part === 'object' ? JSON.stringify(part) : String(part);
+};
+
+// The text of a linked row that is not in the linked table (yet): its key, a composite key as its parts joined
+const keyLabel = (item: unknown): string => {
+  if (item !== null && typeof item === 'object') return Object.values(item).map(keyPart).join(' / ');
+  return keyPart(item);
+};
+
 /**
  * What a table view's filter needs to compare a link field: the text of each linked row. A link cell only holds the keys
  * of the linked rows, so the records of the linked table are read (the same query the link field uses, so they are
@@ -67,7 +79,7 @@ export const useLinkFilterLabels = (columns: any[], filters: Array<{ column?: st
         linkItems(cell).map(item => {
           const rowId = resolveLinkRowId(item, records);
           const record = rowId === undefined ? undefined : byId.get(rowId);
-          return record ? getRecordLabel(record, display) : String(typeof item === 'object' ? Object.values(item as object).join(' / ') : item);
+          return record ? getRecordLabel(record, display) : keyLabel(item);
         });
     });
     return out;

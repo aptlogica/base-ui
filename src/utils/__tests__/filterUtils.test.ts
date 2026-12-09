@@ -288,6 +288,22 @@ describe('filters on a link field', () => {
   const pick = (operator: string, chosen: string[] = []) =>
     applyFilters(rows, [{ column: 'orders', operator, value: chosen.length ? JSON.stringify(chosen) : '' }], columns, labels).map(r => rows.indexOf(r));
 
+  it('does not hide any row while no record is chosen, whatever the operator', () => {
+    for (const operator of ['is equal', 'is not equal', 'contains any of', 'does not contain any of', 'does not contains any of']) {
+      expect(pick(operator)).toEqual([0, 1, 2]);
+    }
+    expect(applyFilters(rows, [{ column: 'orders', operator: 'contains any of', value: '[]' }], columns, labels)).toHaveLength(3);
+  });
+
+  it('does not hide any row for an operator a link does not have', () => {
+    expect(pick('contains', ['Order-101'])).toEqual([0, 1, 2]);
+  });
+
+  it('names a linked row by its key when the grid has no names for the link yet', () => {
+    const keys = applyFilters(rows, [{ column: 'orders', operator: 'contains any of', value: '["3"]' }], columns);
+    expect(keys.map(r => rows.indexOf(r))).toEqual([2]);
+  });
+
   it('is empty / is not empty look at whether the row has links', () => {
     expect(pick('is empty')).toEqual([1]);
     expect(pick('is not empty')).toEqual([0, 2]);
