@@ -32,6 +32,13 @@ const NUMBER_TYPES = new Set(['number', 'decimal', 'currency', 'percent', 'year'
 
 const noop = () => undefined;
 
+// the name of a field in the picker: a link names its table, a lookup what it shows
+const exportFieldTitle = (f: { title: string; linked_table?: string; lookup_of?: string }) => {
+  if (f.linked_table) return `${f.title} (link to ${f.linked_table})`;
+  if (f.lookup_of) return `${f.title} (lookup of ${f.lookup_of})`;
+  return f.title;
+};
+
 const operatorsOf = (uidt: string) => FIELD_TYPE_OPERATORS[uidt] || FIELD_TYPE_OPERATORS.default;
 
 /**
@@ -214,7 +221,7 @@ export const ExportTableFilterEditor: React.FC<ExportTableFilterEditorProps> = (
             {/* Field */}
             <div className="relative flex-1 min-w-0">
               <FieldSelectDropdown
-                options={fields.map((f) => ({ key: f.id, title: f.linked_table ? `${f.title} (link to ${f.linked_table})` : f.title, uidt: f.uidt }))}
+                options={fields.map((f) => ({ key: f.id, title: exportFieldTitle(f), uidt: f.uidt }))}
                 selectedKey={field.id}
                 isOpen={openMenu?.row === index && openMenu.kind === 'field'}
                 onToggle={() => toggle(index, 'field')}

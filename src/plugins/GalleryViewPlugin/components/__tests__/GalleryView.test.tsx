@@ -57,6 +57,9 @@ vi.mock('../../../../components/modals/DeleteConfirmModal', () => ({
     ) : null,
 }));
 
+// the link names need a query client; these tests do not filter on links
+vi.mock('../../../../hooks/useLinkFilterLabels', () => ({ useLinkFilterLabels: () => ({}) }));
+
 describe('GalleryView', () => {
   const mockOnRefresh = vi.fn();
   const mockDeleteRecord = vi.fn().mockResolvedValue(undefined);

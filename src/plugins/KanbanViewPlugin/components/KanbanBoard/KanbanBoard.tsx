@@ -12,6 +12,7 @@ import { KanbanFieldConfiguration } from '../KanbanFieldSelector';
 import CreateRecordModal from '../../../../components/modals/CreateRecordModal';
 import EditRecordModal from '../../../../components/modals/EditRecordModal';
 import { compareValues } from '../../../../utils/sortUtils';
+import { useLinkFilterLabels } from '../../../../hooks/useLinkFilterLabels';
 import { applyFilters as applyCardFilters } from '../../../../utils/filterUtils';
 import DeleteConfirmModal from '../../../../components/modals/DeleteConfirmModal';
 import { FilterPopover } from '../../../../components/shared/table/FilterPopover';
@@ -52,6 +53,8 @@ interface KanbanBoardProps {
   tableData: {
     model: any;
     columns: any[];
+    /** Every column, also the ones the board hides; the filter can use links and lookups */
+    allColumns?: any[];
     records: any[];
     views?: any[];
   };
@@ -159,8 +162,9 @@ const buildAllFilters = (filters: any[], draftFilter: any, hasDraftFilter: boole
 const applyFiltersToCards = (
   cards: Record<string, unknown>[],
   allFilters: Parameters<typeof applyCardFilters>[1],
-  columns: Parameters<typeof applyCardFilters>[2]
-) => applyCardFilters(cards, allFilters, columns);
+  columns: Parameters<typeof applyCardFilters>[2],
+  linkLabels?: Parameters<typeof applyCardFilters>[3]
+) => applyCardFilters(cards, allFilters, columns, linkLabels);
 
 const sortCardsByConfig = (
   cards: Record<string, unknown>[],
@@ -245,9 +249,9 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
   // Get searchable columns (exclude system fields except the legacy Title)
   const searchableColumns = useMemo(() => getSearchableColumns(columns), [columns]);
 
-  // Convert BaseColumn[] to ColumnConfig[] for FieldsPopover
-  const columnConfigs = useMemo((): ColumnConfig[] => {
-    return columns.map((col): ColumnConfig => ({
+  // Convert BaseColumn[] to ColumnConfig[] for FieldsPopover and FilterPopover
+  const toColumnConfigs = (list: BaseColumn[]): ColumnConfig[] => {
+    return list.map((col): ColumnConfig => ({
       id: col.id ? String(col.id) : undefined,
       key: col.key || col.column_name || '',
       column_name: col.column_name,
@@ -263,7 +267,15 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
       meta: col.meta,
       config: col.config || col.meta,
     }));
-  }, [columns]);
+  };
+  const columnConfigs = useMemo(() => toColumnConfigs(columns), [columns]);
+
+  // The filter sees every column, so it can use link and lookup fields the board does not show
+  const filterColumns = useMemo(
+    () => (Array.isArray(tableData?.allColumns) ? buildBaseColumns(tableData.allColumns) : columns),
+    [tableData?.allColumns, columns]
+  );
+  const filterColumnConfigs = useMemo(() => toColumnConfigs(filterColumns), [filterColumns]);
 
   // Get current view
   const view = useMemo(() => {
@@ -594,6 +606,12 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
       }));
   }, [columns, hasSorts]);
 
+  // the text of the linked rows, for the filters that use a link field
+  const linkFilterLabels = useLinkFilterLabels(
+    filterColumns,
+    hasDraftFilter ? [...filters, draftFilter] : filters
+  );
+
   const filteredStacks = useMemo(() => {
     if (!hasFilters && !hasDraftFilter && !hasSorts && !hasCardOrder) {
       return stacks.map((stack) => ({
@@ -608,7 +626,8 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
       return applyFiltersToCards(
         cards,
         allFilters,
-        columns as Parameters<typeof applyCardFilters>[2]
+        filterColumns as Parameters<typeof applyCardFilters>[2],
+        linkFilterLabels
       );
     };
 
@@ -623,7 +642,7 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
       });
       return { ...stack, cards: ordered, isCollapsed: collapsedStacks.has(stack.id) };
     });
-  }, [stacks, filters, draftFilter, columns, sorts, collapsedStacks, cardOrderConfig, hasFilters, hasDraftFilter, hasSorts, hasCardOrder, sortColumnsForSorting]);
+  }, [stacks, filters, draftFilter, columns, filterColumns, linkFilterLabels, sorts, collapsedStacks, cardOrderConfig, hasFilters, hasDraftFilter, hasSorts, hasCardOrder, sortColumnsForSorting]);
 
   // Handle card movement between stacks with position
   const handleCardMove = useCallback(async (cardId: string, targetStackId: string, position: number) => {
@@ -835,18 +854,23 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
         ) || [];
 
         // Update each record's field value to null (Uncategorized) using insertRowData
-        for (const record of recordsToUpdate) {
-          try {
-            await actions?.insertRowData.mutateAsync({
-              model_id: String(tableId),
-              column_id: String(groupCol.id),
-              row_id: Number(record.id),
-              value: "",
-            });
-          } catch (error) {
-            console.error(`Failed to update record ${record.id}:`, error);
-          }
-        }
+        // (one request after the other, in order, a failed record is logged and the next one still runs)
+        await recordsToUpdate.reduce<Promise<void>>(
+          (previous, record: any) =>
+            previous.then(async () => {
+              try {
+                await actions?.insertRowData.mutateAsync({
+                  model_id: String(tableId),
+                  column_id: String(groupCol.id),
+                  row_id: Number(record.id),
+                  value: "",
+                });
+              } catch (error) {
+                console.error(`Failed to update record ${record.id}:`, error);
+              }
+            }),
+          Promise.resolve()
+        );
 
         // 2. Remove the option from field options (preserve structure with colors)
         const preservedOptions = localOptions
@@ -988,7 +1012,7 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
             )}
             {handleAddFilter && (
               <FilterPopover
-                columns={columnConfigs}
+                columns={filterColumnConfigs}
                 filters={filters}
                 onAddFilter={handleAddFilter}
                 onRemoveFilter={handleRemoveFilter}

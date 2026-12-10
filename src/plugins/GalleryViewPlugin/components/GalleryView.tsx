@@ -10,7 +10,8 @@ import { MemoizedGalleryCard } from './GalleryCard';
 import CreateRecordModal from '../../../components/modals/CreateRecordModal';
 import EditRecordModal from '../../../components/modals/EditRecordModal';
 import DeleteConfirmModal from '../../../components/modals/DeleteConfirmModal';
-import { applyFilters, FilterCondition } from '../../../utils/filterUtils';
+import { applyFilters, FilterCondition, type LinkLabelResolvers } from '../../../utils/filterUtils';
+import { useLinkFilterLabels } from '../../../hooks/useLinkFilterLabels';
 import { buildComparator, SortItem } from '../../../utils/sortUtils';
 import { buildInitialValuesForEdit } from '../../../utils/initialValues';
 import { useInfiniteScrollPagination } from '../../../hooks/useInfiniteScrollPagination';
@@ -40,14 +41,15 @@ const applyAllFilters = (
   items: UseGalleryDataReturn['galleryItems'],
   filters: FilterCondition[],
   draftFilter: FilterCondition | null,
-  columns: UseGalleryDataReturn['columns']
+  columns: UseGalleryDataReturn['columns'],
+  linkLabels?: LinkLabelResolvers
 ) => {
   const hasFilters = Array.isArray(filters) && filters.length > 0;
   const hasDraftFilter = draftFilter !== null;
   if (!hasFilters && !hasDraftFilter) return items;
   const allFilters = hasDraftFilter ? [...filters, draftFilter] : filters;
   const rawRecords = items.map(item => item.rawData);
-  const filteredRecords = applyFilters(rawRecords, allFilters as any, columns as any);
+  const filteredRecords = applyFilters(rawRecords, allFilters as any, columns as any, linkLabels);
   return items.filter(item => filteredRecords.some(record => record.id === item.id));
 };
 
@@ -178,16 +180,25 @@ export const GalleryView: React.FC<GalleryViewProps> = ({
     }
   }, [galleryData.view, updateViewConfig, onRefresh]);
 
+  // every column, also the ones the gallery hides: a filter can use links and lookups
+  const filterColumns = galleryData.filterColumns ?? galleryData.columns;
+
+  // the text of the linked rows, for the filters that use a link field
+  const linkFilterLabels = useLinkFilterLabels(
+    filterColumns,
+    draftFilter ? [...filters, draftFilter] : filters
+  );
+
   // Apply filters and sorts to gallery items (following KanbanBoard pattern)
   // Includes both saved filters and draft/real-time filter for preview
   const filteredAndSortedItems = useMemo(() => {
     let processedItems = [...galleryData.galleryItems];
     processedItems = applySearchFilter(processedItems, searchTerm, selectedSearchField);
-    processedItems = applyAllFilters(processedItems, filters, draftFilter, galleryData.columns);
+    processedItems = applyAllFilters(processedItems, filters, draftFilter, filterColumns, linkFilterLabels);
     processedItems = applySortsToItems(processedItems, sorts, galleryData.columns);
 
     return processedItems;
-  }, [galleryData.galleryItems, filters, draftFilter, sorts, galleryData.columns, searchTerm, selectedSearchField]);
+  }, [galleryData.galleryItems, filters, draftFilter, sorts, galleryData.columns, filterColumns, linkFilterLabels, searchTerm, selectedSearchField]);
 
   // FRONTEND PAGINATION: Paginate filtered and sorted items
   // This allows rendering only a portion of items initially for better performance
@@ -229,6 +240,7 @@ export const GalleryView: React.FC<GalleryViewProps> = ({
         attachmentFields={galleryData.attachmentFields}
         onAttachmentFieldChange={isReadOnly ? undefined : handleAttachmentFieldChange}
         columns={galleryData.columns}
+        filterColumns={filterColumns}
         fieldConfig={localFieldConfig}
         onFieldToggle={isReadOnly ? undefined : handleFieldToggle}
         filters={filters}

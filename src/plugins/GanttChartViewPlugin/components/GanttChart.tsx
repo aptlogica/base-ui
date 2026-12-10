@@ -125,7 +125,7 @@ const TaskCard = React.memo(({ task, onEdit, onDelete }: { task: GanttTask; onEd
               onClick={onDelete}
               title="Delete Record"
             >
-              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <svg aria-hidden="true" className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
               </svg>
             </button>
@@ -330,6 +330,7 @@ export const GanttChart: React.FC<GanttChartProps> = ({ tableData, viewId, onRef
   } = useGanttViewConfig({
     view: processedData.currentView,
     columns: processedData.columns,
+    filterColumns: processedData.allColumns,
     updateView: actions?.updateView,
     tasks: processedData.tasks,
     isReadOnly,
@@ -433,7 +434,7 @@ export const GanttChart: React.FC<GanttChartProps> = ({ tableData, viewId, onRef
   }, [processedData.columns]);
 
   const filterPopoverColumns = useMemo((): ColumnConfig[] => {
-    return processedData.columns.map((col: any): ColumnConfig => {
+    return (processedData.allColumns ?? processedData.columns).map((col: any): ColumnConfig => {
       const colAny = col as unknown as Record<string, unknown>;
       return {
         key: col.column_name || col.id || '',
@@ -452,7 +453,7 @@ export const GanttChart: React.FC<GanttChartProps> = ({ tableData, viewId, onRef
         config: (colAny.config || col.meta || {}),
       };
     });
-  }, [processedData.columns]);
+  }, [processedData.allColumns, processedData.columns]);
 
   const sortPopoverColumns = useMemo(() => {
     return processedData.columns.map(col => ({
@@ -886,7 +887,7 @@ export const GanttChart: React.FC<GanttChartProps> = ({ tableData, viewId, onRef
             </div>
 
             {/* SVG for Dependencies - Memoized */}
-            <svg className="absolute inset-0 pointer-events-none" style={{ zIndex: 1 }}>
+            <svg aria-hidden="true" className="absolute inset-0 pointer-events-none" style={{ zIndex: 1 }}>
               <defs>
                 <marker id="arrowhead" markerWidth="10" markerHeight="7"
                   refX="9" refY="3.5" orient="auto">

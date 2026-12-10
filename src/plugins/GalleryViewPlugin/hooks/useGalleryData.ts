@@ -39,6 +39,8 @@ export interface UseGalleryDataReturn {
   attachmentField?: BaseColumn;
   attachmentFields: BaseColumn[];
   columns: BaseColumn[];
+  /** Every column, also the ones the gallery hides (such as lookups): a filter can use links and lookups */
+  filterColumns: BaseColumn[];
   view: any;
 }
 
@@ -59,6 +61,7 @@ export function useGalleryData({ tableId, viewId }: UseGalleryDataOptions): UseG
     if (!tableData) {
       return {
         columns: [],
+        filterColumns: [],
         galleryItems: [],
         attachmentField: undefined,
         attachmentFields: [],
@@ -75,7 +78,7 @@ export function useGalleryData({ tableId, viewId }: UseGalleryDataOptions): UseG
     const viewMeta = currentView?.meta ?? {};
 
     // Process columns with GridView compatibility
-    const uiColumns: BaseColumn[] = columns.map((col: any, index: number) => ({
+    const toUiColumn = (col: any, index: number): BaseColumn => ({
       id: col.id,
       key: col.column_name || col.key,
       title: col.title,
@@ -88,7 +91,9 @@ export function useGalleryData({ tableId, viewId }: UseGalleryDataOptions): UseG
       meta: parseApiColumnMeta(col.meta || {}),
       config: col.meta || {},
       options: (col.meta?.options || []).map((opt: string) => ({ label: opt, value: opt }))
-    }));
+    });
+    const uiColumns: BaseColumn[] = columns.map((col, index) => toUiColumn(col, index));
+    const filterColumns: BaseColumn[] = (tableData.columns || []).map((col, index) => toUiColumn(col, index));
 
     // Find attachment fields
     const attachmentFieldTypes = new Set(['attachment']);
@@ -162,6 +167,7 @@ export function useGalleryData({ tableId, viewId }: UseGalleryDataOptions): UseG
 
     return {
       columns: uiColumns,
+      filterColumns,
       galleryItems,
       attachmentField,
       attachmentFields,
