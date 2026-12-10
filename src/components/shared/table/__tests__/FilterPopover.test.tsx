@@ -491,7 +491,6 @@ describe('FilterPopover', () => {
       vi.mocked(filterUtils.operatorRequiresValue).mockReturnValue(true);
       render(
         <FilterPopover
-          allowLinkFilters
           columns={[
             { id: 'col-owner', title: 'Owner', column_name: 'owner', uidt: 'links', config: { relation: { with: 'tbl-users' }, display_column_id: 'c-name' } },
           ]}
@@ -516,7 +515,6 @@ describe('FilterPopover', () => {
       vi.mocked(filterUtils.operatorRequiresValue).mockReturnValue(true);
       render(
         <FilterPopover
-          allowLinkFilters
           columns={[{ id: 'col-owner', title: 'Owner', column_name: 'owner', uidt: 'links', config: null }]}
           filters={[{ column: 'owner', operator: 'contains any of', value: '', logic: 'AND' }]}
           onAddFilter={mockOnAddFilter}
@@ -532,7 +530,6 @@ describe('FilterPopover', () => {
       vi.mocked(filterUtils.operatorRequiresValue).mockReturnValue(false);
       render(
         <FilterPopover
-          allowLinkFilters
           columns={[{ id: 'col-owner', title: 'Owner', column_name: 'owner', uidt: 'links', config: {} }]}
           filters={[{ column: 'owner', operator: 'is empty', value: '', logic: 'AND' }]}
           onAddFilter={mockOnAddFilter}
@@ -544,10 +541,9 @@ describe('FilterPopover', () => {
       expect(screen.queryByTestId('mock-link-value')).toBeNull();
     });
 
-    it('offers the link fields only to a view that can filter them', async () => {
+    it('offers link and lookup fields in every view', async () => {
       render(
         <FilterPopover
-          allowLinkFilters
           columns={defaultColumns}
           filters={[]}
           onAddFilter={mockOnAddFilter}
@@ -556,19 +552,6 @@ describe('FilterPopover', () => {
         />
       );
       expect(vi.mocked(filterUtils.getVisibleColumns)).toHaveBeenLastCalledWith(defaultColumns, constants.fieldsToExcludeInViewFilter);
-    });
-
-    it('keeps the link fields out of the filter of the other views', async () => {
-      render(
-        <FilterPopover
-          columns={defaultColumns}
-          filters={[]}
-          onAddFilter={mockOnAddFilter}
-          onRemoveFilter={mockOnRemoveFilter}
-          onUpdateFilter={mockOnUpdateFilter}
-        />
-      );
-      expect(vi.mocked(filterUtils.getVisibleColumns)).toHaveBeenLastCalledWith(defaultColumns, constants.fieldsToExcludeInFilter);
     });
 
     it('renders duration input and updates existing duration value', async () => {

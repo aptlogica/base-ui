@@ -195,6 +195,9 @@ const setupDefaultMocks = () => {
   });
 };
 
+// the link names need a query client; these tests do not filter on links
+vi.mock('../../../../../hooks/useLinkFilterLabels', () => ({ useLinkFilterLabels: () => ({}) }));
+
 describe('KanbanBoard', () => {
   beforeEach(() => {
     vi.clearAllMocks();

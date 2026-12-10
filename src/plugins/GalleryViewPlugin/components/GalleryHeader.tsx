@@ -63,6 +63,8 @@ interface GalleryHeaderProps {
   onAttachmentFieldChange?: (field: BaseColumn) => void;
   // New props for popover functionality
   columns: BaseColumn[];
+  /** Every column, for the filter (the gallery hides some, such as lookups) */
+  filterColumns?: BaseColumn[];
   fieldConfig: Array<{ id: string; position: number; isHidden: boolean }>;
   onFieldToggle?: (fieldId: string) => void;
   filters: { column: string; operator: string; value: string }[];
@@ -83,6 +85,7 @@ export const GalleryHeader: React.FC<GalleryHeaderProps> = ({
   attachmentFields,
   onAttachmentFieldChange,
   columns,
+  filterColumns,
   fieldConfig,
   onFieldToggle,
   filters,
@@ -100,8 +103,8 @@ export const GalleryHeader: React.FC<GalleryHeaderProps> = ({
   }, [columns]);
 
   // Convert BaseColumn[] to ColumnConfig[] for FieldsPopover and FilterPopover
-  const columnConfigs = useMemo((): ColumnConfig[] => {
-    return columns.map((col): ColumnConfig => ({
+  const toColumnConfigs = (list: BaseColumn[]): ColumnConfig[] => {
+    return list.map((col): ColumnConfig => ({
       // FilterPopover relies on column_name for select/update flows.
       // Ensure it is always populated for Gallery columns.
       column_name: col.column_name || col.key || '',
@@ -119,7 +122,9 @@ export const GalleryHeader: React.FC<GalleryHeaderProps> = ({
       meta: col.meta,
       config: col.config || col.meta,
     }));
-  }, [columns]);
+  };
+  const columnConfigs = useMemo(() => toColumnConfigs(columns), [columns]);
+  const filterColumnConfigs = useMemo(() => toColumnConfigs(filterColumns ?? columns), [filterColumns, columns]);
 
   return (
     <div className="bg-background border-b px-4 py-2">
@@ -143,7 +148,7 @@ export const GalleryHeader: React.FC<GalleryHeaderProps> = ({
           )}
           {onAddFilter && onRemoveFilter && onUpdateFilter && (
             <FilterPopover
-              columns={columnConfigs}
+              columns={filterColumnConfigs}
               filters={filters}
               onAddFilter={onAddFilter}
               onRemoveFilter={onRemoveFilter}

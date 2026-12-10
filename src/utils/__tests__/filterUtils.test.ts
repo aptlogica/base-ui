@@ -15,6 +15,7 @@ import {
   formatDurationValue,
   normalizeFilterValue,
   getVisibleColumns,
+  getDisplayDecimals,
 } from '../filterUtils';
 
 describe('parseMultiSelectValue', () => {
@@ -329,5 +330,105 @@ describe('filters on a link field', () => {
   it('without the linked table the keys are the names', () => {
     const got = applyFilters(rows, [{ column: 'orders', operator: 'contains any of', value: '["3"]' }], columns);
     expect(got).toEqual([rows[2]]);
+  });
+});
+
+describe('filters on a lookup field', () => {
+  const columns = [{ key: 'city', id: 'c-city', title: 'City', type: 'lookup' }];
+  const rows = [
+    { data: { city: ['Pune', 'Mumbai'] } },
+    { data: { city: [] } },
+    { data: { city: 'Delhi' } },
+    { data: { city: null } },
+    { data: { city: [5] } },
+  ];
+  const pick = (operator: string, value = '') =>
+    applyFilters(rows, [{ column: 'city', operator, value }], columns).map(r => rows.indexOf(r));
+
+  it('is empty / is not empty look at whether the lookup shows a value', () => {
+    expect(pick('is empty')).toEqual([1, 3]);
+    expect(pick('is not empty')).toEqual([0, 2, 4]);
+  });
+
+  it('contains any of matches when a value is one of the chosen ones, ignoring case', () => {
+    expect(pick('contains any of', '["pune"]')).toEqual([0]);
+    expect(pick('contains any of', '["Delhi","Mumbai"]')).toEqual([0, 2]);
+    expect(pick('contains any of', '["nothing"]')).toEqual([]);
+  });
+
+  it('reads plain text with commas as a list of values', () => {
+    expect(pick('contains any of', 'pune, delhi')).toEqual([0, 2]);
+  });
+
+  it('does not contain any of is also true for an empty lookup', () => {
+    expect(pick('does not contain any of', '["Pune"]')).toEqual([1, 2, 3, 4]);
+    expect(pick('does not contains any of', '["Pune"]')).toEqual([1, 2, 3, 4]);
+  });
+
+  it('is equal needs the same values, is not equal the opposite', () => {
+    expect(pick('is equal', '["Mumbai","Pune"]')).toEqual([0]);
+    expect(pick('is equal', '["Pune"]')).toEqual([]);
+    expect(pick('is equal', 'Delhi')).toEqual([2]);
+    expect(pick('is not equal', '["Delhi"]')).toEqual([0, 1, 3, 4]);
+  });
+
+  it('compares a number as text', () => {
+    expect(pick('is equal', '["5"]')).toEqual([4]);
+  });
+
+  it('does not hide any row while no value is chosen', () => {
+    expect(pick('contains any of')).toEqual([0, 1, 2, 3, 4]);
+  });
+});
+
+
+describe('filters on a decimal column compare what the column shows', () => {
+  const columns = [{ key: 'price', id: 'c-price', title: 'Price', type: 'decimal', meta: JSON.stringify({ precision: '1.0' }) }];
+  const rows = [{ data: { price: 73.09 } }, { data: { price: 73.14 } }, { data: { price: 73.2 } }, { data: { price: null } }];
+  const pick = (operator: string, value: string) =>
+    applyFilters(rows, [{ column: 'price', operator, value }], columns).map(r => rows.indexOf(r));
+
+  it('is equal finds the value as shown (73.09 shows 73.1)', () => {
+    expect(pick('is equal', '73.1')).toEqual([0, 1]);
+  });
+
+  it('still finds a row by the value typed rounded the same way', () => {
+    expect(pick('is equal', '73.09')).toEqual([0, 1]);
+  });
+
+  it('range operators use the shown value', () => {
+    expect(pick('greater than', '73.1')).toEqual([2]);
+    expect(pick('less than or equal', '73.1')).toEqual([0, 1]);
+  });
+
+  it('reads the precision from config as well, and uses two decimals when none is set', () => {
+    const cfg = [{ key: 'price', type: 'decimal', config: { precision: '1.00' } }];
+    expect(applyFilters(rows, [{ column: 'price', operator: 'is equal', value: '73.09' }], cfg)).toHaveLength(1);
+    const none = [{ key: 'price', type: 'decimal' }];
+    expect(applyFilters(rows, [{ column: 'price', operator: 'is equal', value: '73.14' }], none)).toHaveLength(1);
+  });
+
+  it('leaves a number column exact', () => {
+    const num = [{ key: 'price', type: 'number' }];
+    expect(applyFilters(rows, [{ column: 'price', operator: 'is equal', value: '73.1' }], num)).toHaveLength(0);
+  });
+});
+
+describe('getDisplayDecimals', () => {
+  it('reads decimal patterns and currency numbers', () => {
+    expect(getDisplayDecimals({ type: 'decimal', config: { precision: '1.0' } })).toBe(1);
+    expect(getDisplayDecimals({ type: 'decimal', config: { precision: '1.000' } })).toBe(3);
+    expect(getDisplayDecimals({ type: 'currency', config: { precision: 0 } })).toBe(0);
+    expect(getDisplayDecimals({ type: 'text' })).toBeNull();
+  });
+});
+
+describe('a lookup filter can use resolvers for the shown text', () => {
+  it('uses the resolver of the column when there is one', () => {
+    const columns = [{ key: 'amt', type: 'lookup' }];
+    const rows = [{ data: { amt: [73.09] } }];
+    const resolvers = { amt: (cell: unknown) => (Array.isArray(cell) ? cell : [cell]).map(n => Number(n).toFixed(1)) };
+    expect(applyFilters(rows, [{ column: 'amt', operator: 'is equal', value: '73.1' }], columns, resolvers)).toHaveLength(1);
+    expect(applyFilters(rows, [{ column: 'amt', operator: 'is equal', value: '73.1' }], columns)).toHaveLength(0);
   });
 });

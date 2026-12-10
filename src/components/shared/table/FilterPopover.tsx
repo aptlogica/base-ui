@@ -23,7 +23,7 @@ import {
 } from '../../../utils/filterUtils';
 import { DateRangePicker, Duration, MultiSelect, Rating, SingleSelect, Time, User } from '../../common/Fields';
 import { useGetTenantUsers } from '../../../hooks/useApi';
-import { fieldsToExcludeInFilter, fieldsToExcludeInViewFilter } from '../../../types/constants';
+import { fieldsToExcludeInViewFilter } from '../../../types/constants';
 import { FieldSelectDropdown, FieldSelectOption } from './FieldSelectDropdown';
 import { LinkFilterValue } from './LinkFilterValue';
 
@@ -52,11 +52,9 @@ interface FilterPopoverProps {
   readonly onAddFilter: (filter: FilterCondition) => void;
   readonly onRemoveFilter: (index: number) => void;
   readonly onUpdateFilter: (index: number, updates: Partial<FilterCondition>) => void;
-  /** Offer link fields (compared by the text they show). Only a view that loads the linked tables can do that. */
-  readonly allowLinkFilters?: boolean;
 }
 
-export function FilterPopover({ columns, filters, onAddFilter, onRemoveFilter, onUpdateFilter, allowLinkFilters = false }: FilterPopoverProps) {
+export function FilterPopover({ columns, filters, onAddFilter, onRemoveFilter, onUpdateFilter }: FilterPopoverProps) {
   const [open, setOpen] = useState(false);
   const [newFilter, setNewFilter] = useState<FilterCondition>({
     column: '',
@@ -153,7 +151,7 @@ export function FilterPopover({ columns, filters, onAddFilter, onRemoveFilter, o
   };
 
   // Get visible columns using utility function
-  const visibleColumns = getVisibleColumns(columns, allowLinkFilters ? fieldsToExcludeInViewFilter : fieldsToExcludeInFilter);
+  const visibleColumns = getVisibleColumns(columns, fieldsToExcludeInViewFilter);
   const getColumnKey = (col: ColumnConfig) => String(col.column_name || col.key || '').trim();
 
   const usedColumnsByFilters = useMemo(() => {
@@ -489,7 +487,8 @@ export function FilterPopover({ columns, filters, onAddFilter, onRemoveFilter, o
     }
 
     if (fieldType === 'links' && operatorRequiresValue(filter.operator)) {
-      const meta = typeof column.config === 'object' && column.config ? column.config : {};
+      const rawMeta = column.config ?? (column as { meta?: unknown }).meta;
+      const meta = typeof rawMeta === 'object' && rawMeta ? (rawMeta as Record<string, any>) : {};
       const setValue = (valStr: string) => {
         if (isNewFilter) {
           setNewFilter(f => ({ ...f, value: valStr }));

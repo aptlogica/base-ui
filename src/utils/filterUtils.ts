@@ -106,6 +106,46 @@ export const parseMultiSelectValue = (val: any): string[] => {
 // Internal use only - keep normalizeMultiSelect for backward compatibility
 const normalizeMultiSelect = parseMultiSelectValue;
 
+
+const parseColumnMeta = (meta: unknown): Record<string, any> => {
+  if (typeof meta === 'string') {
+    try {
+      const parsed = JSON.parse(meta);
+      return parsed && typeof parsed === 'object' ? parsed : {};
+    } catch {
+      return {};
+    }
+  }
+  return meta && typeof meta === 'object' ? (meta as Record<string, any>) : {};
+};
+
+// How many decimals a column shows, read the same way the grid reads it: a decimal column holds a pattern such as
+// "1.0" (one decimal) or "1.00" (two), a currency column a plain number. null when the column shows the stored value
+// as it is (any other type).
+export const getDisplayDecimals = (column: any): number | null => {
+  const type = String(column?.type || column?.uidt || '');
+  if (type !== 'decimal' && type !== 'currency') return null;
+  const meta = { ...parseColumnMeta(column?.meta), ...parseColumnMeta(column?.config) };
+  const precision = meta.precision;
+  if (type === 'decimal') {
+    if (typeof precision === 'string' && precision.includes('.')) {
+      const parts = precision.split('.');
+      return parts[1] ? parts[1].length : 2;
+    }
+    return 2;
+  }
+  return Number.isFinite(Number(precision)) && precision !== '' && precision != null ? Number(precision) : 2;
+};
+
+// A number as the column shows it (73.09 in a one-decimal column is 73.1), so a filter and a search compare what
+// the user sees. A value that is not a number is returned unchanged.
+export const roundToDisplay = (value: any, column: any): any => {
+  const decimals = getDisplayDecimals(column);
+  if (decimals === null || value === null || value === undefined || value === '') return value;
+  const n = Number(value);
+  return Number.isNaN(n) ? value : Number(n.toFixed(decimals));
+};
+
 const toNumber = (v: any): number | null => {
   if (v === null || v === undefined || v === '') return null;
   const n = Number(v);
@@ -137,12 +177,31 @@ const defaultLinkLabels: LinkLabelResolver = cell => linkItems(cell).map(linkIte
 // A link is compared with a list of names, like a multi-select: "is equal" when both lists have the same names,
 // "contains any of" when a linked row has one of the names, "does not contain any of" when none does (so also a row with
 // no links). Names are compared without case and surrounding spaces.
+// The names a condition on a link or a lookup holds. A link condition holds a list (the chosen records); a lookup
+// condition is plain text typed by the user, where a comma separates the values (as the export filter reads it).
+const conditionNames = (val: any): string[] => {
+  const names = parseMultiSelectValue(val);
+  if (names.length === 1 && typeof val === 'string' && !val.trim().startsWith('[')) {
+    return val.split(',').map(part => part.trim()).filter(Boolean);
+  }
+  return names;
+};
+
+// What a lookup cell shows, as a list of texts: one value, a list of values, or nothing. An item that is a record
+// (an object) is written as JSON.
+export const lookupLabels = (cell: unknown): string[] => {
+  const items = Array.isArray(cell) ? cell : [cell];
+  return items
+    .filter(item => item !== null && item !== undefined && item !== '')
+    .map(item => (typeof item === 'object' ? JSON.stringify(item) : String(item)));
+};
+
 const evaluateLinkComparison = (labels: string[], op: string, val: any): boolean => {
   if (op === 'is empty') return labels.length === 0;
   if (op === 'is not empty') return labels.length > 0;
   const norm = (text: string) => text.trim().toLowerCase();
   const have = new Set(labels.map(norm));
-  const want = new Set(parseMultiSelectValue(val).map(norm));
+  const want = new Set(conditionNames(val).map(norm));
   // No record chosen yet: the condition is not finished, so it does not hide any row.
   if (want.size === 0) return true;
   const hasAny = [...have].some(name => want.has(name));
@@ -169,6 +228,10 @@ export const matchesFilter = (card: any, f: any, columns: any, linkLabels?: Link
 
   if (type === 'links') {
     return evaluateLinkComparison((linkLabels?.[String(dataKey)] ?? defaultLinkLabels)(raw), op, val);
+  }
+  // A lookup is compared the same way as a link, by the texts of the values it shows
+  if (type === 'lookup') {
+    return evaluateLinkComparison((linkLabels?.[String(dataKey)] ?? lookupLabels)(raw), op, val);
   }
 
   if (op === 'is empty') return isEmpty(raw);
@@ -236,8 +299,9 @@ export const matchesFilter = (card: any, f: any, columns: any, linkLabels?: Link
     case 'year':
     case 'rating':
     case 'duration': {
-      const n = toNumber(raw);
-      const t = toNumber(val);
+      // A decimal or currency column is compared as it is shown: 73.09 in a one-decimal column is 73.1
+      const n = toNumber(roundToDisplay(raw, col));
+      const t = toNumber(roundToDisplay(val, col));
       if (n === null || t === null) return false;
       if (op === 'is equal') return n === t;
       if (op === 'is not equal') return n !== t;
@@ -484,6 +548,15 @@ export const FIELD_TYPE_OPERATORS: Record<string, { value: FilterOp; label: stri
   ],
   // A link is compared with a list of the names it shows, like a multi-select field
   links: [
+    { value: 'is equal', label: 'is equal' },
+    { value: 'is not equal', label: 'is not equal' },
+    { value: 'contains any of', label: 'contains any of' },
+    { value: 'does not contains any of', label: 'does not contains any of' },
+    { value: 'is empty', label: 'is empty' },
+    { value: 'is not empty', label: 'is not empty' },
+  ],
+  // A lookup is compared as a list of texts, with the same operators as a link
+  lookup: [
     { value: 'is equal', label: 'is equal' },
     { value: 'is not equal', label: 'is not equal' },
     { value: 'contains any of', label: 'contains any of' },

@@ -8,6 +8,7 @@ import { getTableByIdService } from '../service/clientService';
 import { linkItems, resolveLinkRowId } from '../utils/linkValues';
 import { getLinkDisplayColumn, getRecordLabel } from '../utils/recordLabel';
 import type { LinkLabelResolvers } from '../utils/filterUtils';
+import { useLookupFilterLabels } from './useLookupFilterLabels';
 
 const parseMeta = (meta: unknown): Record<string, any> => {
   if (typeof meta === 'string') {
@@ -40,9 +41,17 @@ const keyLabel = (item: unknown): string => {
  * of the linked rows, so the records of the linked table are read (the same query the link field uses, so they are
  * usually cached) and each row is named by the display column of the link.
  *
- * Only the links that a filter uses are read. Returns one resolver per link field, by the key of its column.
+ * Only the links that a filter uses are read. Returns one resolver per link field, by the key of its column. The
+ * resolvers for a lookup of a decimal or currency column (the numbers as shown) come with them, so every view that
+ * filters with these resolvers compares a lookup the way it is shown.
  */
 export const useLinkFilterLabels = (columns: any[], filters: Array<{ column?: string }>): LinkLabelResolvers => {
+  const links = useLinkResolvers(columns, filters);
+  const lookups = useLookupFilterLabels(columns, filters);
+  return useMemo(() => ({ ...links, ...lookups }), [links, lookups]);
+};
+
+const useLinkResolvers = (columns: any[], filters: Array<{ column?: string }>): LinkLabelResolvers => {
   // the columns the filters name; a string, so the work below is redone only when the filters really change
   const wantedKey = (filters || []).map(f => String(f?.column ?? '')).join('\u0000');
   // the link fields that a filter uses

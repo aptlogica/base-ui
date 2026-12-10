@@ -64,6 +64,7 @@ vi.mock('../../../../../hooks/useBaseAccess', () => ({
 
 vi.mock('../../../../../utils/filterUtils', () => ({
   applyFilters: vi.fn((rows: any[]) => rows),
+  getDisplayDecimals: vi.fn(() => null),
 }));
 
 vi.mock('../../../../../utils/sortUtils', () => ({

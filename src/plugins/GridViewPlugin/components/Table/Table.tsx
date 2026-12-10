@@ -29,7 +29,7 @@ import { buildInitialValuesForEdit } from '../../../../utils/initialValues';
 import { useToast } from '../../../../components/common/Toast';
 import { apiErrorMessage } from '../../../../utils/apiErrors';
 import { sortRowsByDataKey } from '../../../../utils/sortUtils';
-import { applyFilters } from '../../../../utils/filterUtils';
+import { applyFilters, getDisplayDecimals } from '../../../../utils/filterUtils';
 import { useLinkFilterLabels } from '../../../../hooks/useLinkFilterLabels';
 import { formatCompactNumber } from '../../../../utils/helpers';
 const NewColumnModal = lazy(() =>
@@ -632,10 +632,15 @@ export const Table: React.FC<TableProps> = ({
     // Apply search filtering
     if (searchTerm.trim() && selectedSearchField?.key) {
       const lowerSearchTerm = searchTerm.toLowerCase();
+      const decimals = getDisplayDecimals(columns.find(c => c.key === selectedSearchField.key));
       result = result.filter(row => {
         // Search in specific field
         const value = row.data?.[selectedSearchField?.key] ?? (row as any)[selectedSearchField?.key];
-        return value?.toString().toLowerCase().includes(lowerSearchTerm);
+        if (value?.toString().toLowerCase().includes(lowerSearchTerm)) return true;
+        // A decimal column is also searched as it is shown (73.09 in a one-decimal column is 73.1)
+        const n = Number(value);
+        const isNumeric = decimals !== null && value !== null && value !== undefined && value !== '' && !Number.isNaN(n);
+        return isNumeric && n.toFixed(decimals).includes(lowerSearchTerm);
       });
     }
 
@@ -1156,6 +1161,46 @@ export const Table: React.FC<TableProps> = ({
     if (selectedRecordIndex !== -1 && selectedRecordIndex < formRecordIds.length - 1) setSelectedRecordId(formRecordIds[selectedRecordIndex + 1]);
   }, [formRecordIds, selectedRecordIndex]);
 
+  // Horizontal auto-scroll while dragging a column near the left/right edge of the grid
+  const autoScrollRaf = useRef<number | null>(null);
+  const autoScrollSpeed = useRef(0);
+
+  const stopAutoScroll = useCallback(() => {
+    autoScrollSpeed.current = 0;
+    if (autoScrollRaf.current !== null) {
+      cancelAnimationFrame(autoScrollRaf.current);
+      autoScrollRaf.current = null;
+    }
+  }, []);
+
+  const handleDragAutoScroll = useCallback((clientX: number) => {
+    const el = tableRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const EDGE = 80;
+    const MAX = 25;
+    if (clientX < rect.left + EDGE) {
+      autoScrollSpeed.current = -MAX * (1 - Math.max(clientX - rect.left, 0) / EDGE);
+    } else if (clientX > rect.right - EDGE) {
+      autoScrollSpeed.current = MAX * (1 - Math.max(rect.right - clientX, 0) / EDGE);
+    } else {
+      autoScrollSpeed.current = 0;
+    }
+    if (autoScrollSpeed.current !== 0 && autoScrollRaf.current === null) {
+      const tick = () => {
+        if (autoScrollSpeed.current === 0) {
+          autoScrollRaf.current = null;
+          return;
+        }
+        el.scrollLeft += autoScrollSpeed.current;
+        autoScrollRaf.current = requestAnimationFrame(tick);
+      };
+      autoScrollRaf.current = requestAnimationFrame(tick);
+    }
+  }, []);
+
+  useEffect(() => stopAutoScroll, [stopAutoScroll]);
+
   // Column drag and drop handler wrapper (uses hook's handleColumnDragEnd with proper params)
   const handleColumnDragStart = useCallback((index: number) => {
     if (!canReorderColumns) return;
@@ -1178,6 +1223,7 @@ export const Table: React.FC<TableProps> = ({
   }, [canReorderColumns, handleColumnDragEnterFromHook, visibleColumns, pinnedColumnIdSet]);
 
   const handleColumnDragEnd = useCallback(async () => {
+    stopAutoScroll();
     try {
       if (!canReorderColumns) return;
       await handleColumnDragEndFromHook(
@@ -1191,7 +1237,7 @@ export const Table: React.FC<TableProps> = ({
     } finally {
       dragPinnedStateRef.current = null;
     }
-  }, [canReorderColumns, handleColumnDragEndFromHook, visibleColumns, localFieldConfig, effectiveViewId, baseMeta, actions?.updateView, handleFieldOrderChange]);
+  }, [canReorderColumns, stopAutoScroll, handleColumnDragEndFromHook, visibleColumns, localFieldConfig, effectiveViewId, baseMeta, actions?.updateView, handleFieldOrderChange]);
 
   // Wrapper for handleEditColumn to use hook's version
   const handleEditColumn = useCallback((col: ColumnConfig, index: number, event?: { target: HTMLElement }) => {
@@ -1424,7 +1470,6 @@ export const Table: React.FC<TableProps> = ({
                 />
               )}
               <FilterPopover
-                allowLinkFilters
                 columns={columns}
                 filters={viewConfigState.filters}
                 onAddFilter={handleAddFilter}
@@ -1475,6 +1520,10 @@ export const Table: React.FC<TableProps> = ({
           ref={tableRef}
           className="h-full overflow-auto"
           data-scroll-container="table"
+          onDragOver={(e) => {
+            if (dragPinnedStateRef.current !== null) handleDragAutoScroll(e.clientX);
+          }}
+          onDrop={stopAutoScroll}
           onClick={() => setActiveCell(null)}
         >
           <div className="bg-background w-full">
