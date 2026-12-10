@@ -162,6 +162,12 @@ describe('ExportTableFilterEditor (looks and works like the filter of a table vi
     expect(screen.queryByLabelText('Value')).toBeNull();
   });
 
+  it('lists a lookup with the field it shows', () => {
+    const withLookup: ExportFieldInfo[] = [...fields, { id: 'f-city', title: 'City', uidt: 'lookup', lookup_of: 'Customers.City' }];
+    render(<ExportTableFilterEditor fields={withLookup} conditions={[{ column: 'f-city', operator: 'contains any of', value: '' }]} onChange={vi.fn()} />);
+    expect(screen.getByText('City (lookup of Customers.City)')).toBeTruthy();
+  });
+
   it('a link value uses the picker of the link field: search the linked records, add them, keep their names', () => {
     (useTableMock as any).mockReturnValue({
       data: { data: { columns: [{ id: 'col-name', column_name: 'name', title: 'Name', uidt: 'text' }], records: [{ id: 1, name: 'Acme' }, { id: 2, name: 'Globex' }, { id: 3, name: 'Initech' }] } },

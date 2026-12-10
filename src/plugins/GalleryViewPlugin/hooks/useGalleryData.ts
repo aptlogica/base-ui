@@ -92,8 +92,8 @@ export function useGalleryData({ tableId, viewId }: UseGalleryDataOptions): UseG
       config: col.meta || {},
       options: (col.meta?.options || []).map((opt: string) => ({ label: opt, value: opt }))
     });
-    const uiColumns: BaseColumn[] = columns.map(toUiColumn);
-    const filterColumns: BaseColumn[] = (tableData.columns || []).map(toUiColumn);
+    const uiColumns: BaseColumn[] = columns.map((col, index) => toUiColumn(col, index));
+    const filterColumns: BaseColumn[] = (tableData.columns || []).map((col, index) => toUiColumn(col, index));
 
     // Find attachment fields
     const attachmentFieldTypes = new Set(['attachment']);

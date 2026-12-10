@@ -1,9 +1,9 @@
 import React from 'react';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { render, screen, fireEvent, createEvent, waitFor, act } from '@testing-library/react';
 import { ToastProvider } from '../../../../../components/common/Toast';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { applyFilters } from '../../../../../utils/filterUtils';
+import { applyFilters, getDisplayDecimals } from '../../../../../utils/filterUtils';
 import { sortRowsByDataKey } from '../../../../../utils/sortUtils';
 let Table: typeof import('../Table').Table;
 import { clearDraftCache } from '../../../hooks/useDraftRows';
@@ -3130,5 +3130,175 @@ describe('Table - column header double click', () => {
 
     fireEvent.doubleClick(screen.getAllByRole('columnheader')[0]);
     expect(handleEditColumn).not.toHaveBeenCalled();
+  });
+});
+
+describe('Table - search on a decimal column', () => {
+  const decimalData = {
+    model: { id: 'tbl-1', base_id: 'base-1' },
+    columns: [
+      { id: 'col-1', title: 'Name', column_name: 'name', uidt: 'text', order_index: 0 },
+      { id: 'col-2', title: 'Price', column_name: 'price', uidt: 'decimal', order_index: 1 },
+    ],
+    records: [
+      { id: '1', name: 'A', price: 73.09 },
+      { id: '2', name: 'B', price: null },
+      { id: '3', name: 'C', price: 'abc' },
+      { id: '4', name: 'D', price: 12.5 },
+    ],
+    views: [{ id: 'view-1', type: 'grid', meta: {} }],
+  };
+
+  const renderSearch = (term: string, decimals: number | null) => {
+    vi.mocked(getDisplayDecimals).mockReturnValue(decimals);
+    mockUseFrontendPagination.mockImplementation(({ data }: any) => ({
+      allLoadedData: data,
+      loadNextPage: vi.fn(),
+      hasMore: false,
+      isLoadingMore: false,
+    }));
+    mockUseTableViewConfig.mockReturnValue({
+      viewConfigState: { filters: [], sorts: [], groupBy: [], columnWidths: {} },
+      setViewConfigState: vi.fn(),
+      searchTerm: term,
+      setSearchTerm: vi.fn(),
+      selectedSearchField: { key: 'price' },
+      setSelectedSearchField: vi.fn(),
+      realTimeFilter: null,
+      localFieldConfig: {},
+      visibleColumns: [
+        { id: 'col-1', key: 'name', column_name: 'name', title: 'Name', type: 'text', isSystem: false, system: false },
+        { id: 'col-2', key: 'price', column_name: 'price', title: 'Price', type: 'decimal', isSystem: false, system: false },
+      ],
+      handleAddFilter: vi.fn(),
+      handleRemoveFilter: vi.fn(),
+      handleUpdateFilter: vi.fn(),
+      handleGroupByChange: vi.fn(),
+      handleSortChange: vi.fn(),
+      handleEnsureAllFieldsRegistered: vi.fn(),
+      handleFieldToggle: vi.fn(),
+      handleFieldOrderChange: vi.fn(),
+      updateViewConfigBackend: vi.fn(),
+    });
+    renderWithToast(<Table tableData={decimalData as any} onRefresh={vi.fn()} />);
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    setupDefaultMocks();
+  });
+
+  afterEach(() => {
+    vi.mocked(getDisplayDecimals).mockReturnValue(null);
+  });
+
+  it('finds a decimal by the value the column shows (73.09 shows 73.1)', () => {
+    renderSearch('73.1', 1);
+    expect(screen.getByTestId('row-count')).toHaveTextContent('1');
+  });
+
+  it('still finds a decimal by its stored value', () => {
+    renderSearch('73.09', 1);
+    expect(screen.getByTestId('row-count')).toHaveTextContent('1');
+  });
+
+  it('does not match an empty or non-numeric cell by the shown value', () => {
+    renderSearch('0.0', 1);
+    expect(screen.getByTestId('row-count')).toHaveTextContent('0');
+  });
+
+  it('searches a column that shows its value as it is only by the stored value', () => {
+    renderSearch('73.1', null);
+    expect(screen.getByTestId('row-count')).toHaveTextContent('0');
+  });
+});
+
+describe('Table - auto-scroll while dragging a column near the edge', () => {
+  let rafCallbacks: FrameRequestCallback[];
+  let rectSpy: ReturnType<typeof vi.spyOn>;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    setupDefaultMocks();
+    rafCallbacks = [];
+    vi.spyOn(globalThis, 'requestAnimationFrame').mockImplementation((cb: FrameRequestCallback) => {
+      rafCallbacks.push(cb);
+      return rafCallbacks.length;
+    });
+    vi.spyOn(globalThis, 'cancelAnimationFrame').mockImplementation(() => undefined);
+    rectSpy = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({
+      left: 0, right: 1000, top: 0, bottom: 500, width: 1000, height: 500, x: 0, y: 0, toJSON: () => ({}),
+    } as DOMRect);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  // jsdom has no DragEvent, so the pointer position is put on the event by hand
+  const dragOverAt = (target: HTMLElement, clientX: number) => {
+    const event = createEvent.dragOver(target);
+    Object.defineProperty(event, 'clientX', { value: clientX });
+    fireEvent(target, event);
+  };
+
+  const startDrag = () => {
+    renderWithToast(<Table tableData={tableData as any} onRefresh={vi.fn()} />);
+    fireEvent.dragStart(screen.getAllByRole('columnheader')[0]);
+    return document.querySelector('[data-scroll-container="table"]') as HTMLElement;
+  };
+
+  it('does nothing when no column is being dragged', () => {
+    renderWithToast(<Table tableData={tableData as any} onRefresh={vi.fn()} />);
+    const container = document.querySelector('[data-scroll-container="table"]') as HTMLElement;
+    dragOverAt(container, 5);
+    expect(rafCallbacks).toHaveLength(0);
+  });
+
+  it('scrolls left near the left edge and keeps going frame after frame', () => {
+    const container = startDrag();
+    container.scrollLeft = 100;
+    dragOverAt(container, 10);
+    expect(rafCallbacks).toHaveLength(1);
+    rafCallbacks[0](0);
+    expect(container.scrollLeft).toBeLessThan(100);
+    // the next frame is already asked for
+    expect(rafCallbacks).toHaveLength(2);
+    // a second dragover does not start a second loop
+    dragOverAt(container, 12);
+    expect(rafCallbacks).toHaveLength(2);
+  });
+
+  it('scrolls right near the right edge', () => {
+    const container = startDrag();
+    container.scrollLeft = 0;
+    dragOverAt(container, 995);
+    rafCallbacks[0](0);
+    expect(container.scrollLeft).toBeGreaterThan(0);
+  });
+
+  it('stops when the pointer leaves the edge zone', () => {
+    const container = startDrag();
+    dragOverAt(container, 10);
+    dragOverAt(container, 500);
+    const before = container.scrollLeft;
+    rafCallbacks[0](0);
+    expect(container.scrollLeft).toBe(before);
+    // no new frame is asked for once the speed is 0
+    expect(rafCallbacks).toHaveLength(1);
+  });
+
+  it('cancels the pending frame on drop', () => {
+    const container = startDrag();
+    dragOverAt(container, 10);
+    fireEvent.drop(container);
+    expect(globalThis.cancelAnimationFrame).toHaveBeenCalled();
+  });
+
+  it('does not start scrolling in the middle of the grid', () => {
+    const container = startDrag();
+    dragOverAt(container, 500);
+    expect(rafCallbacks).toHaveLength(0);
+    expect(rectSpy).toHaveBeenCalled();
   });
 });

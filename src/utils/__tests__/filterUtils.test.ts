@@ -16,6 +16,8 @@ import {
   normalizeFilterValue,
   getVisibleColumns,
   getDisplayDecimals,
+  roundToDisplay,
+  lookupLabels,
 } from '../filterUtils';
 
 describe('parseMultiSelectValue', () => {
@@ -430,5 +432,59 @@ describe('a lookup filter can use resolvers for the shown text', () => {
     const resolvers = { amt: (cell: unknown) => (Array.isArray(cell) ? cell : [cell]).map(n => Number(n).toFixed(1)) };
     expect(applyFilters(rows, [{ column: 'amt', operator: 'is equal', value: '73.1' }], columns, resolvers)).toHaveLength(1);
     expect(applyFilters(rows, [{ column: 'amt', operator: 'is equal', value: '73.1' }], columns)).toHaveLength(0);
+  });
+});
+
+
+describe('getDisplayDecimals reads the column settings', () => {
+  it('reads settings kept as JSON text, and ignores text that is not an object', () => {
+    expect(getDisplayDecimals({ type: 'decimal', meta: '{"precision":"1.00"}' })).toBe(2);
+    expect(getDisplayDecimals({ type: 'decimal', meta: '{"precision":"1.000"}' })).toBe(3);
+    // not JSON, JSON that is not an object, and no settings at all fall back to two decimals
+    expect(getDisplayDecimals({ type: 'decimal', meta: 'not json' })).toBe(2);
+    expect(getDisplayDecimals({ type: 'decimal', meta: '5' })).toBe(2);
+    expect(getDisplayDecimals({ type: 'decimal' })).toBe(2);
+  });
+
+  it('reads the type from uidt when there is no type', () => {
+    expect(getDisplayDecimals({ uidt: 'decimal', config: { precision: '1.0' } })).toBe(1);
+    expect(getDisplayDecimals({})).toBeNull();
+  });
+
+  it('uses two decimals for a pattern without digits after the dot or without a dot', () => {
+    expect(getDisplayDecimals({ type: 'decimal', config: { precision: '1.' } })).toBe(2);
+    expect(getDisplayDecimals({ type: 'decimal', config: { precision: 3 } })).toBe(2);
+  });
+
+  it('uses two decimals for a currency without a usable number', () => {
+    expect(getDisplayDecimals({ type: 'currency', config: { precision: '' } })).toBe(2);
+    expect(getDisplayDecimals({ type: 'currency', config: { precision: null } })).toBe(2);
+    expect(getDisplayDecimals({ type: 'currency', config: { precision: 'abc' } })).toBe(2);
+    expect(getDisplayDecimals({ type: 'currency', config: { precision: '3' } })).toBe(3);
+  });
+});
+
+describe('roundToDisplay', () => {
+  const col = { type: 'decimal', config: { precision: '1.0' } };
+
+  it('rounds a number to what the column shows', () => {
+    expect(roundToDisplay(73.09, col)).toBe(73.1);
+    expect(roundToDisplay('73.09', col)).toBe(73.1);
+  });
+
+  it('returns an empty value, text that is not a number and any other column as it is', () => {
+    expect(roundToDisplay(null, col)).toBeNull();
+    expect(roundToDisplay(undefined, col)).toBeUndefined();
+    expect(roundToDisplay('', col)).toBe('');
+    expect(roundToDisplay('abc', col)).toBe('abc');
+    expect(roundToDisplay(73.09, { type: 'number' })).toBe(73.09);
+  });
+});
+
+describe('lookupLabels', () => {
+  it('writes a record as JSON and leaves out empty values', () => {
+    expect(lookupLabels([{ a: 1 }, null, '', 'x', 5])).toEqual(['{"a":1}', 'x', '5']);
+    expect(lookupLabels(undefined)).toEqual([]);
+    expect(lookupLabels('one')).toEqual(['one']);
   });
 });
