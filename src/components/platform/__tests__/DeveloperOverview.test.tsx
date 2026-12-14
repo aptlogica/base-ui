@@ -12,6 +12,7 @@ let isPending = false;
 vi.mock('../useBaseApi', () => ({
   useBaseApi: vi.fn(),
   useEnableBaseApi: () => ({ mutateAsync, isPending }),
+  useUpdateBaseApiSettings: () => ({ mutateAsync: vi.fn(), isPending: false }),
 }));
 
 vi.mock('../../common/Toast', () => ({

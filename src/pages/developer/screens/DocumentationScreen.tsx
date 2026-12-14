@@ -4,7 +4,7 @@
 // Support: support@aptlogica.com | support@serenibase.com
 import React, { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { BookOpen, Download, ExternalLink, FileJson, KeyRound } from 'lucide-react';
+import { BookOpen, Download, ExternalLink, FileCode2, FileJson, KeyRound } from 'lucide-react';
 import type { AppAuthStatus } from '../../../types/developer';
 import { Button, Card, CopyButton, Screen, Tabs } from './ui';
 
@@ -33,6 +33,9 @@ const DocumentationScreen: React.FC<{ baseId: string; status: AppAuthStatus }> =
       intro={`The API reference of ${status.base_title}, generated from its tables and fields. It changes as soon as a table or field changes.`}
       actions={
         <>
+          <Button icon={<FileCode2 className="w-4 h-4" />} onClick={() => navigate(`/workspace/${workspaceId}/base/${baseId}/developer/reference`)}>
+            API reference
+          </Button>
           <a href={urls.spec} target="_blank" rel="noreferrer" download={`${status.api.public_id ?? 'base'}-openapi.json`}>
             <Button icon={<Download className="w-4 h-4" />}>OpenAPI spec</Button>
           </a>

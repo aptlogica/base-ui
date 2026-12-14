@@ -141,10 +141,10 @@ export const BaseManagementSwitch: React.FC<Readonly<{ baseId: string | null; st
   );
 };
 
-const EnabledApi: React.FC<Readonly<{ status: BaseApiStatus; baseId: string | null; baseName: string; canChange: boolean; onOpenDocs?: () => void }>> = ({ status, baseId, baseName, canChange, onOpenDocs }) => {
+export const EnabledApi: React.FC<Readonly<{ status: BaseApiStatus; baseId: string | null; baseName: string; canChange: boolean; onOpenDocs?: () => void; padded?: boolean }>> = ({ status, baseId, baseName, canChange, onOpenDocs, padded = true }) => {
   const baseUrl = `${getApiOrigin()}${status.base_path ?? ''}`;
   return (
-    <div className="p-6 space-y-4">
+    <div className={`${padded ? 'p-6 ' : ''}space-y-4`}>
       <InfoCard icon={Layers} tone="green" title="Base API" badge="Enabled" description={`${baseName}'s API address. It stays the same, even if you rename the base.${status.enabled_at ? ` Enabled on ${formatDate(status.enabled_at)}.` : ''}`}>
         <CopyField label="Base URL" value={baseUrl} />
       </InfoCard>
@@ -164,8 +164,8 @@ const EnabledApi: React.FC<Readonly<{ status: BaseApiStatus; baseId: string | nu
       </div>
       <BaseManagementSwitch baseId={baseId} status={status} canChange={canChange} onOpenDocs={onOpenDocs} />
       <WarningNote>
-        Development only: there are no API keys yet, so anyone with this URL can read and change this base's
-        data. The API answers only on servers started with PUBLIC_API_OPEN_ACCESS=true.
+        Development only: until the request check ships, API keys are not checked, so anyone with this URL can read
+        and change this base's data. The API answers only on servers started with PUBLIC_API_OPEN_ACCESS=true.
       </WarningNote>
     </div>
   );

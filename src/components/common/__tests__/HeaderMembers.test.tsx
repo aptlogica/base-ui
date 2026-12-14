@@ -22,13 +22,16 @@ vi.mock('../../../hooks/useApi', () => ({
   useBaseById: () => ({ data: { title: 'Test Base' } }),
 }));
 
-vi.mock('../../platform/BaseApiModal', () => ({
-  BaseApiModal: () => <div>BaseApiModal</div>,
+const navigateMock = vi.fn();
+vi.mock('react-router-dom', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('react-router-dom')>()),
+  useNavigate: () => navigateMock,
 }));
 
 const workspaceAccessState = {
   canAssignUsers: () => true,
   isWorkspaceReadOnly: () => false,
+  isAdmin: false,
 };
 
 vi.mock('../../../hooks/useWorkspaceAccess', () => ({

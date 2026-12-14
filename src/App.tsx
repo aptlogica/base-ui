@@ -380,7 +380,7 @@ const AppRoutes = () => {
         path="/workspace/:workspaceId/base/:baseId/developer/:screen?"
         element={<PrivateRoute><DeveloperPage /></PrivateRoute>}
       />
-      {/* Base API docs: a full page, opened from the Developer popup */}
+      {/* Base API docs on a page of their own, for direct links; also Developer › API reference */}
       <Route path="/base/:baseId/developer/api-docs" element={<PrivateRoute><ApiDocsPage /></PrivateRoute>} />
       <Route element={<PrivateRoute><Layout /></PrivateRoute>}>
         <Route path="/" element={<Navigate to="/workspace" replace />} />

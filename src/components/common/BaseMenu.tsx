@@ -3,7 +3,7 @@
 // Websites: https://www.aptlogica.com | https://www.serenibase.com
 // Support: support@aptlogica.com | support@serenibase.com
 import React from 'react';
-import { Edit, Users, Trash2, MoreVertical, Download, Database, FileText, FileSpreadsheet, FileJson, Code2, Code } from 'lucide-react';
+import { Edit, Users, Trash2, MoreVertical, Download, Database, FileText, FileSpreadsheet, FileJson, Code2 } from 'lucide-react';
 import { PopoverMenu } from './PopoverMenu';
 import type { Base } from '../../types/api.types';
 
@@ -19,8 +19,6 @@ interface BaseMenuProps {
   onOpenDeveloper?: (base: Base) => void;
   canOpenDeveloper?: boolean;
   canExport?: boolean;
-  // Opens the Base API (developer) popup; the item is left out when not given
-  onBaseApi?: (base: Base) => void;
   canEdit?: boolean;
   canDelete?: boolean;
   canAddMembers?: boolean;
@@ -36,7 +34,6 @@ export const BaseMenu: React.FC<BaseMenuProps> = ({
   onOpenDeveloper,
   canOpenDeveloper = false,
   canExport = true,
-  onBaseApi,
   canEdit = true,
   canDelete = true,
   canAddMembers = true,
@@ -68,11 +65,6 @@ export const BaseMenu: React.FC<BaseMenuProps> = ({
       label: 'Developer',
       icon: <Code2 className="w-5 h-5 text-gray-500" />,
       onClick: () => onOpenDeveloper(base),
-    }] : []),
-    ...(onBaseApi ? [{
-      label: 'Base API',
-      icon: <Code className="w-5 h-5 text-gray-500" />,
-      onClick: () => onBaseApi(base),
     }] : []),
     ...(canDelete ? [{
       label: 'Delete',

@@ -89,12 +89,12 @@ interface ApiDocsViewProps {
   onBack: () => void;
   // Accessible name of the back button, e.g. "Back to base"
   backLabel: string;
-  // Inside the Developer popup, which already has its own heading: the title is not a page heading
+  // Inside the Developer page, which already has its own heading: the title is not a page heading
   embedded?: boolean;
 }
 
 // How to use the base API: one page per guide section and per endpoint, with request and response
-// examples. Shown on its own page (ApiDocsPage) and inside the Developer popup.
+// examples. Shown on its own page (ApiDocsPage) and as Developer › API reference.
 const ApiDocsView: React.FC<Readonly<ApiDocsViewProps>> = ({ baseId, onBack, backLabel, embedded = false }) => {
   const { data: status } = useBaseApi(baseId);
   const [language, setLanguage] = useState<SnippetLanguage>('curl');

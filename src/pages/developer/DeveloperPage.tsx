@@ -17,6 +17,9 @@ import {
   FolderOpen,
   Lock,
   BookOpen,
+  Layers,
+  FileCode2,
+  ScrollText,
 } from 'lucide-react';
 import { updateClientWorkspaceAndBase } from '../../service/clientService';
 import { useNavigationStore } from '../../stores/navigationStore';
@@ -35,6 +38,9 @@ import TestAsUserScreen from './screens/TestAsUserScreen';
 import LogsScreen from './screens/LogsScreen';
 import StorageScreen from './screens/StorageScreen';
 import DocumentationScreen from './screens/DocumentationScreen';
+import BaseApiScreen from './screens/BaseApiScreen';
+import ApiDocsView from '../../components/platform/docs/ApiDocsView';
+import DeveloperLogs from '../../components/platform/DeveloperLogs';
 
 interface MenuItem {
   key: DeveloperScreen;
@@ -48,8 +54,10 @@ const MENU: { title: string; items: MenuItem[] }[] = [
     title: 'Get started',
     items: [
       { key: 'overview', label: 'Overview', icon: LayoutDashboard },
+      { key: 'api', label: 'Base API', icon: Layers },
       { key: 'keys', label: 'API keys', icon: KeyRound },
       { key: 'docs', label: 'Documentation', icon: BookOpen },
+      { key: 'reference', label: 'API reference', icon: FileCode2 },
     ],
   },
   {
@@ -61,7 +69,13 @@ const MENU: { title: string; items: MenuItem[] }[] = [
       { key: 'test', label: 'Test as user', icon: FlaskConical },
     ],
   },
-  { title: 'Monitor', items: [{ key: 'logs', label: 'Logs & usage', icon: Activity }] },
+  {
+    title: 'Monitor',
+    items: [
+      { key: 'logs', label: 'Logs & usage', icon: Activity },
+      { key: 'requests', label: 'Request log', icon: ScrollText },
+    ],
+  },
   { title: 'Files', items: [{ key: 'storage', label: 'Storage API', icon: FolderOpen }] },
 ];
 
@@ -198,7 +212,7 @@ const DeveloperPage: React.FC = () => {
           </nav>
 
           {/* Content */}
-          <main className="flex-1 min-w-0 overflow-y-auto">
+          <main className={`flex-1 min-w-0 ${apiOn && screen === 'reference' ? 'overflow-hidden' : 'overflow-y-auto'}`}>
             {error && !status ? (
               <div className="p-8 text-sm text-red-600" role="alert">
                 {(error as Error).message}
@@ -215,8 +229,18 @@ const DeveloperPage: React.FC = () => {
 
 // The content of each screen; every screen but Overview needs the API on
 const ScreenFor: React.FC<{ screen: DeveloperScreen; baseId: string; workspaceId: string; status: AppAuthStatus }> = ({ screen, baseId, workspaceId, status }) => {
+  const navigate = useNavigate();
   const props = { baseId, workspaceId, status };
+  const developerPath = `/workspace/${workspaceId}/base/${baseId}/developer`;
   switch (screen) {
+    case 'api':
+      return <BaseApiScreen {...props} onOpenReference={() => navigate(`${developerPath}/reference`)} />;
+    // The base API's own docs: every endpoint, with request and response examples
+    case 'reference':
+      return <ApiDocsView baseId={baseId} onBack={() => navigate(`${developerPath}/docs`)} backLabel="Back to documentation" embedded />;
+    // Every request to the base API, with filters and the full request and response
+    case 'requests':
+      return <DeveloperLogs baseId={baseId} />;
     case 'keys':
       return <KeysScreen {...props} />;
     case 'docs':
