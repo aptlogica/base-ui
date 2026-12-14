@@ -635,8 +635,8 @@ describe('EditRecordModal', () => {
           expect.objectContaining({
             model_id: 'table-123',
             column_id: 'field-links',
-            source_row_id: 123,
-            target_row_id: 100,
+            source_row_id: '123',
+            target_row_id: '100',
             action: 'unlink',
           })
         );
@@ -676,7 +676,7 @@ describe('EditRecordModal', () => {
 
       await waitFor(() => {
         expect(insertRelationMutateAsyncMock).toHaveBeenCalledWith(
-          expect.objectContaining({ column_id: 'field-links', source_row_id: 123, target_row_id: 8, action: 'unlink' })
+          expect.objectContaining({ column_id: 'field-links', source_row_id: '123', target_row_id: '8', action: 'unlink' })
         );
       });
     });

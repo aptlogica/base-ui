@@ -155,7 +155,7 @@ describe('useCellEditing', () => {
     expect(mutateAsync).toHaveBeenCalledWith({
       model_id: 'tbl-1',
       column_id: 'col-name',
-      row_id: 1,
+      row_id: '1',
       value: 'New',
     });
     expect(onRecordsUpdate).toHaveBeenCalled();

@@ -20,7 +20,7 @@ interface AttachmentPreviewModalProps {
   // API parameters for attachment operations
   model_id?: string;
   column_id?: string;
-  row_id?: number;
+  row_id?: string;
 }
 
 export const AttachmentPreviewModal: React.FC<AttachmentPreviewModalProps> = ({

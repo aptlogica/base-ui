@@ -3,6 +3,7 @@
 // Websites: https://www.aptlogica.com | https://www.serenibase.com
 // Support: support@aptlogica.com | support@serenibase.com
 import { useState, useCallback } from 'react';
+import { getRowKey } from '../../../utils/rowIdentity';
 
 export function useGalleryModals() {
   // Modal state
@@ -36,7 +37,7 @@ export function useGalleryModals() {
     // Find the record from galleryItems - try multiple ID formats
     const record = galleryItems.find(item => {
       const itemId = String(item.id || '');
-      const rawId = String(item.rawData?.id || '');
+      const rawId = getRowKey(item.rawData);
       const metaId = String(item.rawData?._meta?.id || '');
       const searchId = String(recordId || '');
       return itemId === searchId || rawId === searchId || metaId === searchId;

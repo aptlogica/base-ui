@@ -24,6 +24,7 @@ import { useBaseAccess } from '../../../hooks/useBaseAccess';
 import { useCalendarViewConfig } from "../hooks/useCalendarViewConfig";
 import { useCalendarModals } from "../hooks/useCalendarModals";
 import { useCalendarDateNavigation } from "../hooks/useCalendarDateNavigation";
+import { getRowKey, getRowKeyDeep } from '../../../utils/rowIdentity';
 
 interface CalendarViewProps {
   tableData: {
@@ -157,7 +158,7 @@ const CalendarView: React.FC<CalendarViewProps> = ({
 
     // Convert back to events
     // Optimized with Set for O(1) lookups instead of O(n) some() calls
-    const filteredRecordIdsSet = new Set(filteredRecords.map(r => String(r.id)));
+    const filteredRecordIdsSet = new Set(filteredRecords.map(r => getRowKey(r)));
     return events.filter(event =>
       filteredRecordIdsSet.has(String(event.id))
     );
@@ -195,7 +196,7 @@ const CalendarView: React.FC<CalendarViewProps> = ({
     // Find the original record from uiData
     // Optimized with Map for O(1) lookup instead of O(n) find()
     const uiDataMap = new Map(
-      uiData.map(record => [String(record.id || record._meta?.id), record])
+      uiData.map(record => [getRowKeyDeep(record), record])
     );
     const matchedRecord = uiDataMap.get(String(modalState.edit?.selectedEvent?.id));
 

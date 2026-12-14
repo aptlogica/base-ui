@@ -7,6 +7,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 ## [Unreleased]
 - Initial open-source hygiene files added.
 
+### Changed
+- Data rows are identified by the `row_key` the backend returns (`src/utils/rowIdentity.ts`), not by a column named `id`; row ids sent to the API are strings, and selection follows a row whose key value was edited.
+- A column named `id` can be deleted from the grid and form view unless it is part of the table's primary key; only primary key columns are protected, and only the backend `system` flag marks a column as a system column.
+- API docs page: record ids are described as opaque strings (`rec_…` with the default key, the row key otherwise).
+
 ### Added
 - Developer section of a base at `/workspace/:workspaceId/base/:baseId/developer/:screen?`, a full page outside the Layout like Table settings. Owners and co-owners only. Header with breadcrumb, API on/off pill and "Back to <base>"; grouped left menu (Get started, Users & access, Monitor, Files). Every screen except Overview stays locked until the API is on.
 - Developer › Overview: turn the base API on with app login (SERENI-AUTH). Shows the off, turning-on, failed ("Try again") and on states; the base's `bs_` ID with copy; Turn off with confirmation; the setup checklist (5 steps, "Sync now" for pending access rules); "Check before going live" warnings; and a "Connect your app" snippet. Calls sereni-base `GET/POST/DELETE /base/{id}/app-auth` and `POST /base/{id}/app-auth/sync`.
@@ -25,6 +30,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - Code flows: [docs/developer-section/02-api-keys.md](docs/developer-section/02-api-keys.md) to [09-table-api-access.md](docs/developer-section/09-table-api-access.md).
 - `VITE_DEVELOPER_MOCK=true` answers the Developer screens from memory, to try them without sereni-auth.
 - Code flow: [docs/developer-section/01-overview.md](docs/developer-section/01-overview.md).
+- Developer > Overview has a **Base management API** switch (owners and co-owners) that turns the schema write APIs on or off for a base.
+- API docs page documents the base management endpoints: manage tables, columns, constraints and the primary key, with request and response examples, and the new error codes (`forbidden`, `feature_disabled`, `system_column`, `in_use`, `conversion_not_allowed`, `type_not_supported`, `unavailable`).
 - Import success summary now supports downloading the import log directly from inline response content (`error_rows_file_content`) as a `.txt` file.
 - Import preview now displays filtered row counts so cleanup-option impact is visible immediately.
 

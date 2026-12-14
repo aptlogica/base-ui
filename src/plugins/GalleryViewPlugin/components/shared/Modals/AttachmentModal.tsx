@@ -17,7 +17,7 @@ interface AttachmentModalProps {
   maxFileSize?: number;
   model_id?: string;
   column_id?: string;
-  row_id?: number;
+  row_id?: string;
   persistImmediately?: boolean; // Default: true (maintains backward compatibility)
 }
 

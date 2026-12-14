@@ -10,6 +10,7 @@ import { BaseColumn } from '../../../types/column.types';
 import { normalizeFieldType } from '../../../utils/fieldType';
 import { parseApiColumnMeta } from '../../../components/shared/table/tableUtils';
 import { fieldsToFilter } from '../../../types/constants';
+import { getRowKey } from '../../../utils/rowIdentity';
 
 export interface GalleryItem {
   id: string | number;
@@ -111,7 +112,7 @@ export function useGalleryData({ tableId, viewId }: UseGalleryDataOptions): UseG
       const rowData = record?.data || record;
       
       // The card is named by the first text column of the table
-      const title = getRecordLabel({ id: record?.id, ...rowData }, titleField);
+      const title = getRecordLabel({ ...rowData, row_key: getRowKey(record) }, titleField);
 
       // Get images from selected attachment field
       let allImages: any[] = [];
@@ -150,7 +151,7 @@ export function useGalleryData({ tableId, viewId }: UseGalleryDataOptions): UseG
 
       // Create only one card per record, with carousel for multiple images
       galleryItems.push({
-        id: record?.id || '',
+        id: getRowKey(record),
         title: String(title || ''),
         imageUrl: allImages.length > 0 ? allImages[0].thumbnail_url : undefined, // First image as primary (use thumbnail)
         imageAlt: allImages.length > 0 ? (allImages[0].title || allImages[0].name || `${title} - Image 1`) : undefined,
@@ -176,7 +177,7 @@ export function useGalleryData({ tableId, viewId }: UseGalleryDataOptions): UseG
     }
     await deleteRecordMutation.mutateAsync({
       model_id: String(tableId),
-      row_id: Number(recordId)
+      row_id: recordId
     });
   };
 

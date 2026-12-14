@@ -6,6 +6,7 @@ import { useMemo } from 'react';
 import type { TableData, Column, View } from '../../../types/api.types';
 import { fieldsToFilter } from '../../../types/constants';
 import type { GanttTask } from './useGanttData';
+import { getRowKey } from '../../../utils/rowIdentity';
 
 interface UseGanttTaskProcessingReturn {
   tasks: GanttTask[];
@@ -97,7 +98,7 @@ export function useGanttTaskProcessing({
       }
 
       return {
-        id: record?.id || idx,
+        id: getRowKey(record) || idx,
         name: titleValue === undefined || titleValue === null || String(titleValue).trim() === '' ? '-' : String(titleValue),
         startDate,
         endDate,

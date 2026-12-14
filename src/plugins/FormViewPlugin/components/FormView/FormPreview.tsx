@@ -22,7 +22,7 @@ interface FormPreviewProps {
   onDeleteField: (fieldId: string) => void;
   formError?: string | null;
   model_id?: string;
-  row_id?: number;
+  row_id?: string;
   onEdit?: (fieldId: string) => void;
   onConfigChange?: (updates: Partial<FormConfig>) => void;
   isReadOnly?: boolean;
@@ -268,7 +268,7 @@ interface FormFieldsListProps {
   onDeleteField: (fieldId: string) => void;
   appearance: FormConfig['appearance'];
   model_id?: string;
-  row_id?: number;
+  row_id?: string;
   onEdit?: (fieldId: string) => void;
   isReadOnly: boolean;
   isGridLayout: boolean;

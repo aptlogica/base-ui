@@ -670,6 +670,148 @@ export async function getWorkspaceByIdService(id: string) {
   return await makeAuthenticatedCall(() => client.workspace.getById(id));
 }
 
+// Public API status of a base; public_id, base_path and enabled_at are set once it has been turned on
+export interface BaseApiStatus {
+  base_id: string;
+  enabled: boolean;
+  public_id?: string;
+  base_path?: string;
+  enabled_at?: string;
+  // Per-feature settings; the base management switch lives here
+  settings?: BaseApiSettings;
+}
+
+// Base management: the schema write APIs (tables, columns, constraints, primary key). Off by default.
+export interface BaseManagementSettings {
+  enabled: boolean;
+  // The user who turned it on; schema writes through the API are made in this user's name
+  enabled_by?: string;
+  enabled_at?: string;
+}
+
+export interface BaseApiSettings {
+  base_management: BaseManagementSettings;
+}
+
+// The SDK has no methods for the base API endpoints yet, so they go through the base service's HTTP client.
+const baseHttp = () => (client.baseService as unknown as {
+  http: {
+    get: <T>(url: string) => Promise<StandardResponse<T>>;
+    post: <T>(url: string, data?: unknown) => Promise<StandardResponse<T>>;
+    patch: <T>(url: string, data?: unknown) => Promise<StandardResponse<T>>;
+  };
+}).http;
+
+// GET /base/:id/api
+export async function getBaseApiService(id: string) {
+  return await makeAuthenticatedCall(() => baseHttp().get<BaseApiStatus>(`/base/${id}/api`));
+}
+
+// POST /base/:id/api/enable; owner and co-owner only
+export async function enableBaseApiService(id: string) {
+  return await makeAuthenticatedCall(() => baseHttp().post<BaseApiStatus>(`/base/${id}/api/enable`));
+}
+
+// PATCH /base/:id/api/settings; owner and co-owner only. Only the features sent change.
+export async function updateBaseApiSettingsService(id: string, settings: { base_management?: { enabled: boolean } }) {
+  return await makeAuthenticatedCall(() => baseHttp().patch<BaseApiStatus>(`/base/${id}/api/settings`, settings));
+}
+
+// What a log entry of the base API carries. Entries are the log service's own, sent as they are; fields holds the
+// request: its route, status, timing and, for a failed call, the error with a plain explanation and what to do.
+export interface BaseApiLogFields {
+  event?: string;
+  key?: string;
+  api?: string;
+  path?: string;
+  method?: string;
+  base_id?: string;
+  status?: number;
+  duration_ms?: number;
+  request_id?: string;
+  table?: string;
+  error_code?: string;
+  error_message?: string;
+  friendly?: string;
+  suggestion?: string;
+  record_count?: number;
+  request?: Record<string, unknown>;
+  response?: Record<string, unknown>;
+  request_truncated?: boolean;
+  response_truncated?: boolean;
+}
+
+export interface BaseApiLogEntry {
+  timestamp: string;
+  level: string;
+  message: string;
+  service: string;
+  labels?: Record<string, string>;
+  fields?: BaseApiLogFields;
+}
+
+// One page of GET /base/:id/api/logs; next_cursor is set while there are older entries
+export interface BaseApiLogsPage {
+  query?: string;
+  count: number;
+  entries: BaseApiLogEntry[];
+  next_cursor?: string;
+}
+
+// GET /base/:id/api/logs/count
+export interface BaseApiLogsCount {
+  query?: string;
+  count: number;
+  start?: string;
+  end?: string;
+}
+
+// Filters of the log endpoints. The base and the service are never sent: the backend takes them from the base.
+export interface BaseApiLogFilters {
+  level?: string;
+  status?: string | number;
+  method?: string;
+  request_id?: string;
+  table?: string;
+  error_code?: string;
+  search?: string;
+  start?: string;
+  end?: string;
+  limit?: number;
+  direction?: 'backward' | 'forward';
+  cursor?: string;
+}
+
+// The query string of the log endpoints; empty filters are left out
+export const buildBaseApiLogQuery = (filters: BaseApiLogFilters): string => {
+  const params = new URLSearchParams();
+  Object.entries(filters).forEach(([key, value]) => {
+    if (value !== undefined && value !== null && String(value).trim() !== '') {
+      params.set(key, String(value));
+    }
+  });
+  const query = params.toString();
+  return query ? `?${query}` : '';
+};
+
+// GET /base/:id/api/logs; any member who can open the base
+export async function getBaseApiLogsService(id: string, filters: BaseApiLogFilters = {}) {
+  return await makeAuthenticatedCall(() =>
+    baseHttp().get<BaseApiLogsPage>(`/base/${id}/api/logs${buildBaseApiLogQuery(filters)}`)
+  );
+}
+
+// GET /base/:id/api/logs/count; the same filters, without paging
+export async function countBaseApiLogsService(id: string, filters: BaseApiLogFilters = {}) {
+  const { limit: _limit, direction: _direction, cursor: _cursor, ...rest } = filters;
+  return await makeAuthenticatedCall(() =>
+    baseHttp().get<BaseApiLogsCount>(`/base/${id}/api/logs/count${buildBaseApiLogQuery(rest)}`)
+  );
+}
+
+// Origin the backend is served from; VITE_API_BASE_URL is empty when nginx serves both on one origin
+export const getApiOrigin = () => API_BASE_URL || window.location.origin;
+
 export async function getWorkspacesByUser() {
   return await makeAuthenticatedCall(() => client.userService.getWorkspaces());
 }
@@ -985,19 +1127,19 @@ export async function upsertRowService(params: UpsertRow): Promise<StandardRespo
   return await makeAuthenticatedCall(() => client.rowService.upsert(params));
 }
 
-export async function deleteRowService(params: { model_id: string; row_id: number }) {
+export async function deleteRowService(params: { model_id: string; row_id: string }) {
   return await makeAuthenticatedCall(() => client.tableService.deleteRow(params));
 }
 
-export async function bulkDeleteRowService(params: { model_id: string; row_ids: number[] }) {
+export async function bulkDeleteRowService(params: { model_id: string; row_ids: string[] }) {
   return await makeAuthenticatedCall(() => client.tableService.bulkDeleteRow(params));
 }
 
-export async function insertRowDataService(params: { model_id: string; column_id: string; row_id: number; value: any }) {
+export async function insertRowDataService(params: { model_id: string; column_id: string; row_id: string; value: any }) {
   return await makeAuthenticatedCall(() => client.tableService.insertRowData(params));
 }
 
-export async function updateRowDataService(params: { model_id: string; row_id: number; values: Record<string, any> }) {
+export async function updateRowDataService(params: { model_id: string; row_id: string; values: Record<string, any> }) {
   return await makeAuthenticatedCall(() => client.rowService.update(params));
 }
 
@@ -1008,25 +1150,25 @@ export async function getAllRecordsService(id: string, options?: { pageNumber?: 
   return await makeAuthenticatedCall(() => client.tableService.getAllRecords(id, queryOptions));
 }
 
-export async function insertRelationDataService(params: { model_id: string; column_id: string; source_row_id: number; target_row_id: number; action: 'link' | 'unlink' }) {
+export async function insertRelationDataService(params: { model_id: string; column_id: string; source_row_id: string; target_row_id: string; action: 'link' | 'unlink' }) {
   return await makeAuthenticatedCall(() => client.tableService.insertRelationData(params));
 }
 
 export async function addAttachmentService(params: {
   model_id: string;
   column_id: string;
-  row_id: number;
+  row_id: string;
   files: File[];
   onProgress?: (progressEvent: ProgressEvent) => void;
 }) {
   return await makeAuthenticatedCall(() => client.tableService.addAttachment(params, params.onProgress));
 }
 
-export async function removeAttachmentsService(params: { model_id: string; column_id: string; row_id: number; attachments: string[] }) {
+export async function removeAttachmentsService(params: { model_id: string; column_id: string; row_id: string; attachments: string[] }) {
   return await makeAuthenticatedCall(() => client.tableService.removeAttachments(params));
 }
 
-export async function updateAttachmentService(params: { model_id: string, column_id: string, row_id: number, asset_id: string, content: { title?: string } }) {
+export async function updateAttachmentService(params: { model_id: string, column_id: string, row_id: string, asset_id: string, content: { title?: string } }) {
   return await makeAuthenticatedCall(() => client.tableService.updateAttachment(params));
 }
 

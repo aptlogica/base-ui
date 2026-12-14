@@ -507,7 +507,7 @@ describe('getGridDataOperationAdapter', () => {
         removeDuplicates: {
           modelId: 'model-1',
           columns: ['first_name'],
-          rowIdsToDelete: [2],
+          rowIdsToDelete: ['2'],
           duplicateAction: 'remove_row',
           keepRule: 'keep_first',
         },

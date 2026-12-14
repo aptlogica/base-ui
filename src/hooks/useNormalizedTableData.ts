@@ -4,6 +4,7 @@
 // Support: support@aptlogica.com | support@serenibase.com
 import { useMemo } from 'react';
 import { useTable, useViewById } from './useApi';
+import { getRowKey } from '../utils/rowIdentity';
 
 export interface NormalizedField {
   id: string;
@@ -148,7 +149,7 @@ export const useNormalizedTableData = (
 
     // Normalize records
     const normalizedRecords: NormalizedRecord[] = (records || []).map((record: any) => ({
-      id: record.id,
+      id: getRowKey(record),
       data: record,
       createdAt: record.created_at,
       updatedAt: record.updated_at,

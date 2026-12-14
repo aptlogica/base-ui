@@ -152,7 +152,7 @@ describe('useGanttModals', () => {
 
     expect(deleteRecord.mutateAsync).toHaveBeenCalledWith({
       model_id: 'model-id',
-      row_id: 44,
+      row_id: '44',
     });
   });
 
@@ -181,7 +181,7 @@ describe('useGanttModals', () => {
 
     expect(deleteRecord.mutateAsync).toHaveBeenCalledWith({
       model_id: 'model-id',
-      row_id: Number(baseTask.id),
+      row_id: String(baseTask.id),
     });
     expect(toastMock.success).toHaveBeenCalledWith('Record deleted successfully');
     expect(onRefresh).toHaveBeenCalledTimes(1);

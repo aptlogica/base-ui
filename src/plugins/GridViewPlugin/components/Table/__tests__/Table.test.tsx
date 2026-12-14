@@ -1584,7 +1584,7 @@ describe('Table', () => {
     );
 
     fireEvent.click(screen.getByRole('button', { name: /context delete/i }));
-    await waitFor(() => expect(mutateAsync).toHaveBeenCalledWith({ model_id: 'tbl-1', row_id: 1 }));
+    await waitFor(() => expect(mutateAsync).toHaveBeenCalledWith({ model_id: 'tbl-1', row_id: '1' }));
     expect(mockToastSuccess).toHaveBeenCalled();
     expect(onRefresh).toHaveBeenCalled();
     expect(handleCloseContextMenu).toHaveBeenCalled();
@@ -1592,7 +1592,7 @@ describe('Table', () => {
 
   it('shows error toast when delete has invalid row id', async () => {
     mockUseTableModals.mockReturnValue({
-      contextMenu: { open: true, rowId: 'not-a-number', x: 10, y: 10 },
+      contextMenu: { open: true, rowId: '', x: 10, y: 10 },
       handleContextMenu: vi.fn(),
       handleCloseContextMenu: vi.fn(),
       colMenu: { open: false, colIndex: null, x: 0, y: 0 },
@@ -1690,7 +1690,7 @@ describe('Table', () => {
     fireEvent.click(screen.getByRole('button', { name: /context delete/i }));
 
     await waitFor(() =>
-      expect(mutateAsync).toHaveBeenCalledWith({ model_id: 'tbl-1', row_ids: [1, 2] })
+      expect(mutateAsync).toHaveBeenCalledWith({ model_id: 'tbl-1', row_ids: ['1', '2'] })
     );
     expect(mockToastSuccess).toHaveBeenCalled();
   });
@@ -1759,7 +1759,8 @@ describe('Table', () => {
     });
   });
 
-  it('shows error when bulk delete finds no valid numeric ids', async () => {
+  it('bulk deletes rows identified by non-numeric keys', async () => {
+    const mutateAsync = vi.fn().mockResolvedValue({});
     mockUseFrontendPagination.mockReturnValue({
       allLoadedData: [
         { id: 'abc', _meta: { id: 'abc' }, data: { name: 'Row A', value: 1 } },
@@ -1790,7 +1791,7 @@ describe('Table', () => {
           } as any
         }
         onRefresh={vi.fn()}
-        actions={{ bulkDeleteRecords: { mutateAsync: vi.fn() } } as any}
+        actions={{ bulkDeleteRecords: { mutateAsync } } as any}
       />
     );
 
@@ -1798,9 +1799,8 @@ describe('Table', () => {
     fireEvent.click(screen.getByRole('button', { name: /context delete/i }));
 
     await waitFor(() =>
-      expect(mockToastError).toHaveBeenCalledWith(
-        'No valid rows selected for deletion',
-        expect.any(Object)
+      expect(mutateAsync).toHaveBeenCalledWith(
+        expect.objectContaining({ row_ids: expect.arrayContaining(['abc']) })
       )
     );
   });

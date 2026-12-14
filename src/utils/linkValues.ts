@@ -7,12 +7,14 @@
 // [{"code": "IN", "dept": "HR"}] for a composite key. Cells edited in the UI may also hold full records,
 // and older cells plain ids; these helpers accept all three.
 
-type LinkRecord = { id?: unknown; [key: string]: unknown };
+import { getRowKey } from './rowIdentity';
+
+type LinkRecord = { id?: unknown; row_key?: unknown; [key: string]: unknown };
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
-const hasId = (item: Record<string, unknown>) => item.id !== undefined && item.id !== null && item.id !== '';
+const hasId = (item: Record<string, unknown>) => getRowKey(item) !== '';
 
 // Normalizes a cell value to a list of items
 export const linkItems = (value: unknown): unknown[] => {
@@ -32,9 +34,9 @@ export const linkKeyMatches = (key: Record<string, unknown>, record: LinkRecord)
 export const resolveLinkRowId = (item: unknown, records: LinkRecord[] = []): string | undefined => {
   if (item === null || item === undefined) return undefined;
   if (!isObject(item)) return String(item as string | number);
-  if (hasId(item)) return String(item.id);
+  if (hasId(item)) return getRowKey(item);
   const record = records.find(r => linkKeyMatches(item, r));
-  return record ? String(record.id) : undefined;
+  return record ? getRowKey(record) || undefined : undefined;
 };
 
 // A readable label for an item whose record isn't loaded, e.g. "IN / HR"
@@ -58,7 +60,7 @@ export const cachedTableRecords = (
 };
 
 // The row ids of the items in a cell; items that can't be resolved are left out
-export const linkRowIds = (value: unknown, records: LinkRecord[] = []): number[] =>
+export const linkRowIds = (value: unknown, records: LinkRecord[] = []): string[] =>
   linkItems(value)
-    .map(item => Number.parseInt(String(resolveLinkRowId(item, records)), 10))
-    .filter(id => Number.isFinite(id));
+    .map(item => resolveLinkRowId(item, records))
+    .filter((id): id is string => id !== undefined && id !== '');

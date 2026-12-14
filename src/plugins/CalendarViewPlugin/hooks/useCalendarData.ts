@@ -10,6 +10,7 @@ import { parseApiColumnMeta } from '../../../components/shared/table/tableUtils'
 import { normalizeFieldType } from '../../../utils/fieldType';
 import type { GridColumn } from '../../GridViewPlugin/types/grid.types';
 import { utcISOToZoned } from '../../../utils/dateUtils';
+import { extractRowKey, getRowKey, rowKeyToIndex } from '../../../utils/rowIdentity';
 
 // Data layer for Calendar: fetch + CRUD orchestration; keeps UI components clean
 export interface UseCalendarDataOptions {
@@ -234,11 +235,12 @@ export function useCalendarData({ tableId, viewId }: UseCalendarDataOptions): Us
         'bg-blue-500', 'bg-green-500', 'bg-red-500', 'bg-yellow-500',
         'bg-purple-500', 'bg-pink-500', 'bg-indigo-500', 'bg-orange-500'
       ];
-      const colorIndex = (record?.id ?? idx) % colors.length;
+      const eventKey = getRowKey(record) || String(idx);
+      const colorIndex = rowKeyToIndex(eventKey, colors.length);
 
       acc.push({
-        id: record?.id ?? idx,
-        title: getRecordLabel({ ...rowData, id: record?.id ?? idx }, eventTitleColumn),
+        id: eventKey,
+        title: getRecordLabel({ ...rowData, row_key: eventKey }, eventTitleColumn),
         date: eventDate,
         dateTime: eventDateTime,
         data: rowData,
@@ -294,6 +296,7 @@ export function useCalendarData({ tableId, viewId }: UseCalendarDataOptions): Us
       rows: Object.keys(rowPayload).length > 0 ? [rowPayload] : undefined
     });
     return String(
+      (extractRowKey(result) || undefined) ??
       result?.id ??
       result?.row_id ??
       result?.data?.id ??
@@ -309,7 +312,7 @@ export function useCalendarData({ tableId, viewId }: UseCalendarDataOptions): Us
     // Delete event using the standard deleteRecord hook
     await deleteRecord.mutateAsync({
       model_id: String(tableId),
-      row_id: Number(eventId)
+      row_id: eventId
     });
   };
 

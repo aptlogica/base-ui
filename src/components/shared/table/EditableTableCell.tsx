@@ -58,7 +58,7 @@ interface EditableTableCellProps {
   allowEdit?: boolean;
   isBorder?: boolean;
   isSystemField?: boolean;
-  currentRowId?: number; // For links field
+  currentRowId?: string; // For links field
   rowData?: Record<string, any>; // Row data for formula evaluation
   allColumns?: any[]; // All columns for formula field name mapping
 }

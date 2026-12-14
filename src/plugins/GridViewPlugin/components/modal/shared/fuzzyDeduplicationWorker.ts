@@ -14,7 +14,7 @@ export interface FuzzyWorkerInput {
 
 const getRowId = (row: Record<string, any>, index: number): string => {
   if (row == null) return `row_${index}`;
-  const idCandidates = [row.id, row._id, row.rowId, row.row_id, row.uuid, row.key];
+  const idCandidates = [row.row_key, row.id, row._id, row.rowId, row.row_id, row.uuid, row.key];
   for (const candidate of idCandidates) {
     if (candidate != null && String(candidate).trim() !== '') {
       return String(candidate);

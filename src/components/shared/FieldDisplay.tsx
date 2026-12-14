@@ -50,7 +50,7 @@ interface FieldDisplayProps {
     model_id?: string; // For links field
   };
   value: any;
-  currentRowId?: number;
+  currentRowId?: string;
   className?: string;
   rowData?: Record<string, any>;
   allColumns?: any[];

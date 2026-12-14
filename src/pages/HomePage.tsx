@@ -4,6 +4,7 @@
 // Support: support@aptlogica.com | support@serenibase.com
   /* eslint-disable sonarjs/cognitive-complexity */
 import React, { useState, useMemo, useRef, useEffect, Suspense, lazy } from 'react';
+import { ApiEnabledBadge } from '../components/platform/ApiEnabledBadge';
 import { Plus, Import, Search, Zap, Database, ChevronDown } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useWorkspaceBases, useCreateBase, useUpdateBase, useDeleteBase, useBaseTables, useCreateTable, useWorkspaces } from '../hooks/useApi';
@@ -18,6 +19,7 @@ import { ImportSbaseModal } from '../components/modals/ImportSbaseModal';
 import { EditItemModal } from '../components/modals/EditItemModal';
 import { AddBaseMembersModal } from '../components/modals/AddBaseMembersModal';
 import { DeleteBaseModal } from '../components/modals/DeleteBaseModal';
+import { BaseApiModal } from '../components/platform/BaseApiModal';
 
 const CreateTableModal = lazy(() =>
   import('../components/modals/CreateTableModal').then(m => ({ default: m.CreateTableModal }))
@@ -43,10 +45,9 @@ const BaseMenuWrapper: React.FC<{
   onEdit: (base: any) => void;
   onAddMembers: (base: any) => void;
   onDelete: (base: any) => void;
-}> = ({ base, onEdit, onAddMembers, onDelete }) => {
-  const { exportBase, exportProgressModal } = useBaseExport();
-  const { canUpdateBase: canUpdateBaseFromWorkspace, canDeleteBase: canDeleteBaseFromWorkspace, canAssignUsers, isAdmin } = useWorkspaceAccess(base.workspace_id);
-  const navigate = useNavigate();
+  onBaseApi: (base: any) => void;
+}> = ({ base, onEdit, onAddMembers, onDelete, onBaseApi }) => {
+  const { canUpdateBase: canUpdateBaseFromWorkspace, canDeleteBase: canDeleteBaseFromWorkspace, canAssignUsers } = useWorkspaceAccess(base.workspace_id);
   const { canUpdateBase: canUpdateBaseFromBase, canDeleteBase: canDeleteBaseFromBase, canManageBaseMembers, baseAccess } = useBaseAccess(base.id);
 
   // Base-member can edit title/description, but not delete or manage members
@@ -73,9 +74,7 @@ const BaseMenuWrapper: React.FC<{
         onEdit={onEdit}
         onAddMembers={onAddMembers}
         onDelete={onDelete}
-        onExport={exportBase}
-        onOpenDeveloper={openDeveloper}
-        canOpenDeveloper={canOpenDeveloper}
+        onBaseApi={onBaseApi}
         canEdit={canEdit}
         canDelete={canDelete}
         canAddMembers={canAddMembers}
@@ -145,6 +144,7 @@ const HomePage: React.FC = () => {
   const [deletingBase, setDeletingBase] = useState<Base | null>(null);
   const [showAddMembers, setShowAddMembers] = useState(false);
   const [baseForMembers, setBaseForMembers] = useState<Base | null>(null);
+  const [baseForApi, setBaseForApi] = useState<Base | null>(null);
   const [showCreateTableBaseId, setShowCreateTableBaseId] = useState<string | null>(null);
   const [checkingBaseId, setCheckingBaseId] = useState<string | null>(null);
   const { data: checkingBaseTablesData } = useBaseTables(checkingBaseId || '');
@@ -686,6 +686,7 @@ const HomePage: React.FC = () => {
                           onEdit={handleEditBase}
                           onAddMembers={handleAddMembers}
                           onDelete={handleDeleteBase}
+                          onBaseApi={setBaseForApi}
                         />
                       )}
                     </div>
@@ -697,16 +698,19 @@ const HomePage: React.FC = () => {
 
                 {/* Bottom Section: Last Modified */}
                 <div
-                  className="text-xs text-gray-600 p-5"
+                  className="text-xs text-gray-600 p-5 flex items-center justify-between gap-2"
                 >
-                  {timePart ? (
-                    <>
-                      <span className="text-gray-600">Last modified </span>
-                      <span className="font-semibold text-gray-700">{timePart}</span>
-                    </>
-                  ) : (
-                    <span>{lastModified}</span>
-                  )}
+                  <div>
+                    {timePart ? (
+                      <>
+                        <span className="text-gray-600">Last modified </span>
+                        <span className="font-semibold text-gray-700">{timePart}</span>
+                      </>
+                    ) : (
+                      <span>{lastModified}</span>
+                    )}
+                  </div>
+                  {base.api_enabled && <ApiEnabledBadge />}
                 </div>
               </div>
             );
@@ -809,6 +813,16 @@ const HomePage: React.FC = () => {
             (typeof editingBase.meta?.image === 'string' ? editingBase.meta.image : null) ||
             null
           }
+        />
+      )}
+
+      {/* Base API (developer) popup */}
+      {baseForApi && (
+        <BaseApiModal
+          isOpen
+          onClose={() => setBaseForApi(null)}
+          baseId={baseForApi.id}
+          baseName={baseForApi.title || baseForApi.name}
         />
       )}
 

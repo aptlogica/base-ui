@@ -137,7 +137,7 @@ export interface GridDataOperationApplyPlan {
   removeDuplicates?: {
     modelId: string;
     columns: string[];
-    rowIdsToDelete: number[];
+    rowIdsToDelete: string[];
     duplicateAction: GridDuplicateAction;
     keepRule: GridDuplicateKeepRule;
   };

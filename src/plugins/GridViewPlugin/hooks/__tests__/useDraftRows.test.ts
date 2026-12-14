@@ -115,7 +115,7 @@ describe('useDraftRows', () => {
     await act(async () => { finishInsert({ data: { record: { id: 42 } } }); });
     await act(async () => { vi.advanceTimersByTime(600); });
 
-    expect(upsert).toHaveBeenNthCalledWith(2, { model_id: 't1', row_id: 42, values: { 'c-notes': 'typed while saving' } });
+    expect(upsert).toHaveBeenNthCalledWith(2, { model_id: 't1', row_id: '42', values: { 'c-notes': 'typed while saving' } });
     expect(upsert).toHaveBeenCalledTimes(2);
     expect(result.current.draftRows).toHaveLength(0);
   });

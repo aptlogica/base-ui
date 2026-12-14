@@ -25,7 +25,7 @@ interface AttachmentProps {
   readOnly?: boolean;
   model_id?: string;
   column_id?: string;
-  row_id?: number;
+  row_id?: string;
   isBorder?: boolean;
   showPreview?: boolean;
   persistImmediately?: boolean; // Default: true (maintains backward compatibility)

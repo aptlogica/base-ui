@@ -301,13 +301,13 @@ describe('useGanttData', () => {
     expect(insertRowDataMock.mutateAsync).toHaveBeenCalledWith({
       model_id: 'model-id',
       column_id: 'start',
-      row_id: 15,
+      row_id: '15',
       value: '2024-03-01',
     });
     expect(insertRowDataMock.mutateAsync).toHaveBeenCalledWith({
       model_id: 'model-id',
       column_id: 'end',
-      row_id: 15,
+      row_id: '15',
       value: '2024-03-05',
     });
   });
@@ -323,7 +323,7 @@ describe('useGanttData', () => {
 
     expect(deleteRecordMock.mutateAsync).toHaveBeenCalledWith({
       model_id: 'model-id',
-      row_id: 22,
+      row_id: '22',
     });
   });
 
@@ -346,7 +346,7 @@ describe('useGanttData', () => {
     expect(insertRowDataMock.mutateAsync).toHaveBeenCalledWith({
       model_id: 'model-id',
       column_id: 'progress',
-      row_id: 33,
+      row_id: '33',
       value: 55,
     });
   });

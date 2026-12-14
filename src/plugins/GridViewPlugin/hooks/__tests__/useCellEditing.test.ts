@@ -273,7 +273,7 @@ describe('useCellEditing', () => {
       expect(testMutation.mutateAsync).toHaveBeenCalledWith({
         model_id: 'table-1',
         column_id: 'col-1',
-        row_id: 1,
+        row_id: '1',
         value: 'Updated Name',
       });
     });

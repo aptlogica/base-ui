@@ -521,7 +521,7 @@ describe('useGalleryData', () => {
 
       expect(mockMutateAsync).toHaveBeenCalledWith({
         model_id: 'table-1',
-        row_id: 123,
+        row_id: '123',
       });
     });
 

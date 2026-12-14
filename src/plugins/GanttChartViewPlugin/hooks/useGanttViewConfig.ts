@@ -12,6 +12,7 @@ import { isFormulaField } from '../../../utils/fieldUtils';
 import { GanttTask } from './useGanttData';
 import { buildPositionSignature, buildReorderedFieldConfig } from '../../../utils/viewConfigShared';
 import { useViewFilterSortHandlers, type ViewFilterType } from '../../../hooks/useViewFilterSortHandlers';
+import { getRowKey } from '../../../utils/rowIdentity';
 
 export type FilterType = ViewFilterType;
 
@@ -259,7 +260,7 @@ export function useGanttViewConfig({
     
     // Create a Set for O(1) lookups instead of O(n) some() calls
     const filteredRecordIds = new Set(
-      filteredRecords.map(record => String(record.id))
+      filteredRecords.map(record => getRowKey(record))
     );
     
     // Convert back to tasks using Set lookup

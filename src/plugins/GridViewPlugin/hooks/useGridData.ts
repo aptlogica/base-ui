@@ -86,7 +86,7 @@ export function useGridData({ tableId}: UseGridDataOptions): UseGridDataReturn {
           await insertRowData.mutateAsync({
             model_id: tableId,
             column_id: idColumn.id,
-            row_id: currentId,
+            row_id: String(currentId),
             value: newId
           });
         }
