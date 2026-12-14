@@ -108,7 +108,10 @@ const Card: React.FC<{ children: React.ReactNode; className?: string }> = ({ chi
 
 const TurnOnCard: React.FC<{ status: AppAuthStatus; onTurnOn: () => void }> = ({ status, onTurnOn }) => {
   const loginShared = status.app_login.status === 'on';
+  // The base API can already be on (Base API screen); this card then only adds app login
+  const baseApiOn = status.api.enabled;
   const points = [
+    ...(baseApiOn ? [`The base API stays on at ${status.api.base_path ?? status.api.public_id ?? 'its address'}; nothing about it changes.`] : []),
     'Two built-in roles are added: Anonymous and Authenticated. Every table starts locked until you set rules.',
     loginShared
       ? `App login is already set up for ${status.workspace_title}. App users get one account for every base of the workspace.`
@@ -118,7 +121,17 @@ const TurnOnCard: React.FC<{ status: AppAuthStatus; onTurnOn: () => void }> = ({
   ];
   return (
     <Card>
-      <h2 className="text-lg font-semibold text-primary">Turn on the API for {status.base_title}?</h2>
+      {baseApiOn && (
+        <div className="mb-4 flex items-center gap-2 rounded-xl bg-green-50 px-3 py-2 text-sm text-green-800">
+          <Check className="w-4 h-4 shrink-0" />
+          <span>
+            The base API is on: Base API, Documentation, API reference and the logs are open. Keys, login and rules need app login.
+          </span>
+        </div>
+      )}
+      <h2 className="text-lg font-semibold text-primary">
+        {baseApiOn ? `Turn on app login for ${status.base_title}?` : `Turn on the API for ${status.base_title}?`}
+      </h2>
       <p className="mt-1 text-sm text-secondary">
         Your apps can then sign users in and use this base’s tables. Nothing in your tables is shared yet.
       </p>
@@ -137,10 +150,13 @@ const TurnOnCard: React.FC<{ status: AppAuthStatus; onTurnOn: () => void }> = ({
           disabled={!status.configured}
           className="px-4 h-10 rounded-xl btn-primary text-primary text-sm font-medium flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
         >
-          <Power className="w-4 h-4" /> Turn on API
+          <Power className="w-4 h-4" /> {baseApiOn ? 'Turn on app login' : 'Turn on API'}
         </button>
         {!status.configured && (
-          <span className="text-sm text-secondary">App login is not configured on this server. Ask your administrator.</span>
+          <span className="text-sm text-secondary">
+            App login (SERENI-AUTH) is not configured on this server. Ask your administrator.
+            {baseApiOn ? '' : ' The base API alone can be turned on from Base API.'}
+          </span>
         )}
       </div>
     </Card>

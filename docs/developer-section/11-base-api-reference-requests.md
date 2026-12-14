@@ -41,4 +41,16 @@ Base menu › Developer   or   header </> button
    └─ requests   → DeveloperLogs       GET  /base/{id}/api/logs, /logs/count
 ```
 
-As with every screen except Overview, these three stay locked until the API is on.
+## Locking
+
+The base API (`status.api.enabled`) and app login (`status.state === 'on'`) are two levels. The base API works without SERENI-AUTH. It can be on while app login is off: for example, it was turned on before app login existed, or the server has no SERENI-AUTH (`configured: false`). `NEEDS` in `DeveloperPage.tsx` gives each screen's level:
+
+| Needs | Screens | Lock hint |
+|---|---|---|
+| nothing | Overview, Base API | (none) |
+| base API on | Documentation, API reference, Logs & usage, Request log | "Turn on the base API first" |
+| app login on | API keys, Login settings, Roles & rules, App users, Test as user, Storage API | "Turn on app login on Overview first" |
+
+- The header shows "API on/off" and, once the base API is on, "App login on/off".
+- **Base API** shows the enable card for the base API alone when it is off (`POST /base/{id}/api`, so no SERENI-AUTH is needed), then refreshes the Developer status so the menu unlocks.
+- **Overview** says when the base API is already on, and its card becomes "Turn on app login".

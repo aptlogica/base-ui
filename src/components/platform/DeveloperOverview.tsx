@@ -26,7 +26,7 @@ interface DeveloperOverviewProps {
 const ENABLE_CHECKLIST = [
   'Your base gets a permanent API address (bs_…) that never changes.',
   'Every call starts from this address, with tables at /tables. Other bases are not reachable from it.',
-  'API keys, app login and access rules are set up in the next steps.',
+  'API keys, app login and access rules are set up from Overview, once app login is on.',
   'Base management (creating tables and columns through the API) stays off until you switch it on here.',
 ];
 
@@ -216,7 +216,7 @@ const DeveloperOverview: React.FC<DeveloperOverviewProps> = ({ baseId, baseName,
     <div className="h-full p-6">
       <div className="h-full rounded-xl bg-gray-50 border flex items-center justify-center p-6 overflow-y-auto">
         <div className="bg-card border rounded-xl shadow-lg w-full max-w-[560px] p-8">
-          <h3 className="text-xl font-semibold text-primary">Enable API &amp; app login?</h3>
+          <h3 className="text-xl font-semibold text-primary">Enable the base API?</h3>
           <p className="mt-3 text-sm text-secondary">
             Turning this on for <span className="font-medium text-primary">{baseName}</span> gives it a fixed API
             address. Nothing in your tables is shared yet.
@@ -243,7 +243,7 @@ const DeveloperOverview: React.FC<DeveloperOverviewProps> = ({ baseId, baseName,
               className="flex items-center gap-2 px-6 py-2 rounded-xl btn-primary font-medium transition-all disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {enableApi.isPending && <Loader2 className="w-4 h-4 animate-spin" />}
-              Enable API &amp; app login
+              Enable base API
             </button>
           </div>
         </div>

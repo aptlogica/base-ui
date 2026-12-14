@@ -58,7 +58,7 @@ describe('DeveloperOverview', () => {
     mockStatus({ base_id: 'base-1', enabled: false });
     renderOverview();
 
-    expect(screen.getByText('Enable API & app login?')).toBeInTheDocument();
+    expect(screen.getByText('Enable the base API?')).toBeInTheDocument();
     expect(screen.getByText('Acme CRM')).toBeInTheDocument();
     expect(screen.getByText(/permanent API address/)).toBeInTheDocument();
     expect(screen.getByText(/API keys, app login and access rules/)).toBeInTheDocument();
@@ -71,7 +71,7 @@ describe('DeveloperOverview', () => {
     mutateAsync.mockResolvedValue({ data: { enabled: true } });
     renderOverview();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Enable API & app login' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Enable base API' }));
 
     await waitFor(() => expect(mutateAsync).toHaveBeenCalledWith('base-1'));
     expect(toastSuccess).toHaveBeenCalled();
@@ -82,7 +82,7 @@ describe('DeveloperOverview', () => {
     mutateAsync.mockRejectedValue(Object.assign(new Error('The base API could not be turned on'), { code: 'WSA_1001' }));
     renderOverview();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Enable API & app login' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Enable base API' }));
 
     await waitFor(() => expect(toastError).toHaveBeenCalledWith('The base API could not be turned on', expect.anything()));
   });
@@ -91,7 +91,7 @@ describe('DeveloperOverview', () => {
     mockStatus({ base_id: 'base-1', enabled: false });
     renderOverview({ canEnable: false });
 
-    expect(screen.getByRole('button', { name: 'Enable API & app login' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Enable base API' })).toBeDisabled();
     expect(screen.getByText('Only base owners and co-owners can turn this on.')).toBeInTheDocument();
   });
 
@@ -118,7 +118,7 @@ describe('DeveloperOverview', () => {
     expect(screen.getByText('https://api.example.com/api/v1/bs_8f3k2m9qx7')).toBeInTheDocument();
     expect(screen.getByText('bs_8f3k2m9qx7')).toBeInTheDocument();
     expect(screen.getByText('curl https://api.example.com/api/v1/bs_8f3k2m9qx7/tables')).toBeInTheDocument();
-    expect(screen.queryByText('Enable API & app login?')).not.toBeInTheDocument();
+    expect(screen.queryByText('Enable the base API?')).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Copy Base URL' }));
 

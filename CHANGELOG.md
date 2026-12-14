@@ -9,6 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ### Changed
 - One Developer entry per base: the "Base API" menu item and popup (`BaseApiModal`) are removed, and their content moved into the Developer page (Base API, API reference, Request log). The `</>` button in the base header opens the Developer page and is shown to owners and co-owners.
+- Developer menu locks by what each screen needs. Base API is always open; Documentation, API reference and both logs need only the base API. Keys, login settings, rules, app users, Test as user and Storage need app login. So a base whose API is on works without SERENI-AUTH. The header shows separate API and App login pills.
 - Data rows are identified by the `row_key` the backend returns (`src/utils/rowIdentity.ts`), not by a column named `id`; row ids sent to the API are strings, and selection follows a row whose key value was edited.
 - A column named `id` can be deleted from the grid and form view unless it is part of the table's primary key; only primary key columns are protected, and only the backend `system` flag marks a column as a system column.
 - API docs page: record ids are described as opaque strings (`rec_…` with the default key, the row key otherwise).

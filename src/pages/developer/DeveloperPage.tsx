@@ -80,6 +80,29 @@ const MENU: { title: string; items: MenuItem[] }[] = [
 ];
 
 const ALL_ITEMS = MENU.flatMap((g) => g.items);
+
+// What a screen needs before it opens. The base API (bs_ address, docs, logs, base management) works on its own;
+// keys, login, rules, users, test and storage need app login, which needs SERENI-AUTH on the server.
+type Needs = 'nothing' | 'base_api' | 'app_login';
+const NEEDS: Record<DeveloperScreen, Needs> = {
+  overview: 'nothing',
+  api: 'nothing',
+  docs: 'base_api',
+  reference: 'base_api',
+  logs: 'base_api',
+  requests: 'base_api',
+  keys: 'app_login',
+  login: 'app_login',
+  rules: 'app_login',
+  users: 'app_login',
+  test: 'app_login',
+  storage: 'app_login',
+};
+const LOCK_HINT: Record<Needs, string> = {
+  nothing: '',
+  base_api: 'Turn on the base API first',
+  app_login: 'Turn on app login on Overview first',
+};
 const isScreen = (value?: string): value is DeveloperScreen => ALL_ITEMS.some((i) => i.key === value);
 
 // Developer section of a base: its API, app login and access rules. Owners and co-owners only.
@@ -105,7 +128,13 @@ const DeveloperPage: React.FC = () => {
   const { data: status, error, isLoading } = useAppAuthStatus(ready && allowed ? baseId : undefined);
 
   const screen: DeveloperScreen = isScreen(screenParam) ? screenParam : 'overview';
-  const apiOn = status?.state === 'on';
+  // App login on (SERENI-AUTH); turning it on also turns the base API on
+  const appLoginOn = status?.state === 'on';
+  // The base API can be on without app login, e.g. turned on before app login existed or on a server without SERENI-AUTH
+  const baseApiOn = appLoginOn || !!status?.api.enabled;
+  const isOpen = (s: DeveloperScreen) =>
+    NEEDS[s] === 'nothing' || (NEEDS[s] === 'base_api' ? baseApiOn : appLoginOn);
+  const shown: DeveloperScreen = isOpen(screen) ? screen : 'overview';
   const basePath = `/workspace/${workspaceId}/base/${baseId}`;
   const developerPath = `${basePath}/developer`;
   const goToBase = () => void navigate(basePath);
@@ -152,14 +181,10 @@ const DeveloperPage: React.FC = () => {
           </Link>
         </nav>
         {status && !forbidden && (
-          <span
-            className={`ml-2 inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium ${
-              apiOn ? 'bg-green-50 text-green-700' : 'bg-gray-100 text-gray-600'
-            }`}
-          >
-            <span className={`w-1.5 h-1.5 rounded-full ${apiOn ? 'bg-green-500' : 'bg-gray-400'}`} />
-            {apiOn ? 'API on' : 'API off'}
-          </span>
+          <>
+            <StatusPill on={baseApiOn} label={baseApiOn ? 'API on' : 'API off'} />
+            {baseApiOn && <StatusPill on={appLoginOn} label={appLoginOn ? 'App login on' : 'App login off'} />}
+          </>
         )}
         <div className="ml-auto">
           <button
@@ -176,20 +201,20 @@ const DeveloperPage: React.FC = () => {
         <NoAccess onBack={goToBase} />
       ) : (
         <div className="flex-1 min-h-0 flex">
-          {/* Left menu. Every screen but Overview needs the API on. */}
+          {/* Left menu. Locked screens show why (NEEDS). */}
           <nav className="flex flex-col w-[232px] shrink-0 border-r bg-gray-50 p-2 gap-y-3 overflow-y-auto" aria-label="Developer sections">
             {MENU.map((group) => (
               <div key={group.title} className="flex flex-col gap-y-0.5">
                 <div className="px-3 pt-1 pb-1 text-[11px] font-semibold uppercase tracking-wide text-gray-500">{group.title}</div>
                 {group.items.map(({ key, label, icon: Icon }) => {
                   const isActive = screen === key;
-                  const disabled = key !== 'overview' && !apiOn;
+                  const disabled = !isOpen(key);
                   return (
                     <button
                       key={key}
                       type="button"
                       disabled={disabled}
-                      title={disabled ? 'Turn on the API first' : undefined}
+                      title={disabled ? LOCK_HINT[NEEDS[key]] : undefined}
                       onClick={() => navigate(`${developerPath}/${key}`)}
                       aria-current={isActive ? 'page' : undefined}
                       className={`relative w-full flex items-center gap-2 px-3 py-2 rounded-xl text-sm text-left transition-colors duration-200 ${
@@ -212,13 +237,13 @@ const DeveloperPage: React.FC = () => {
           </nav>
 
           {/* Content */}
-          <main className={`flex-1 min-w-0 ${apiOn && screen === 'reference' ? 'overflow-hidden' : 'overflow-y-auto'}`}>
+          <main className={`flex-1 min-w-0 ${shown === 'reference' ? 'overflow-hidden' : 'overflow-y-auto'}`}>
             {error && !status ? (
               <div className="p-8 text-sm text-red-600" role="alert">
                 {(error as Error).message}
               </div>
             ) : status ? (
-              <ScreenFor screen={apiOn ? screen : 'overview'} baseId={baseId as string} workspaceId={workspaceId as string} status={status} />
+              <ScreenFor screen={shown} baseId={baseId as string} workspaceId={workspaceId as string} status={status} />
             ) : null}
           </main>
         </div>
@@ -227,7 +252,18 @@ const DeveloperPage: React.FC = () => {
   );
 };
 
-// The content of each screen; every screen but Overview needs the API on
+const StatusPill: React.FC<{ on: boolean; label: string }> = ({ on, label }) => (
+  <span
+    className={`ml-2 inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium ${
+      on ? 'bg-green-50 text-green-700' : 'bg-gray-100 text-gray-600'
+    }`}
+  >
+    <span className={`w-1.5 h-1.5 rounded-full ${on ? 'bg-green-500' : 'bg-gray-400'}`} />
+    {label}
+  </span>
+);
+
+// The content of each screen; the page shows Overview in place of a locked one
 const ScreenFor: React.FC<{ screen: DeveloperScreen; baseId: string; workspaceId: string; status: AppAuthStatus }> = ({ screen, baseId, workspaceId, status }) => {
   const navigate = useNavigate();
   const props = { baseId, workspaceId, status };
