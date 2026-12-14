@@ -17,7 +17,6 @@ import {
   FolderOpen,
   Lock,
   BookOpen,
-  Layers,
   FileCode2,
   ScrollText,
 } from 'lucide-react';
@@ -38,7 +37,6 @@ import TestAsUserScreen from './screens/TestAsUserScreen';
 import LogsScreen from './screens/LogsScreen';
 import StorageScreen from './screens/StorageScreen';
 import DocumentationScreen from './screens/DocumentationScreen';
-import BaseApiScreen from './screens/BaseApiScreen';
 import ApiDocsView from '../../components/platform/docs/ApiDocsView';
 import DeveloperLogs from '../../components/platform/DeveloperLogs';
 
@@ -54,7 +52,6 @@ const MENU: { title: string; items: MenuItem[] }[] = [
     title: 'Get started',
     items: [
       { key: 'overview', label: 'Overview', icon: LayoutDashboard },
-      { key: 'api', label: 'Base API', icon: Layers },
       { key: 'keys', label: 'API keys', icon: KeyRound },
       { key: 'docs', label: 'Documentation', icon: BookOpen },
       { key: 'reference', label: 'API reference', icon: FileCode2 },
@@ -81,12 +78,11 @@ const MENU: { title: string; items: MenuItem[] }[] = [
 
 const ALL_ITEMS = MENU.flatMap((g) => g.items);
 
-// What a screen needs before it opens. The base API (bs_ address, docs, logs, base management) works on its own;
+// What a screen needs before it opens. The base API (bs_ address, docs, logs; shown and turned on in Overview) works on its own;
 // keys, login, rules, users, test and storage need app login, which needs SERENI-AUTH on the server.
 type Needs = 'nothing' | 'base_api' | 'app_login';
 const NEEDS: Record<DeveloperScreen, Needs> = {
   overview: 'nothing',
-  api: 'nothing',
   docs: 'base_api',
   reference: 'base_api',
   logs: 'base_api',
@@ -269,8 +265,6 @@ const ScreenFor: React.FC<{ screen: DeveloperScreen; baseId: string; workspaceId
   const props = { baseId, workspaceId, status };
   const developerPath = `/workspace/${workspaceId}/base/${baseId}/developer`;
   switch (screen) {
-    case 'api':
-      return <BaseApiScreen {...props} onOpenReference={() => navigate(`${developerPath}/reference`)} />;
     // The base API's own docs: every endpoint, with request and response examples
     case 'reference':
       return <ApiDocsView baseId={baseId} onBack={() => navigate(`${developerPath}/docs`)} backLabel="Back to documentation" embedded />;

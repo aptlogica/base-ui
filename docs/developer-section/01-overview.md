@@ -8,7 +8,7 @@ This is the UI code flow for screen 1 of the Developer section. For the backend 
 |---|---|
 | Base header `</>` button (`HeaderMembers`) | Owners and co-owners; navigates to the Developer page. It replaces the former Base API popup, see [11-base-api-reference-requests.md](11-base-api-reference-requests.md) |
 | Base menu (⋮) on the home page and in the breadcrumb | "Developer" item. `BaseMenuWrapper` shows it when `useWorkspaceAccess(base.workspace_id).isAdmin` is true (owner or co-owner) and navigates to `/workspace/:ws/base/:base/developer` |
-| URL | `/workspace/:workspaceId/base/:baseId/developer/:screen?`. `screen` is one of `overview`, `api`, `keys`, `docs`, `reference`, `login`, `rules`, `users`, `test`, `logs`, `requests`, `storage`; anything else shows `overview` |
+| URL | `/workspace/:workspaceId/base/:baseId/developer/:screen?`. `screen` is one of `overview`, `keys`, `docs`, `reference`, `login`, `rules`, `users`, `test`, `logs`, `requests`, `storage`; anything else shows `overview` |
 
 ## Files
 

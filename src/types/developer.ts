@@ -70,7 +70,6 @@ export interface AppAuthStatus {
 // Screens of the Developer section, in menu order; the screen is part of the URL
 export type DeveloperScreen =
   | 'overview'
-  | 'api'
   | 'keys'
   | 'docs'
   | 'reference'
