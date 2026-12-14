@@ -21,6 +21,7 @@ vi.mock('../../components/modals/tableSettings/PrimaryKeyPanel', () => ({ defaul
 vi.mock('../../components/modals/constraints/UniqueKeysPanel', () => ({ default: () => <div>unique panel</div> }));
 vi.mock('../../components/modals/constraints/CheckConstraintsPanel', () => ({ default: () => <div>check panel</div> }));
 vi.mock('../../components/modals/TableTriggersModal', () => ({ default: ({ view }: any) => <div>triggers panel {view}</div> }));
+vi.mock('../../components/modals/tableSettings/ApiAccessPanel', () => ({ default: () => <div>api access panel</div> }));
 
 const Where = () => <div data-testid="where">{useLocation().pathname}</div>;
 

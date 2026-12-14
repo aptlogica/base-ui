@@ -4,7 +4,7 @@
 // Support: support@aptlogica.com | support@serenibase.com
 import React, { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, Settings, Zap, KeyRound, Key, ShieldCheck } from 'lucide-react';
+import { ArrowLeft, Settings, Zap, KeyRound, Key, ShieldCheck, Globe } from 'lucide-react';
 import { useTable } from '../hooks/useApi';
 import { updateClientWorkspaceAndBase } from '../service/clientService';
 import { useNavigationStore } from '../stores/navigationStore';
@@ -13,8 +13,9 @@ import TableTriggersModal from '../components/modals/TableTriggersModal';
 import PrimaryKeyPanel from '../components/modals/tableSettings/PrimaryKeyPanel';
 import UniqueKeysPanel from '../components/modals/constraints/UniqueKeysPanel';
 import CheckConstraintsPanel from '../components/modals/constraints/CheckConstraintsPanel';
+import ApiAccessPanel from '../components/modals/tableSettings/ApiAccessPanel';
 
-type Section = 'primaryKey' | 'uniqueKey' | 'checkConstraints' | 'triggers' | 'webhooks';
+type Section = 'primaryKey' | 'uniqueKey' | 'checkConstraints' | 'triggers' | 'webhooks' | 'apiAccess';
 
 // Sections of the left menu; the section is part of the URL
 const SECTIONS: { key: Section; label: string; icon: React.ElementType }[] = [
@@ -22,6 +23,8 @@ const SECTIONS: { key: Section; label: string; icon: React.ElementType }[] = [
   { key: 'uniqueKey', label: 'Unique Key', icon: Key },
   { key: 'checkConstraints', label: 'Check Constraints', icon: ShieldCheck },
   { key: 'triggers', label: 'Triggers & Functions', icon: Zap },
+  // Developer section, one table at a time: who may read and write it through the base API
+  { key: 'apiAccess', label: 'API access', icon: Globe },
   // Webhooks hidden for now; to show again, restore this entry and the Webhook icon import
   // { key: 'webhooks', label: 'Webhooks', icon: Webhook },
 ];
@@ -120,6 +123,7 @@ const TableSettingsPage: React.FC = () => {
           {section === 'primaryKey' && <PrimaryKeyPanel table={table} />}
           {section === 'uniqueKey' && <UniqueKeysPanel table={table} />}
           {section === 'checkConstraints' && <CheckConstraintsPanel table={table} />}
+          {section === 'apiAccess' && <ApiAccessPanel table={table} />}
           {(section === 'triggers' || section === 'webhooks') && (
             <TableTriggersModal key={section} embedded table={table} view={section} />
           )}

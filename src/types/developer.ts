@@ -1,0 +1,399 @@
+// Copyright (c) 2026 Aptlogica Technologies Private Limited
+// SPDX-License-Identifier: MIT
+// Websites: https://www.aptlogica.com | https://www.serenibase.com
+// Support: support@aptlogica.com | support@serenibase.com
+
+// Developer section: types of the sereni-base app-auth routes (dto.AppAuthStatus)
+
+export type AppAuthState = 'off' | 'enabling' | 'on' | 'failed';
+
+export interface BaseApiInfo {
+  base_id: string;
+  enabled: boolean;
+  public_id?: string;
+  base_path?: string;
+  enabled_at?: string;
+}
+
+export interface AppLoginStatus {
+  realm_id?: string;
+  status: string;
+  enabled_at?: string;
+  other_bases_on: number;
+}
+
+export interface TableRef {
+  id: string;
+  title: string;
+}
+
+export interface AppGrantsStatus {
+  state: 'in_step' | 'pending';
+  tables: number;
+  pending_tables: TableRef[];
+  unsupported_tables?: TableRef[];
+  last_error?: string;
+}
+
+export type ChecklistKey = 'api_on' | 'keys_made' | 'rules_set' | 'grants_in_step' | 'login_settings_saved';
+
+export interface ChecklistItem {
+  key: ChecklistKey;
+  done: boolean;
+  pending?: boolean;
+  detail: string;
+}
+
+export interface AppAuthWarning {
+  kind: 'grants_pending' | 'table_name_unsupported' | string;
+  table_id?: string;
+  message: string;
+}
+
+export interface AppAuthStatus {
+  base_id: string;
+  base_title: string;
+  workspace_id: string;
+  workspace_title: string;
+  state: AppAuthState;
+  last_error?: string;
+  configured: boolean;
+  api: BaseApiInfo;
+  app_login: AppLoginStatus;
+  grants: AppGrantsStatus;
+  checklist: ChecklistItem[];
+  warnings: AppAuthWarning[];
+  /** The first active public key, for the Connect snippet */
+  public_key?: string;
+}
+
+// Screens of the Developer section, in menu order; the screen is part of the URL
+export type DeveloperScreen =
+  | 'overview'
+  | 'keys'
+  | 'docs'
+  | 'login'
+  | 'rules'
+  | 'users'
+  | 'test'
+  | 'logs'
+  | 'storage';
+
+// ---- Screen 2: API keys (dto.APIKey) ----
+
+export type ApiKeyKind = 'public' | 'secret';
+
+export interface ApiKey {
+  id: string;
+  name: string;
+  kind: ApiKeyKind;
+  prefix: string;
+  /** Full value of a public key; secret keys are never sent again */
+  value?: string;
+  schema_write: boolean;
+  status: 'active' | 'revoked' | 'expired';
+  created_at: string;
+  created_by?: string;
+  last_used_at?: string;
+  usage_count: number;
+  expires_at?: string;
+  revoked_at?: string;
+}
+
+export interface CreateApiKeyRequest {
+  name: string;
+  kind: ApiKeyKind;
+  /** 30, 90, 365, or 0 for never */
+  expires_in_days: number;
+  schema_write: boolean;
+}
+
+export interface CreatedApiKey {
+  key: ApiKey;
+  /** The full key, shown once */
+  secret: string;
+}
+
+// ---- Screen 3 and 3b: Login settings and user profile ----
+
+export type EmailTemplateKind = 'verify_email' | 'reset_password' | 'welcome' | 'invite';
+
+export interface EmailTemplate {
+  kind: EmailTemplateKind;
+  subject: string;
+  body_html: string;
+  custom: boolean;
+}
+
+export interface UserAttribute {
+  name: string;
+  required: boolean;
+  /** Shown on the sign-up form; false = only admins fill it */
+  signup: boolean;
+  max_length?: number;
+  max_values?: number;
+  pattern?: string;
+  options?: string[];
+}
+
+export interface UserProfile {
+  first_name_required: boolean;
+  last_name_required: boolean;
+  attributes: UserAttribute[];
+}
+
+export interface WorkspaceLoginSettings {
+  signup_enabled: boolean;
+  require_email_verification: boolean;
+  sender_name: string;
+  min_password_length: number;
+  require_letter_and_digit: boolean;
+  /** 0 = off */
+  lockout_failures: number;
+  session_days: number;
+  /** 0 = no limit */
+  max_devices: number;
+  access_token_minutes: number;
+  templates: EmailTemplate[];
+  user_profile: UserProfile;
+}
+
+export interface BaseLoginSettings {
+  redirect_urls: string[];
+  allowed_origins: string[];
+  default_roles: string[];
+  anonymous_for_signed_in: boolean;
+}
+
+export interface LoginSettings {
+  workspace: WorkspaceLoginSettings;
+  base: BaseLoginSettings;
+}
+
+export interface EmailTemplateUpdate {
+  kind: EmailTemplateKind;
+  subject: string;
+  body_html: string;
+  reset?: boolean;
+}
+
+export type UpdateWorkspaceLoginSettings = Partial<Omit<WorkspaceLoginSettings, 'templates'>> & {
+  templates?: EmailTemplateUpdate[];
+};
+
+export type UpdateBaseLoginSettings = Partial<BaseLoginSettings>;
+
+// ---- Screen 4 and 4b: Roles & rules ----
+
+export type Scope = 'none' | 'own' | 'all';
+
+export interface AppRole {
+  name: string;
+  description?: string;
+  /** anonymous and authenticated */
+  builtin: boolean;
+  /** Given to every new user of the base */
+  default: boolean;
+  rules: number;
+}
+
+export interface RuleTarget {
+  /** Table ID, or the folder name */
+  id: string;
+  title: string;
+  supported: boolean;
+  pending: boolean;
+}
+
+export interface RuleCell {
+  read: Scope;
+  write: Scope;
+}
+
+export interface AppRules {
+  roles: AppRole[];
+  tables: RuleTarget[];
+  folders: RuleTarget[];
+  /** role → table ID → cell */
+  cells: Record<string, Record<string, RuleCell>>;
+  /** role → folder → cell */
+  folder: Record<string, Record<string, RuleCell>>;
+  settings: BaseLoginSettings;
+}
+
+export interface RuleChange {
+  role: string;
+  kind: 'table' | 'folder';
+  target: string;
+  read?: Scope;
+  write?: Scope;
+}
+
+// ---- Screen 5: App users ----
+
+/** pending: invited, or signed up and not verified yet (the login service can't tell them apart) */
+export type AppUserStatus = 'active' | 'unverified' | 'pending' | 'blocked';
+
+export interface AppUser {
+  id: string;
+  email: string;
+  first_name?: string;
+  last_name?: string;
+  status: AppUserStatus;
+  email_verified: boolean;
+  attributes?: Record<string, string[]>;
+  created_at?: string;
+  /** Roles on this base, when base_id was sent */
+  roles?: string[];
+}
+
+export interface AppUserPage {
+  items: AppUser[];
+  page: number;
+  page_size: number;
+  has_more: boolean;
+}
+
+export interface AppUserSession {
+  id: string;
+  ip_address?: string;
+  started_at?: string;
+  last_access_at?: string;
+  this_base: boolean;
+}
+
+export interface AppUserDetail extends AppUser {
+  sessions: AppUserSession[];
+}
+
+export interface AppUserQuery {
+  search?: string;
+  status?: AppUserStatus | '';
+  page?: number;
+  page_size?: number;
+}
+
+export interface CreateAppUserRequest {
+  email: string;
+  first_name?: string;
+  last_name?: string;
+  attributes?: Record<string, string[]>;
+  password?: string;
+  invite: boolean;
+  base_id: string;
+  roles: string[];
+}
+
+export interface UpdateAppUserRequest {
+  email?: string;
+  first_name?: string;
+  last_name?: string;
+  attributes?: Record<string, string[]>;
+}
+
+export type AppUserAction =
+  | 'block'
+  | 'unblock'
+  | 'activate'
+  | 'sign-out'
+  | 'password-reset'
+  | 'resend-invite'
+  | 'resend-verification';
+
+// ---- Screen 6: Test as user ----
+
+export interface AccessRule {
+  role?: string;
+  table: string;
+  action: 'read' | 'write';
+  scope: 'all' | 'own';
+}
+
+export interface AccessTestRequest {
+  /** Empty for Anonymous */
+  user_id: string;
+  table_id: string;
+  action: 'read' | 'write';
+}
+
+export interface AccessTestResult {
+  allowed: boolean;
+  subject: string;
+  table: string;
+  action: 'read' | 'write';
+  decided_by?: AccessRule;
+  via_anonymous: boolean;
+  would_allow: AccessRule[];
+  reason?: string;
+  sample?: Record<string, unknown>[];
+  sample_note?: string;
+}
+
+// ---- Screen 7: Logs & usage (sereni-log answer, passed through as it is) ----
+
+export interface ApiLogFields {
+  event?: string;
+  api?: string;
+  path?: string;
+  method?: string;
+  status?: number;
+  duration_ms?: number;
+  request_id?: string;
+  table?: string;
+  error_code?: string;
+  error_message?: string;
+  friendly?: string;
+  suggestion?: string;
+  record_count?: number;
+  request?: Record<string, unknown>;
+  response?: Record<string, unknown>;
+  [key: string]: unknown;
+}
+
+export interface ApiLogEntry {
+  timestamp: string;
+  level: 'debug' | 'info' | 'warn' | 'error' | 'fatal';
+  message: string;
+  service: string;
+  labels?: Record<string, string>;
+  fields: ApiLogFields;
+}
+
+export interface ApiLogPage {
+  query: string;
+  count: number;
+  entries: ApiLogEntry[];
+  next_cursor?: string;
+}
+
+export interface ApiLogFilter {
+  level?: string;
+  status?: string;
+  method?: string;
+  table?: string;
+  search?: string;
+  start?: string;
+  end?: string;
+  limit?: number;
+  cursor?: string;
+}
+
+// ---- Screen 8: Storage API ----
+
+export interface StorageFolder {
+  name: string;
+  created_at: string;
+  pending: boolean;
+}
+
+export interface StorageSettings {
+  enabled: boolean;
+  allow_upload: boolean;
+  allow_download: boolean;
+  allow_delete: boolean;
+  max_file_mb: number;
+  allowed_types: string[];
+  folders: StorageFolder[];
+}
+
+export type UpdateStorageRequest = Partial<Omit<StorageSettings, 'folders'>>;

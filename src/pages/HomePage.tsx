@@ -5,6 +5,7 @@
   /* eslint-disable sonarjs/cognitive-complexity */
 import React, { useState, useMemo, useRef, useEffect, Suspense, lazy } from 'react';
 import { Plus, Import, Search, Zap, Database, ChevronDown } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
 import { useWorkspaceBases, useCreateBase, useUpdateBase, useDeleteBase, useBaseTables, useCreateTable, useWorkspaces } from '../hooks/useApi';
 import { useNavigationStore } from '../stores/navigationStore';
 import { useNavigationActions } from '../hooks/useNavigationActions';
@@ -44,7 +45,8 @@ const BaseMenuWrapper: React.FC<{
   onDelete: (base: any) => void;
 }> = ({ base, onEdit, onAddMembers, onDelete }) => {
   const { exportBase, exportProgressModal } = useBaseExport();
-  const { canUpdateBase: canUpdateBaseFromWorkspace, canDeleteBase: canDeleteBaseFromWorkspace, canAssignUsers } = useWorkspaceAccess(base.workspace_id);
+  const { canUpdateBase: canUpdateBaseFromWorkspace, canDeleteBase: canDeleteBaseFromWorkspace, canAssignUsers, isAdmin } = useWorkspaceAccess(base.workspace_id);
+  const navigate = useNavigate();
   const { canUpdateBase: canUpdateBaseFromBase, canDeleteBase: canDeleteBaseFromBase, canManageBaseMembers, baseAccess } = useBaseAccess(base.id);
 
   // Base-member can edit title/description, but not delete or manage members
@@ -52,7 +54,10 @@ const BaseMenuWrapper: React.FC<{
   const canEdit = canUpdateBaseFromWorkspace() || canUpdateBaseFromBase() || baseAccess === 'base-member';
   const canDelete = canDeleteBaseFromWorkspace() || canDeleteBaseFromBase();
   const canAddMembers = canAssignUsers() || canManageBaseMembers();
-  const hasAnyAction = canEdit || canDelete || canAddMembers;
+  // Developer section (API, app login, access rules): owners and co-owners of the workspace
+  const canOpenDeveloper = isAdmin;
+  const openDeveloper = (b: Base) => void navigate(`/workspace/${b.workspace_id}/base/${b.id}/developer`);
+  const hasAnyAction = canEdit || canDelete || canAddMembers || canOpenDeveloper;
 
   // Don't render menu if no actions are available
   if (!hasAnyAction) {
@@ -69,6 +74,8 @@ const BaseMenuWrapper: React.FC<{
         onAddMembers={onAddMembers}
         onDelete={onDelete}
         onExport={exportBase}
+        onOpenDeveloper={openDeveloper}
+        canOpenDeveloper={canOpenDeveloper}
         canEdit={canEdit}
         canDelete={canDelete}
         canAddMembers={canAddMembers}

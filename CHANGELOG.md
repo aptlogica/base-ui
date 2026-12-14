@@ -8,6 +8,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - Initial open-source hygiene files added.
 
 ### Added
+- Developer section of a base at `/workspace/:workspaceId/base/:baseId/developer/:screen?`, a full page outside the Layout like Table settings. Owners and co-owners only. Header with breadcrumb, API on/off pill and "Back to <base>"; grouped left menu (Get started, Users & access, Monitor, Files). Every screen except Overview stays locked until the API is on.
+- Developer › Overview: turn the base API on with app login (SERENI-AUTH). Shows the off, turning-on, failed ("Try again") and on states; the base's `bs_` ID with copy; Turn off with confirmation; the setup checklist (5 steps, "Sync now" for pending access rules); "Check before going live" warnings; and a "Connect your app" snippet. Calls sereni-base `GET/POST/DELETE /base/{id}/app-auth` and `POST /base/{id}/app-auth/sync`.
+- "Developer" item in the base menu (home page and breadcrumb) for owners and co-owners.
+- Developer › API keys: public keys (readable again, with copy) and secret keys (shown once, with a "stored it" check); name, expiry and "can change tables and fields" for secret keys; revoke with confirmation.
+- Developer › Login settings: sign-up, email verification, password policy, lockout, sessions, devices and token lifetime; sender name and the four email templates (edit with a sandboxed preview, or back to built-in); User profile with required names and custom attributes; this base's redirect addresses and allowed origins. One Save sends the workspace part and the base part.
+- Developer › Roles & rules: roles (new, rename, delete, given to new users), "Anonymous rules also apply to signed-in users", and a grid of roles × tables and × storage folders with Read and Write set to None, Own or All; Save sends only the changed cells. Pending and unsupported tables are shown and locked.
+- Developer › App users: search, status filter and paging; add with a password or invite by email; a side panel with profile, roles on this base, devices, and block, unblock, activate, sign out everywhere, password reset, resend invite or verification, and delete.
+- Developer › Test as user: pick Anonymous or a user, a table and Read or Write; shows allowed or denied, the deciding rule, the rules that would allow it, and the first rows the user would see.
+- Developer › Logs & usage: requests, 403s and errors of the last 7 days (bar chart with a table view) and the request log with filters, details and "Load more".
+- Developer › Storage API: on/off, upload/download/delete, largest file and allowed types; folders, each with its own rules on Roles & rules.
+- Developer › Documentation (Get started): the base's Swagger UI and ReDoc, framed or in a new tab, the OpenAPI spec download, the base URL with copy, and a guide (keys and sign-in, tables and fields, reading, writing, errors). Code flow: [docs/developer-section/10-documentation.md](docs/developer-section/10-documentation.md).
+- Table settings › API access: who may read and write this table through the base API, per role.
+- The Overview "Connect your app" snippet is filled in with the base's public key.
+- `VITE_DEVELOPER_MOCK=true` now covers every Developer screen.
+- Code flows: [docs/developer-section/02-api-keys.md](docs/developer-section/02-api-keys.md) to [09-table-api-access.md](docs/developer-section/09-table-api-access.md).
+- `VITE_DEVELOPER_MOCK=true` answers the Developer screens from memory, to try them without sereni-auth.
+- Code flow: [docs/developer-section/01-overview.md](docs/developer-section/01-overview.md).
 - Import success summary now supports downloading the import log directly from inline response content (`error_rows_file_content`) as a `.txt` file.
 - Import preview now displays filtered row counts so cleanup-option impact is visible immediately.
 

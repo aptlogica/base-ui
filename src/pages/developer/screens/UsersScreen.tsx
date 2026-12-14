@@ -1,0 +1,591 @@
+// Copyright (c) 2026 Aptlogica Technologies Private Limited
+// SPDX-License-Identifier: MIT
+// Websites: https://www.aptlogica.com | https://www.serenibase.com
+// Support: support@aptlogica.com | support@serenibase.com
+import React, { useEffect, useState } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
+import { ChevronLeft, ChevronRight, FlaskConical, Laptop, Mail, Search, UserPlus, Users, X } from 'lucide-react';
+import { useToast } from '../../../components/common/Toast';
+import DeleteConfirmModal from '../../../components/modals/DeleteConfirmModal';
+import { useAppRules, useAppUser, useAppUserMutations, useAppUsers, useLoginSettings } from '../../../hooks/useDeveloper';
+import type { AppAuthStatus, AppUser, AppUserAction, AppUserDetail, AppUserStatus, UserAttribute } from '../../../types/developer';
+import { Badge, Button, Card, Empty, ErrorNote, Field, Loading, Modal, Screen, formatDate, inputClass, selectClass, timeAgo, type Tone } from './ui';
+
+const PAGE_SIZE = 20;
+
+const STATUS: Record<AppUserStatus, { label: string; tone: Tone; hint: string }> = {
+  active: { label: 'Active', tone: 'green', hint: 'Can sign in.' },
+  unverified: { label: 'Email not verified', tone: 'amber', hint: 'Can sign in; the email address is not confirmed yet.' },
+  pending: { label: 'Pending', tone: 'blue', hint: 'Invited, or signed up and not verified yet. Can’t sign in until they confirm.' },
+  blocked: { label: 'Blocked', tone: 'red', hint: 'Can’t sign in. Sessions were ended when blocked.' },
+};
+
+const fullName = (u: Pick<AppUser, 'first_name' | 'last_name'>) => [u.first_name, u.last_name].filter(Boolean).join(' ');
+
+const useDebounced = <T,>(value: T, ms = 300) => {
+  const [v, setV] = useState(value);
+  useEffect(() => {
+    const t = setTimeout(() => setV(value), ms);
+    return () => clearTimeout(t);
+  }, [value, ms]);
+  return v;
+};
+
+// Developer › App users: the workspace's app users, with their roles on this base
+const UsersScreen: React.FC<{ baseId: string; workspaceId: string; status: AppAuthStatus }> = ({ baseId, workspaceId, status }) => {
+  const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState<AppUserStatus | ''>('');
+  const [page, setPage] = useState(1);
+  const [selected, setSelected] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
+  const q = useDebounced(search.trim());
+
+  useEffect(() => setPage(1), [q, statusFilter]);
+
+  const { data, isLoading, isFetching, error, refetch } = useAppUsers(workspaceId, baseId, { search: q, status: statusFilter, page, page_size: PAGE_SIZE });
+
+  return (
+    <Screen
+      wide
+      title="App users"
+      intro={`People who sign in to your apps. Accounts are shared by every base in ${status.workspace_title}; roles below are for ${status.base_title}.`}
+      actions={
+        <Button variant="primary" icon={<UserPlus className="w-4 h-4" />} onClick={() => setAdding(true)}>
+          Add user
+        </Button>
+      }
+    >
+      <div className="flex items-center gap-3">
+        <div className="relative flex-1 max-w-sm">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+          <input aria-label="Search app users" className={`${inputClass} pl-9`} placeholder="Search by email or name" value={search} onChange={(e) => setSearch(e.target.value)} />
+        </div>
+        <select aria-label="Status" className={`${selectClass} w-48!`} value={statusFilter} onChange={(e) => setStatusFilter(e.target.value as AppUserStatus | '')}>
+          <option value="">All statuses</option>
+          {(Object.keys(STATUS) as AppUserStatus[]).map((s) => (
+            <option key={s} value={s}>
+              {STATUS[s].label}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      {error && <ErrorNote error={error} onRetry={() => void refetch()} />}
+      {isLoading ? (
+        <Loading />
+      ) : !data || data.items.length === 0 ? (
+        <Empty icon={<Users className="w-5 h-5" />} title={q || statusFilter ? 'No app users match' : 'No app users yet'}>
+          {q || statusFilter ? 'Try another search or status.' : 'Users appear here when they sign up in your app, or when you add or invite them.'}
+        </Empty>
+      ) : (
+        <Card className={`p-0! overflow-hidden ${isFetching ? 'opacity-70' : ''}`}>
+          <table className="w-full text-sm">
+            <thead className="bg-gray-50">
+              <tr className="text-left text-xs uppercase tracking-wide text-gray-500">
+                <th className="px-4 py-2.5 font-semibold">User</th>
+                <th className="px-4 py-2.5 font-semibold">Status</th>
+                <th className="px-4 py-2.5 font-semibold">Roles on {status.base_title}</th>
+                <th className="px-4 py-2.5 font-semibold">Joined</th>
+              </tr>
+            </thead>
+            <tbody>
+              {data.items.map((u) => (
+                <tr key={u.id} onClick={() => setSelected(u.id)} className={`border-t cursor-pointer hover:bg-gray-50 ${selected === u.id ? 'bg-green-50/40' : ''}`}>
+                  <td className="px-4 py-3">
+                    <div className="flex items-center gap-3">
+                      <Avatar user={u} />
+                      <div className="min-w-0">
+                        <div className="font-medium text-primary truncate">{fullName(u) || u.email}</div>
+                        {fullName(u) && <div className="text-xs text-secondary truncate">{u.email}</div>}
+                      </div>
+                    </div>
+                  </td>
+                  <td className="px-4 py-3">
+                    <Badge tone={STATUS[u.status]?.tone}>{STATUS[u.status]?.label ?? u.status}</Badge>
+                  </td>
+                  <td className="px-4 py-3">
+                    <div className="flex flex-wrap gap-1">
+                      <Badge>Authenticated</Badge>
+                      {(u.roles ?? []).map((r) => (
+                        <Badge key={r} tone="green">
+                          {r}
+                        </Badge>
+                      ))}
+                    </div>
+                  </td>
+                  <td className="px-4 py-3 text-secondary whitespace-nowrap">{formatDate(u.created_at)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <div className="flex items-center justify-end gap-2 border-t px-4 py-2 text-sm text-secondary">
+            <span>Page {data.page}</span>
+            <button type="button" aria-label="Previous page" disabled={page <= 1} onClick={() => setPage((p) => p - 1)} className="p-1 rounded-lg hover:bg-gray-100 disabled:opacity-40">
+              <ChevronLeft className="w-4 h-4" />
+            </button>
+            <button type="button" aria-label="Next page" disabled={!data.has_more} onClick={() => setPage((p) => p + 1)} className="p-1 rounded-lg hover:bg-gray-100 disabled:opacity-40">
+              <ChevronRight className="w-4 h-4" />
+            </button>
+          </div>
+        </Card>
+      )}
+
+      {selected && <UserPanel baseId={baseId} workspaceId={workspaceId} userId={selected} baseTitle={status.base_title} onClose={() => setSelected(null)} />}
+      {adding && (
+        <AddUserModal
+          baseId={baseId}
+          workspaceId={workspaceId}
+          baseTitle={status.base_title}
+          onClose={() => setAdding(false)}
+          onAdded={(u) => {
+            setAdding(false);
+            setSelected(u.id);
+          }}
+        />
+      )}
+    </Screen>
+  );
+};
+
+const Avatar: React.FC<{ user: Pick<AppUser, 'email' | 'first_name'> }> = ({ user }) => (
+  <span className="w-8 h-8 shrink-0 rounded-full bg-green-100 text-green-800 text-sm font-semibold flex items-center justify-center uppercase">
+    {(user.first_name || user.email || '?').charAt(0)}
+  </span>
+);
+
+const ACTION_DONE: Record<AppUserAction, string> = {
+  block: 'User blocked and signed out',
+  unblock: 'User unblocked',
+  activate: 'User activated',
+  'sign-out': 'Signed out on every device',
+  'password-reset': 'Password reset email sent',
+  'resend-invite': 'Invite sent again',
+  'resend-verification': 'Verification email sent again',
+};
+
+// Side panel: profile, roles on this base, devices and actions
+const UserPanel: React.FC<{ baseId: string; workspaceId: string; userId: string; baseTitle: string; onClose: () => void }> = ({
+  baseId,
+  workspaceId,
+  userId,
+  baseTitle,
+  onClose,
+}) => {
+  const { data: user, isLoading, error } = useAppUser(workspaceId, baseId, userId);
+  const { data: rules } = useAppRules(baseId);
+  const m = useAppUserMutations(workspaceId, baseId);
+  const toast = useToast();
+  const navigate = useNavigate();
+  const { workspaceId: wsParam } = useParams();
+  const [editing, setEditing] = useState(false);
+  const [confirm, setConfirm] = useState<'delete' | 'block' | null>(null);
+
+  const run = (action: AppUserAction) =>
+    m.action.mutate({ id: userId, action }, { onSuccess: () => toast.success(ACTION_DONE[action]), onError: (e) => toast.error((e as Error).message) });
+
+  const toggleRole = (u: AppUserDetail, role: string, on: boolean) => {
+    const next = on ? [...(u.roles ?? []), role] : (u.roles ?? []).filter((r) => r !== role);
+    m.roles.mutate({ id: userId, roles: next }, { onError: (e) => toast.error((e as Error).message) });
+  };
+
+  const customRoles = (rules?.roles ?? []).filter((r) => !r.builtin);
+
+  return (
+    <div className="fixed inset-0 z-40 flex justify-end">
+      <button type="button" aria-label="Close" className="absolute inset-0 bg-black/20" onClick={onClose} />
+      <aside role="dialog" aria-label="App user" className="relative w-[440px] max-w-full h-full bg-card shadow-xl flex flex-col">
+        <div className="flex items-center gap-2 px-5 py-4 border-b">
+          <span className="flex-1 text-lg font-semibold text-primary truncate">{user ? fullName(user) || user.email : 'App user'}</span>
+          <button type="button" aria-label="Close" onClick={onClose} className="p-1 rounded-lg hover:bg-gray-100 text-gray-500">
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+        <div className="flex-1 overflow-y-auto px-5 py-4 flex flex-col gap-6">
+          {error && <ErrorNote error={error} />}
+          {isLoading || !user ? (
+            !error && <Loading />
+          ) : (
+            <>
+              <section className="flex items-start gap-3">
+                <Avatar user={user} />
+                <div className="flex-1 min-w-0">
+                  <div className="text-sm text-primary break-all">{user.email}</div>
+                  <div className="mt-1 flex items-center gap-2">
+                    <Badge tone={STATUS[user.status]?.tone}>{STATUS[user.status]?.label ?? user.status}</Badge>
+                    <span className="text-xs text-secondary">Joined {formatDate(user.created_at)}</span>
+                  </div>
+                  <p className="mt-1 text-xs text-secondary">{STATUS[user.status]?.hint}</p>
+                </div>
+                <Button onClick={() => setEditing(true)}>Edit</Button>
+              </section>
+
+              {user.attributes && Object.keys(user.attributes).length > 0 && (
+                <section>
+                  <h3 className="text-xs font-semibold uppercase tracking-wide text-gray-500 mb-2">Profile</h3>
+                  <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
+                    {Object.entries(user.attributes).map(([k, v]) => (
+                      <React.Fragment key={k}>
+                        <dt className="font-mono text-xs text-secondary pt-0.5">{k}</dt>
+                        <dd className="text-primary">{v.join(', ')}</dd>
+                      </React.Fragment>
+                    ))}
+                  </dl>
+                </section>
+              )}
+
+              <section>
+                <h3 className="text-xs font-semibold uppercase tracking-wide text-gray-500 mb-2">Roles on {baseTitle}</h3>
+                <label className="flex items-center gap-2 py-1 text-sm text-secondary">
+                  <input type="checkbox" checked disabled /> Authenticated <span className="text-xs">(every signed-in user)</span>
+                </label>
+                {customRoles.length === 0 ? (
+                  <p className="text-sm text-secondary">No custom roles yet. Add them on Roles & rules.</p>
+                ) : (
+                  customRoles.map((r) => (
+                    <label key={r.name} className="flex items-center gap-2 py-1 text-sm text-primary">
+                      <input type="checkbox" disabled={m.roles.isPending} checked={(user.roles ?? []).includes(r.name)} onChange={(e) => toggleRole(user, r.name, e.target.checked)} />
+                      {r.name}
+                      {r.description && <span className="text-xs text-secondary truncate">{r.description}</span>}
+                    </label>
+                  ))
+                )}
+                <Button
+                  variant="ghost"
+                  className="mt-2 -ml-3"
+                  icon={<FlaskConical className="w-4 h-4" />}
+                  onClick={() => navigate(`/workspace/${wsParam}/base/${baseId}/developer/test?user=${encodeURIComponent(user.id)}`)}
+                >
+                  Test as this user
+                </Button>
+              </section>
+
+              <section>
+                <div className="flex items-center mb-2">
+                  <h3 className="flex-1 text-xs font-semibold uppercase tracking-wide text-gray-500">Signed in on</h3>
+                  {user.sessions.length > 0 && (
+                    <button type="button" className="text-sm font-medium text-red-600 hover:underline" disabled={m.action.isPending} onClick={() => run('sign-out')}>
+                      Sign out everywhere
+                    </button>
+                  )}
+                </div>
+                {user.sessions.length === 0 ? (
+                  <p className="text-sm text-secondary">Not signed in anywhere.</p>
+                ) : (
+                  <ul className="flex flex-col gap-2">
+                    {user.sessions.map((s) => (
+                      <li key={s.id} className="flex items-center gap-3 rounded-xl border px-3 py-2">
+                        <Laptop className="w-4 h-4 text-gray-400" />
+                        <div className="flex-1 min-w-0 text-sm">
+                          <div className="text-primary">
+                            {s.ip_address || 'Unknown address'} {s.this_base && <Badge tone="green">This base</Badge>}
+                          </div>
+                          <div className="text-xs text-secondary">
+                            Since {formatDate(s.started_at)} · active {timeAgo(s.last_access_at).toLowerCase()}
+                          </div>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </section>
+
+              <section>
+                <h3 className="text-xs font-semibold uppercase tracking-wide text-gray-500 mb-2">Actions</h3>
+                <div className="flex flex-wrap gap-2">
+                  {user.status === 'pending' && (
+                    <>
+                      <Button icon={<Mail className="w-4 h-4" />} busy={m.action.isPending} onClick={() => run('resend-invite')}>
+                        Send invite again
+                      </Button>
+                      <Button busy={m.action.isPending} onClick={() => run('activate')}>
+                        Activate now
+                      </Button>
+                    </>
+                  )}
+                  {user.status === 'unverified' && (
+                    <Button icon={<Mail className="w-4 h-4" />} busy={m.action.isPending} onClick={() => run('resend-verification')}>
+                      Send verification again
+                    </Button>
+                  )}
+                  {(user.status === 'active' || user.status === 'unverified') && (
+                    <Button busy={m.action.isPending} onClick={() => run('password-reset')}>
+                      Send password reset
+                    </Button>
+                  )}
+                  {user.status === 'blocked' ? (
+                    <Button busy={m.action.isPending} onClick={() => run('unblock')}>
+                      Unblock
+                    </Button>
+                  ) : (
+                    <Button className="text-red-600!" onClick={() => setConfirm('block')}>
+                      Block
+                    </Button>
+                  )}
+                  <Button className="text-red-600!" onClick={() => setConfirm('delete')}>
+                    Delete user
+                  </Button>
+                </div>
+              </section>
+            </>
+          )}
+        </div>
+      </aside>
+
+      {editing && user && <EditUserModal workspaceId={workspaceId} baseId={baseId} user={user} onClose={() => setEditing(false)} />}
+      <DeleteConfirmModal
+        isOpen={confirm === 'block'}
+        title="Block this user?"
+        message="They are signed out everywhere and can’t sign in to any base of the workspace until you unblock them."
+        confirmLabel="Block user"
+        onClose={() => setConfirm(null)}
+        onConfirm={() => {
+          setConfirm(null);
+          run('block');
+        }}
+      />
+      <DeleteConfirmModal
+        isOpen={confirm === 'delete'}
+        title="Delete this user?"
+        message="The account is deleted from every base of the workspace. Records they created stay. This can’t be undone."
+        confirmLabel="Delete user"
+        onClose={() => setConfirm(null)}
+        onConfirm={() => {
+          setConfirm(null);
+          m.remove.mutate(userId, {
+            onSuccess: () => {
+              toast.success('User deleted');
+              onClose();
+            },
+            onError: (e) => toast.error((e as Error).message),
+          });
+        }}
+      />
+    </div>
+  );
+};
+
+/** Inputs for the custom attributes of the user profile (screen 3b) */
+const AttributeInputs: React.FC<{ attributes: UserAttribute[]; values: Record<string, string[]>; onChange: (v: Record<string, string[]>) => void }> = ({
+  attributes,
+  values,
+  onChange,
+}) => (
+  <>
+    {attributes.map((a) => {
+      const v = values[a.name] ?? [];
+      const set = (next: string[]) => onChange({ ...values, [a.name]: next.filter((x) => x !== '') });
+      return (
+        <Field key={a.name} label={`${a.name}${a.required ? ' *' : ''}`} hint={(a.max_values ?? 1) > 1 ? `Up to ${a.max_values}, separated by commas` : undefined}>
+          {a.options?.length ? (
+            <select className={selectClass} value={v[0] ?? ''} onChange={(e) => set([e.target.value])}>
+              <option value="">—</option>
+              {a.options.map((o) => (
+                <option key={o}>{o}</option>
+              ))}
+            </select>
+          ) : (
+            <input
+              className={inputClass}
+              maxLength={a.max_length}
+              value={v.join(', ')}
+              onChange={(e) => set((a.max_values ?? 1) > 1 ? e.target.value.split(',').map((x) => x.trim()) : [e.target.value])}
+            />
+          )}
+        </Field>
+      );
+    })}
+  </>
+);
+
+const AddUserModal: React.FC<{ baseId: string; workspaceId: string; baseTitle: string; onClose: () => void; onAdded: (u: AppUser) => void }> = ({
+  baseId,
+  workspaceId,
+  baseTitle,
+  onClose,
+  onAdded,
+}) => {
+  const { data: settings } = useLoginSettings(baseId);
+  const { data: rules } = useAppRules(baseId);
+  const { create } = useAppUserMutations(workspaceId, baseId);
+  const toast = useToast();
+  const [invite, setInvite] = useState(true);
+  const [email, setEmail] = useState('');
+  const [first, setFirst] = useState('');
+  const [last, setLast] = useState('');
+  const [password, setPassword] = useState('');
+  const [attrs, setAttrs] = useState<Record<string, string[]>>({});
+  const [roles, setRoles] = useState<string[] | null>(null);
+
+  const profile = settings?.workspace.user_profile;
+  const minLength = settings?.workspace.min_password_length ?? 8;
+  const noRedirect = invite && settings && settings.base.redirect_urls.length === 0;
+  const chosenRoles = roles ?? settings?.base.default_roles ?? [];
+  const emailOk = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
+  const missing =
+    !emailOk ||
+    (profile?.first_name_required && !first.trim()) ||
+    (profile?.last_name_required && !last.trim()) ||
+    (profile?.attributes ?? []).some((a) => a.required && !(attrs[a.name] ?? []).length) ||
+    (!invite && password.length < minLength);
+
+  const submit = () =>
+    create.mutate(
+      {
+        email: email.trim(),
+        first_name: first.trim() || undefined,
+        last_name: last.trim() || undefined,
+        attributes: Object.keys(attrs).length ? attrs : undefined,
+        password: invite ? undefined : password,
+        invite,
+        base_id: baseId,
+        roles: chosenRoles,
+      },
+      {
+        onSuccess: (u) => {
+          toast.success(invite ? `Invite sent to ${u.email}` : `${u.email} added`);
+          onAdded(u);
+        },
+        onError: (e) => toast.error((e as Error).message),
+      },
+    );
+
+  return (
+    <Modal
+      open
+      wide
+      title="Add an app user"
+      onClose={onClose}
+      footer={
+        <>
+          <Button onClick={onClose}>Cancel</Button>
+          <Button variant="primary" busy={create.isPending} disabled={!!missing || !!noRedirect} onClick={submit}>
+            {invite ? 'Send invite' : 'Add user'}
+          </Button>
+        </>
+      }
+    >
+      <div className="flex flex-col gap-4">
+        <div className="grid grid-cols-2 gap-2">
+          {(
+            [
+              [true, 'Invite by email', 'They choose their own password from the email.'],
+              [false, 'Set a password', 'You give them the password. Their email is marked verified.'],
+            ] as const
+          ).map(([value, label, hint]) => (
+            <label key={label} className={`flex items-start gap-2 rounded-xl border p-3 cursor-pointer ${invite === value ? 'border-green-600 bg-green-50/40' : ''}`}>
+              <input type="radio" name="mode" className="mt-1" checked={invite === value} onChange={() => setInvite(value)} />
+              <span>
+                <span className="block text-sm font-medium text-primary">{label}</span>
+                <span className="block text-xs text-secondary">{hint}</span>
+              </span>
+            </label>
+          ))}
+        </div>
+        {noRedirect && (
+          <p className="rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-800">
+            Add a redirect address on Login settings › This base first: the invite link opens it.
+          </p>
+        )}
+        <Field label="Email *">
+          <input autoFocus type="email" className={inputClass} value={email} onChange={(e) => setEmail(e.target.value)} />
+        </Field>
+        <div className="grid grid-cols-2 gap-4">
+          <Field label={`First name${profile?.first_name_required ? ' *' : ''}`}>
+            <input className={inputClass} value={first} onChange={(e) => setFirst(e.target.value)} />
+          </Field>
+          <Field label={`Last name${profile?.last_name_required ? ' *' : ''}`}>
+            <input className={inputClass} value={last} onChange={(e) => setLast(e.target.value)} />
+          </Field>
+        </div>
+        {!invite && (
+          <Field label="Password *" hint={`At least ${minLength} characters${settings?.workspace.require_letter_and_digit ? ', with a letter and a digit' : ''}.`}>
+            <input type="password" autoComplete="new-password" className={inputClass} value={password} onChange={(e) => setPassword(e.target.value)} />
+          </Field>
+        )}
+        {profile && profile.attributes.length > 0 && <AttributeInputs attributes={profile.attributes} values={attrs} onChange={setAttrs} />}
+        <fieldset>
+          <legend className="text-sm font-medium text-primary mb-1">Roles on {baseTitle}</legend>
+          {(rules?.roles ?? []).filter((r) => !r.builtin).length === 0 ? (
+            <p className="text-sm text-secondary">Only Authenticated. Add custom roles on Roles & rules.</p>
+          ) : (
+            <div className="flex flex-wrap gap-x-4 gap-y-1">
+              {(rules?.roles ?? [])
+                .filter((r) => !r.builtin)
+                .map((r) => (
+                  <label key={r.name} className="flex items-center gap-2 text-sm">
+                    <input
+                      type="checkbox"
+                      checked={chosenRoles.includes(r.name)}
+                      onChange={(e) => setRoles(e.target.checked ? [...chosenRoles, r.name] : chosenRoles.filter((x) => x !== r.name))}
+                    />
+                    {r.name}
+                  </label>
+                ))}
+            </div>
+          )}
+        </fieldset>
+      </div>
+    </Modal>
+  );
+};
+
+const EditUserModal: React.FC<{ workspaceId: string; baseId: string; user: AppUserDetail; onClose: () => void }> = ({ workspaceId, baseId, user, onClose }) => {
+  const { data: settings } = useLoginSettings(baseId);
+  const { update } = useAppUserMutations(workspaceId, baseId);
+  const toast = useToast();
+  const [email, setEmail] = useState(user.email);
+  const [first, setFirst] = useState(user.first_name ?? '');
+  const [last, setLast] = useState(user.last_name ?? '');
+  const [attrs, setAttrs] = useState<Record<string, string[]>>(user.attributes ?? {});
+  const submit = () =>
+    update.mutate(
+      {
+        id: user.id,
+        req: {
+          email: email.trim() !== user.email ? email.trim() : undefined,
+          first_name: first.trim(),
+          last_name: last.trim(),
+          attributes: attrs,
+        },
+      },
+      {
+        onSuccess: () => {
+          toast.success('User saved');
+          onClose();
+        },
+        onError: (e) => toast.error((e as Error).message),
+      },
+    );
+  return (
+    <Modal
+      open
+      title="Edit user"
+      onClose={onClose}
+      footer={
+        <>
+          <Button onClick={onClose}>Cancel</Button>
+          <Button variant="primary" busy={update.isPending} disabled={!email.trim()} onClick={submit}>
+            Save
+          </Button>
+        </>
+      }
+    >
+      <div className="flex flex-col gap-4">
+        <Field label="Email" hint="The user signs in with the new address from now on.">
+          <input type="email" className={inputClass} value={email} onChange={(e) => setEmail(e.target.value)} />
+        </Field>
+        <div className="grid grid-cols-2 gap-4">
+          <Field label="First name">
+            <input className={inputClass} value={first} onChange={(e) => setFirst(e.target.value)} />
+          </Field>
+          <Field label="Last name">
+            <input className={inputClass} value={last} onChange={(e) => setLast(e.target.value)} />
+          </Field>
+        </div>
+        {settings && <AttributeInputs attributes={settings.workspace.user_profile.attributes} values={attrs} onChange={setAttrs} />}
+      </div>
+    </Modal>
+  );
+};
+
+export default UsersScreen;
