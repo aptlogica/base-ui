@@ -12,7 +12,7 @@ export const liveDocsUrls = (baseUrl: string) => ({
   spec: `${baseUrl}/openapi.json`,
 });
 
-const LINK_CLASS = 'inline-flex items-center gap-2 px-4 py-2 rounded-xl border border-[var(--color-border-primary)] bg-[var(--color-card)] hover:bg-gray-50 text-sm font-medium text-primary transition-colors';
+const LINK_CLASS = 'inline-flex items-center gap-2 px-4 py-2 rounded-xl border border-(--color-border-primary) bg-(--color-card) hover:bg-gray-50 text-sm font-medium text-primary transition-colors';
 
 // Opens the base's Swagger UI and ReDoc pages in a new tab
 const LiveDocsLinks: React.FC<Readonly<{ baseUrl: string }>> = ({ baseUrl }) => {

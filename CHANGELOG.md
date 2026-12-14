@@ -30,7 +30,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - Code flows: [docs/developer-section/02-api-keys.md](docs/developer-section/02-api-keys.md) to [09-table-api-access.md](docs/developer-section/09-table-api-access.md).
 - `VITE_DEVELOPER_MOCK=true` answers the Developer screens from memory, to try them without sereni-auth.
 - Code flow: [docs/developer-section/01-overview.md](docs/developer-section/01-overview.md).
-- Developer > Overview has a **Base management API** switch (owners and co-owners) that turns the schema write APIs on or off for a base.
+- Base API popup › Overview has a **Base management API** switch (owners and co-owners) that turns the schema write APIs on or off for a base.
 - API docs page documents the base management endpoints: manage tables, columns, constraints and the primary key, with request and response examples, and the new error codes (`forbidden`, `feature_disabled`, `system_column`, `in_use`, `conversion_not_allowed`, `type_not_supported`, `unavailable`).
 - Import success summary now supports downloading the import log directly from inline response content (`error_rows_file_content`) as a `.txt` file.
 - Import preview now displays filtered row counts so cleanup-option impact is visible immediately.

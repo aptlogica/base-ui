@@ -3,7 +3,7 @@
 // Websites: https://www.aptlogica.com | https://www.serenibase.com
 // Support: support@aptlogica.com | support@serenibase.com
 import React from 'react';
-import { Edit, Users, Trash2, MoreVertical, Download, Database, FileText, FileSpreadsheet, FileJson, Code2 } from 'lucide-react';
+import { Edit, Users, Trash2, MoreVertical, Download, Database, FileText, FileSpreadsheet, FileJson, Code2, Code } from 'lucide-react';
 import { PopoverMenu } from './PopoverMenu';
 import type { Base } from '../../types/api.types';
 
@@ -16,13 +16,14 @@ interface BaseMenuProps {
   onDelete: (base: Base) => void;
   onExport?: (base: Base, format: BaseExportFormat) => void;
   /** Opens the base's Developer section; shown only with canOpenDeveloper (owners and co-owners) */
+  onOpenDeveloper?: (base: Base) => void;
   canOpenDeveloper?: boolean;
   canExport?: boolean;
-
   // Opens the Base API (developer) popup; the item is left out when not given
   onBaseApi?: (base: Base) => void;
   canEdit?: boolean;
   canDelete?: boolean;
+  canAddMembers?: boolean;
   align?: 'left' | 'right'
 }
 
@@ -51,6 +52,22 @@ export const BaseMenu: React.FC<BaseMenuProps> = ({
       label: 'Add Members',
       icon: <Users className="w-5 h-5 text-gray-500" />,
       onClick: () => onAddMembers(base),
+    }] : []),
+    ...(canExport && onExport ? [{
+      label: 'Export',
+      icon: <Download className="w-5 h-5 text-gray-500" />,
+      onClick: () => undefined,
+      children: [
+        { label: 'Sereni Base', icon: <Database className="w-4 h-4" />, onClick: () => onExport(base, 'sbase') },
+        { label: 'CSV', icon: <FileText className="w-4 h-4" />, onClick: () => onExport(base, 'csv') },
+        { label: 'Excel', icon: <FileSpreadsheet className="w-4 h-4" />, onClick: () => onExport(base, 'excel') },
+        { label: 'JSON', icon: <FileJson className="w-4 h-4" />, onClick: () => onExport(base, 'json') },
+      ],
+    }] : []),
+    ...(canOpenDeveloper && onOpenDeveloper ? [{
+      label: 'Developer',
+      icon: <Code2 className="w-5 h-5 text-gray-500" />,
+      onClick: () => onOpenDeveloper(base),
     }] : []),
     ...(onBaseApi ? [{
       label: 'Base API',

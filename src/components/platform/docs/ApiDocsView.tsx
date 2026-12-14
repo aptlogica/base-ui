@@ -398,17 +398,17 @@ const ApiDocsView: React.FC<Readonly<ApiDocsViewProps>> = ({ baseId, onBack, bac
   return (
     <div className="api-docs flex flex-col h-full min-h-0 min-w-0 bg-card">
       {/* Header */}
-      <div className={`flex flex-wrap items-center gap-3 border-b border-[var(--color-border-primary)] flex-shrink-0 ${embedded ? 'px-4 py-3' : 'p-4'}`}>
+      <div className={`flex flex-wrap items-center gap-3 border-b border-(--color-border-primary) shrink-0 ${embedded ? 'px-4 py-3' : 'p-4'}`}>
         <button
           type="button"
           onClick={onBack}
-          className="w-9 h-9 rounded-xl border border-[var(--color-border-primary)] hover:bg-gray-100 flex items-center justify-center transition-colors flex-shrink-0"
+          className="w-9 h-9 rounded-xl border border-(--color-border-primary) hover:bg-gray-100 flex items-center justify-center transition-colors shrink-0"
           aria-label={backLabel}
         >
-          <ArrowLeft className="text-[var(--text-color-tertiary)] h-[18px] w-[18px]" />
+          <ArrowLeft className="text-(--text-color-tertiary) h-[18px] w-[18px]" />
         </button>
         {!embedded && (
-          <div className="w-10 h-10 bg-[var(--color-bg-brand-primary)] rounded-full flex items-center justify-center flex-shrink-0">
+          <div className="w-10 h-10 bg-(--color-bg-brand-primary) rounded-full flex items-center justify-center shrink-0">
             <BookOpen className="text-green-600 h-5 w-5" />
           </div>
         )}
@@ -416,7 +416,7 @@ const ApiDocsView: React.FC<Readonly<ApiDocsViewProps>> = ({ baseId, onBack, bac
           <Title className={`${embedded ? 'text-[15px]' : 'text-xl'} font-semibold text-primary truncate`}>Base API docs</Title>
           <p className="text-[13px] text-secondary truncate">Read and write this base's records from your own apps over HTTP</p>
         </div>
-        <div className="flex items-center gap-2 h-9 max-w-full min-w-0 pl-3 pr-1 rounded-xl border border-[var(--color-border-primary)] bg-gray-50">
+        <div className="flex items-center gap-2 h-9 max-w-full min-w-0 pl-3 pr-1 rounded-xl border border-(--color-border-primary) bg-gray-50">
           <span className="text-xs font-medium text-secondary whitespace-nowrap">Base URL</span>
           <code className="min-w-0 truncate font-mono text-[12.5px] text-primary">{baseUrl}</code>
           <CopyButton text={baseUrl} label="Copy base URL" />
@@ -425,9 +425,9 @@ const ApiDocsView: React.FC<Readonly<ApiDocsViewProps>> = ({ baseId, onBack, bac
 
       <div className="flex-1 min-h-0 flex">
         {/* Left menu: search, then each page; endpoints show their method */}
-        <nav className="hidden md:flex flex-col w-[260px] flex-shrink-0 border-r border-[var(--color-border-primary)] bg-gray-50" aria-label="Docs sections">
+        <nav className="hidden md:flex flex-col w-[260px] shrink-0 border-r border-(--color-border-primary) bg-gray-50" aria-label="Docs sections">
           <div className="p-3 pb-2">
-            <label className="flex items-center gap-2 h-9 px-2.5 rounded-xl border border-[var(--color-border-primary)] bg-[var(--color-card)] text-secondary focus-within:border-gray-400">
+            <label className="flex items-center gap-2 h-9 px-2.5 rounded-xl border border-(--color-border-primary) bg-(--color-card) text-secondary focus-within:border-gray-400">
               <Search className="w-4 h-4 flex-none" aria-hidden="true" />
               <input
                 type="search"
@@ -435,7 +435,7 @@ const ApiDocsView: React.FC<Readonly<ApiDocsViewProps>> = ({ baseId, onBack, bac
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Search the docs"
                 aria-label="Search the docs"
-                className="flex-1 min-w-0 bg-transparent text-[13px] text-primary outline-none placeholder:text-[var(--color-text-placeholder)]"
+                className="flex-1 min-w-0 bg-transparent text-[13px] text-primary outline-hidden placeholder:text-(--color-text-placeholder)"
               />
             </label>
           </div>
@@ -487,12 +487,12 @@ const ApiDocsView: React.FC<Readonly<ApiDocsViewProps>> = ({ baseId, onBack, bac
               )}
 
               {/* Previous and next page */}
-              <div className="flex flex-wrap gap-3 pt-6 border-t border-[var(--color-border-primary)]">
+              <div className="flex flex-wrap gap-3 pt-6 border-t border-(--color-border-primary)">
                 {previous ? (
                   <button
                     type="button"
                     onClick={() => openPage(previous.id)}
-                    className="flex-1 basis-52 flex flex-col items-start gap-0.5 px-4 py-3 rounded-xl border border-[var(--color-border-primary)] hover:bg-gray-50 text-left transition-colors"
+                    className="flex-1 basis-52 flex flex-col items-start gap-0.5 px-4 py-3 rounded-xl border border-(--color-border-primary) hover:bg-gray-50 text-left transition-colors"
                   >
                     <span className="flex items-center gap-1 text-xs text-secondary">
                       <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
@@ -507,7 +507,7 @@ const ApiDocsView: React.FC<Readonly<ApiDocsViewProps>> = ({ baseId, onBack, bac
                   <button
                     type="button"
                     onClick={() => openPage(next.id)}
-                    className="flex-1 basis-52 flex flex-col items-end gap-0.5 px-4 py-3 rounded-xl border border-[var(--color-border-primary)] hover:bg-gray-50 text-right transition-colors"
+                    className="flex-1 basis-52 flex flex-col items-end gap-0.5 px-4 py-3 rounded-xl border border-(--color-border-primary) hover:bg-gray-50 text-right transition-colors"
                   >
                     <span className="flex items-center gap-1 text-xs text-secondary">
                       Next
@@ -522,7 +522,7 @@ const ApiDocsView: React.FC<Readonly<ApiDocsViewProps>> = ({ baseId, onBack, bac
             </article>
 
             {sections.length > 0 && (
-              <aside aria-label="On this page" className="hidden xl:block w-[190px] flex-shrink-0">
+              <aside aria-label="On this page" className="hidden xl:block w-[190px] shrink-0">
                 <div className="sticky top-0 space-y-0.5">
                   <div className="pb-2 pl-3.5 text-xs font-semibold text-primary">On this page</div>
                   {sections.map((s) => {
@@ -534,7 +534,7 @@ const ApiDocsView: React.FC<Readonly<ApiDocsViewProps>> = ({ baseId, onBack, bac
                         onClick={() => goToSection(s.id)}
                         aria-current={on ? 'location' : undefined}
                         className={`block w-full border-l-2 py-1.5 pl-3 text-left text-[13px] transition-colors ${
-                          on ? 'api-docs-accent-border font-medium text-primary' : 'border-[var(--color-border-primary)] text-secondary hover:text-primary'
+                          on ? 'api-docs-accent-border font-medium text-primary' : 'border-(--color-border-primary) text-secondary hover:text-primary'
                         }`}
                       >
                         {s.label}

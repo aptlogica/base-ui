@@ -10,8 +10,8 @@ import { statusText, toResponse, toSnippet, type SnippetLanguage } from './apiDo
 // A warning on the theme's surface, with an amber icon as the app's other warnings have, so it reads well in
 // light and dark mode
 export const WarningNote: React.FC<Readonly<{ children: React.ReactNode }>> = ({ children }) => (
-  <div role="note" className="flex items-start gap-2 p-3 rounded-xl border border-[var(--color-border-primary)] bg-gray-50 text-sm text-secondary">
-    <AlertTriangle className="w-4 h-4 mt-0.5 text-amber-500 flex-shrink-0" aria-hidden="true" />
+  <div role="note" className="flex items-start gap-2 p-3 rounded-xl border border-(--color-border-primary) bg-gray-50 text-sm text-secondary">
+    <AlertTriangle className="w-4 h-4 mt-0.5 text-amber-500 shrink-0" aria-hidden="true" />
     <div className="min-w-0">{children}</div>
   </div>
 );
@@ -71,7 +71,7 @@ export const CopyButton: React.FC<Readonly<{ text: string; label: string; showTe
       aria-label={label}
       className={`flex flex-none items-center justify-center gap-1.5 rounded-lg text-xs text-secondary hover:text-primary transition-colors ${
         showText ? 'h-7 px-2.5' : 'w-8 h-8'
-      } ${bordered ? 'border border-[var(--color-border-primary)] bg-[var(--color-card)]' : 'hover:bg-gray-100'}`}
+      } ${bordered ? 'border border-(--color-border-primary) bg-(--color-card)' : 'hover:bg-gray-100'}`}
     >
       {copied ? <Check className="w-3.5 h-3.5 api-docs-accent" /> : <Copy className="w-3.5 h-3.5" />}
       {showText && <span>{copied ? 'Copied' : 'Copy'}</span>}
@@ -146,8 +146,8 @@ interface CodePanelProps {
 export const CodePanel: React.FC<Readonly<CodePanelProps>> = ({ code, kind, label, header, lineNumbers = true }) => {
   const lines = highlightLines(code, kind);
   return (
-    <div className="rounded-xl border border-[var(--color-border-primary)] bg-[var(--color-card)] overflow-hidden">
-      <div className="flex items-center gap-1 px-2 py-1.5 border-b border-[var(--color-border-primary)] bg-gray-50">
+    <div className="rounded-xl border border-(--color-border-primary) bg-(--color-card) overflow-hidden">
+      <div className="flex items-center gap-1 px-2 py-1.5 border-b border-(--color-border-primary) bg-gray-50">
         <div className="flex flex-1 min-w-0 flex-wrap items-center gap-1.5">{header}</div>
         <CopyButton text={code} label={`Copy ${label}`} showText />
       </div>
@@ -185,7 +185,7 @@ export const PanelTitle: React.FC<Readonly<{ children: React.ReactNode }>> = ({ 
 // ---- Text blocks ----
 
 export const DocTable: React.FC<Readonly<{ head: string[]; rows: React.ReactNode[][] }>> = ({ head, rows }) => (
-  <div className="overflow-x-auto rounded-xl border border-[var(--color-border-primary)]">
+  <div className="overflow-x-auto rounded-xl border border-(--color-border-primary)">
     <table className="w-full text-sm">
       <thead className="bg-gray-50 text-left">
         <tr>
@@ -197,7 +197,7 @@ export const DocTable: React.FC<Readonly<{ head: string[]; rows: React.ReactNode
       <tbody>
         {/* Rows are static content, so their position is a stable key */}
         {rows.map((cells, i) => (
-          <tr key={i} className="border-t border-[var(--color-border-primary)] align-top">
+          <tr key={i} className="border-t border-(--color-border-primary) align-top">
             {cells.map((cell, j) => (
               <td key={j} className="px-3.5 py-3 leading-relaxed text-secondary">{cell}</td>
             ))}
@@ -263,7 +263,7 @@ export const ExamplesPanel: React.FC<Readonly<ExamplesPanelProps>> = ({ examples
   return (
     <div className="space-y-3">
       {classes.length > 1 && (
-        <div role="tablist" aria-label="Filter examples by status" className="flex flex-wrap gap-1 rounded-xl border border-[var(--color-border-primary)] bg-gray-50 p-1 w-fit max-w-full">
+        <div role="tablist" aria-label="Filter examples by status" className="flex flex-wrap gap-1 rounded-xl border border-(--color-border-primary) bg-gray-50 p-1 w-fit max-w-full">
           {[{ key: 'all', label: 'All', count: examples.length }, ...classes.map((c) => ({ ...c, count: examples.filter((ex) => statusClass(ex.status) === c.key).length }))].map((tab) => (
             <button
               key={tab.key}
@@ -272,7 +272,7 @@ export const ExamplesPanel: React.FC<Readonly<ExamplesPanelProps>> = ({ examples
               aria-selected={activeFilter === tab.key}
               onClick={() => setFilter(tab.key)}
               className={`h-8 px-3 rounded-lg text-[13px] font-medium transition-colors ${
-                activeFilter === tab.key ? 'bg-[var(--color-card)] text-primary shadow-xs border border-[var(--color-border-primary)]' : 'border border-transparent text-secondary hover:text-primary'
+                activeFilter === tab.key ? 'bg-(--color-card) text-primary shadow-xs border border-(--color-border-primary)' : 'border border-transparent text-secondary hover:text-primary'
               }`}
             >
               {tab.label} ({tab.count})
@@ -291,7 +291,7 @@ export const ExamplesPanel: React.FC<Readonly<ExamplesPanelProps>> = ({ examples
                 onClick={() => setPicked(ex)}
                 aria-pressed={on}
                 className={`flex items-center gap-2 min-h-[34px] py-1 pl-1.5 pr-3 rounded-lg border text-left text-[13px] font-medium transition-colors ${
-                  on ? 'border-gray-400 bg-[var(--color-card)] text-primary shadow-xs' : 'border-[var(--color-border-primary)] text-secondary hover:bg-gray-50'
+                  on ? 'border-gray-400 bg-(--color-card) text-primary shadow-xs' : 'border-(--color-border-primary) text-secondary hover:bg-gray-50'
                 }`}
               >
                 <StatusBadge status={ex.status} />
@@ -321,7 +321,7 @@ export const ExamplesPanel: React.FC<Readonly<ExamplesPanelProps>> = ({ examples
                 aria-pressed={language === key}
                 onClick={() => onLanguage(key)}
                 className={`h-7 px-2.5 rounded-md border text-xs font-medium transition-colors ${
-                  language === key ? 'border-[var(--color-border-primary)] bg-[var(--color-card)] text-primary shadow-xs' : 'border-transparent text-secondary hover:text-primary'
+                  language === key ? 'border-(--color-border-primary) bg-(--color-card) text-primary shadow-xs' : 'border-transparent text-secondary hover:text-primary'
                 }`}
               >
                 {label}
@@ -349,7 +349,7 @@ export const ExamplesPanel: React.FC<Readonly<ExamplesPanelProps>> = ({ examples
 
 // The method and path, with {table}, {record} and the like picked out, and a copy button
 const EndpointBar: React.FC<Readonly<{ method: HttpMethod; path: string; baseUrl: string }>> = ({ method, path, baseUrl }) => (
-  <div className="flex items-center gap-3 py-2 pl-3 pr-2 rounded-xl border border-[var(--color-border-primary)] bg-gray-50">
+  <div className="flex items-center gap-3 py-2 pl-3 pr-2 rounded-xl border border-(--color-border-primary) bg-gray-50">
     <MethodBadge method={method} />
     <code className="flex-1 min-w-0 overflow-x-auto whitespace-nowrap font-mono text-sm text-primary">
       {path.split(/(\{[^}]+\})/).map((part, i) =>

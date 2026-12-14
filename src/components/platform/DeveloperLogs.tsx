@@ -35,9 +35,9 @@ interface DeveloperLogsProps {
 
 const SEARCH_DELAY_MS = 400;
 const FIELD_CLASS =
-  'min-h-[42px] px-2.5 rounded-xl border border-[var(--color-border-primary)] bg-[var(--color-card)] text-sm font-normal text-primary';
+  'min-h-[42px] px-2.5 rounded-xl border border-(--color-border-primary) bg-(--color-card) text-sm font-normal text-primary';
 const BUTTON_CLASS =
-  'min-h-[36px] px-3 rounded-xl border border-[var(--color-border-primary)] bg-[var(--color-card)] hover:bg-gray-50 text-[13px] text-gray-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed';
+  'min-h-[36px] px-3 rounded-xl border border-(--color-border-primary) bg-(--color-card) hover:bg-gray-50 text-[13px] text-gray-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed';
 
 const dateLabel = (iso: string | undefined): string => (iso ? formatLogTime(iso).date : '');
 
@@ -68,7 +68,7 @@ const EntryDetails: React.FC<Readonly<{ entry: BaseApiLogEntry }>> = ({ entry })
   return (
     <tr>
       <td colSpan={6} className={`px-2 pb-4 border-b api-logs-open-${tone}`}>
-        <div className={`flex flex-wrap gap-5 p-4 bg-[var(--color-card)] border rounded-xl api-logs-panel-${tone}`}>
+        <div className={`flex flex-wrap gap-5 p-4 bg-(--color-card) border rounded-xl api-logs-panel-${tone}`}>
           <dl className="flex-[1_1_280px] m-0 grid grid-cols-[110px_minmax(0,1fr)] gap-x-3 gap-y-2 text-[13px]">
             {entryDetails(entry).map(({ label, value }) => (
               <React.Fragment key={label}>
@@ -140,7 +140,7 @@ const EntryRow: React.FC<Readonly<{ entry: BaseApiLogEntry; open: boolean; onTog
             <ChevronRight className={`w-3.5 h-3.5 transition-transform ${open ? 'rotate-90' : ''}`} aria-hidden="true" />
             <span className="flex flex-col">
               <span>{time}</span>
-              <span className="text-xs text-[var(--text-color-tertiary)]">{date}</span>
+              <span className="text-xs text-(--text-color-tertiary)">{date}</span>
             </span>
           </button>
         </td>
@@ -153,7 +153,7 @@ const EntryRow: React.FC<Readonly<{ entry: BaseApiLogEntry; open: boolean; onTog
               <code className={`font-mono text-xs font-semibold api-logs-fg-${METHOD_TONES[method] ?? 'neutral'}`}>{method}</code>
               <code className="font-mono text-xs text-primary break-all">{displayPath(f.path)}</code>
             </span>
-            <span className="text-xs text-[var(--text-color-tertiary)]">{f.table ? `Table: ${f.table}` : `Base: ${f.base_id ?? '—'}`}</span>
+            <span className="text-xs text-(--text-color-tertiary)">{f.table ? `Table: ${f.table}` : `Base: ${f.base_id ?? '—'}`}</span>
           </div>
         </td>
         <td className={cell}>
@@ -240,7 +240,7 @@ const DeveloperLogs: React.FC<DeveloperLogsProps> = ({ baseId }) => {
       </div>
 
       <div role="note" className="api-logs-note flex items-center gap-2.5 px-3.5 py-3 rounded-xl text-[13px]">
-        <Clock className="w-[18px] h-[18px] flex-shrink-0" aria-hidden="true" />
+        <Clock className="w-[18px] h-[18px] shrink-0" aria-hidden="true" />
         <span>
           Logs are kept for <strong>{LOG_RETENTION_DAYS} days</strong>, then deleted automatically.
           {oldestDate && (
@@ -252,7 +252,7 @@ const DeveloperLogs: React.FC<DeveloperLogsProps> = ({ baseId }) => {
       </div>
 
       <div className="flex flex-wrap items-end gap-3">
-        <div role="group" aria-label="Level" className="flex gap-1 p-1 rounded-xl border bg-[var(--color-card)]">
+        <div role="group" aria-label="Level" className="flex gap-1 p-1 rounded-xl border bg-(--color-card)">
           {LEVEL_OPTIONS.map(({ value, label }) => {
             const selected = filters.level === value;
             return (
@@ -307,7 +307,7 @@ const DeveloperLogs: React.FC<DeveloperLogsProps> = ({ baseId }) => {
         </label>
       </div>
 
-      <section aria-label="Log entries" className="bg-[var(--color-card)] border rounded-xl px-4 pt-2 pb-3">
+      <section aria-label="Log entries" className="bg-(--color-card) border rounded-xl px-4 pt-2 pb-3">
         <div className="overflow-x-auto">
           <table className="w-full min-w-[860px] border-collapse text-sm">
             <thead>
@@ -378,7 +378,7 @@ const DeveloperLogs: React.FC<DeveloperLogsProps> = ({ baseId }) => {
         </div>
       </section>
 
-      <section aria-labelledby="api-logs-usage-title" className="bg-[var(--color-card)] border rounded-xl p-5 flex flex-col gap-3.5">
+      <section aria-labelledby="api-logs-usage-title" className="bg-(--color-card) border rounded-xl p-5 flex flex-col gap-3.5">
         <h3 id="api-logs-usage-title" className="m-0 text-base font-semibold text-primary">Usage by key, last 7 days</h3>
         <p className="m-0 text-sm text-secondary">
           Calls per API key will show here once API keys are available. Until then every call is made without a key.

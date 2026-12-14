@@ -63,7 +63,7 @@ export const BaseApiModal: React.FC<BaseApiModalProps> = ({ isOpen, onClose, bas
   // Portal to body: the card's stacking context would otherwise trap the overlay below the app header
   return createPortal(
     <div // NOSONAR
-      className={`fixed inset-0 z-50 flex items-center justify-center bg-black/[0.169] backdrop-blur-sm transition-all duration-200 ${isFullWidth ? 'p-0' : 'p-4'}`}
+      className={`fixed inset-0 z-50 flex items-center justify-center bg-black/[0.169] backdrop-blur-xs transition-all duration-200 ${isFullWidth ? 'p-0' : 'p-4'}`}
       onKeyDown={handleKeyDown}
     >
       <button
@@ -76,14 +76,14 @@ export const BaseApiModal: React.FC<BaseApiModalProps> = ({ isOpen, onClose, bas
         role="dialog"
         aria-modal="true"
         aria-labelledby="base-api-modal-title"
-        className={`bg-[var(--color-card)] border border-[var(--color-border-primary)] ${isFullWidth ? 'w-screen h-screen max-w-none rounded-none' : 'rounded-xl w-[96vw] max-w-[1500px] h-[94vh]'} shadow-2xl flex flex-col relative overflow-hidden transform transition-all duration-200`}
+        className={`bg-(--color-card) border border-(--color-border-primary) ${isFullWidth ? 'w-screen h-screen max-w-none rounded-none' : 'rounded-xl w-[96vw] max-w-[1500px] h-[94vh]'} shadow-2xl flex flex-col relative overflow-hidden transform transition-all duration-200`}
         onClick={(e) => e.stopPropagation()}
         onKeyDown={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="flex items-center justify-between p-4 border-b flex-shrink-0">
+        <div className="flex items-center justify-between p-4 border-b shrink-0">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="w-10 h-10 bg-[var(--color-bg-brand-primary)] rounded-full flex items-center justify-center flex-shrink-0">
+            <div className="w-10 h-10 bg-(--color-bg-brand-primary) rounded-full flex items-center justify-center shrink-0">
               <Code className="text-green-600 h-5 w-5" />
             </div>
             <div className="min-w-0">
@@ -95,13 +95,13 @@ export const BaseApiModal: React.FC<BaseApiModalProps> = ({ isOpen, onClose, bas
               </p>
             </div>
           </div>
-          <div className="flex items-center gap-2 flex-shrink-0">
+          <div className="flex items-center gap-2 shrink-0">
             {!showDocs && (
               <button
                 type="button"
                 onClick={openDocs}
                 disabled={!baseId}
-                className="flex items-center gap-1.5 h-8 px-3 rounded-xl border border-[var(--color-border-primary)] bg-[var(--color-card)] hover:bg-gray-50 text-sm text-gray-700 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                className="flex items-center gap-1.5 h-8 px-3 rounded-xl border border-(--color-border-primary) bg-(--color-card) hover:bg-gray-50 text-sm text-gray-700 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 <BookOpen className="h-4 w-4" />
                 API docs
@@ -110,7 +110,7 @@ export const BaseApiModal: React.FC<BaseApiModalProps> = ({ isOpen, onClose, bas
             <button
               type="button"
               onClick={() => setIsFullWidth((v) => !v)}
-              className="w-8 h-8 rounded-xl hover:bg-gray-100 flex items-center justify-center transition-colors flex-shrink-0 cursor-pointer"
+              className="w-8 h-8 rounded-xl hover:bg-gray-100 flex items-center justify-center transition-colors shrink-0 cursor-pointer"
               aria-label={isFullWidth ? 'Exit full width' : 'Full width'}
               title={isFullWidth ? 'Exit full width' : 'Full width'}
             >
@@ -119,7 +119,7 @@ export const BaseApiModal: React.FC<BaseApiModalProps> = ({ isOpen, onClose, bas
             <button
               type="button"
               onClick={close}
-              className="w-8 h-8 rounded-xl hover:bg-gray-100 flex items-center justify-center transition-colors flex-shrink-0 cursor-pointer"
+              className="w-8 h-8 rounded-xl hover:bg-gray-100 flex items-center justify-center transition-colors shrink-0 cursor-pointer"
               aria-label="Close"
             >
               <X className="text-gray-500 h-5 w-5" />
@@ -139,7 +139,7 @@ export const BaseApiModal: React.FC<BaseApiModalProps> = ({ isOpen, onClose, bas
         ) : (
           <div className="flex-1 min-h-0 flex">
             {/* Left panel: sections */}
-            <nav className="w-[220px] flex-shrink-0 border-r bg-gray-50 p-2 space-y-1 overflow-y-auto" aria-label="Developer sections">
+            <nav className="w-[220px] shrink-0 border-r bg-gray-50 p-2 space-y-1 overflow-y-auto" aria-label="Developer sections">
               {SECTIONS.map(({ key, label, icon: Icon, ready }) => {
                 const isActive = key === section;
                 return (
@@ -152,7 +152,7 @@ export const BaseApiModal: React.FC<BaseApiModalProps> = ({ isOpen, onClose, bas
                     className={`relative w-full flex items-center gap-2 px-3 py-2 rounded-xl text-sm text-left transition-colors duration-200 ${isActive ? 'bg-card shadow-xs font-medium text-primary' : 'text-gray-700 hover:bg-gray-100'} disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:bg-transparent`}
                   >
                     {isActive && <span className="absolute left-0 top-2 bottom-2 w-1 rounded-full bg-green-600" />}
-                    <Icon className="w-4 h-4 text-gray-500 flex-shrink-0" />
+                    <Icon className="w-4 h-4 text-gray-500 shrink-0" />
                     <span className="flex-1 truncate">{label}</span>
                     {!ready && (
                       <span className="badge-gray rounded-full px-1.5 py-0.5 text-[10px] font-medium">Soon</span>

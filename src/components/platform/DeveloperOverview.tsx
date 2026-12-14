@@ -30,8 +30,8 @@ const ENABLE_CHECKLIST = [
   'Base management (creating tables and columns through the API) stays off until you switch it on here.',
 ];
 
-const CANCEL_BUTTON_CLASS = 'px-6 py-2 rounded-xl border border-[var(--color-border-primary)] bg-[var(--color-card)] hover:bg-gray-50 focus:ring-1 focus:ring-gray-500 transition-all disabled:opacity-50 text-gray-700';
-const COPY_BUTTON_CLASS = 'shrink-0 flex items-center justify-center w-8 h-8 rounded-lg border border-[var(--color-border-primary)] bg-[var(--color-card)] text-[var(--text-color-tertiary)] hover:text-[var(--text-color-primary)]';
+const CANCEL_BUTTON_CLASS = 'px-6 py-2 rounded-xl border border-(--color-border-primary) bg-(--color-card) hover:bg-gray-50 focus:ring-1 focus:ring-gray-500 transition-all disabled:opacity-50 text-gray-700';
+const COPY_BUTTON_CLASS = 'shrink-0 flex items-center justify-center w-8 h-8 rounded-lg border border-(--color-border-primary) bg-(--color-card) text-(--text-color-tertiary) hover:text-(--text-color-primary)';
 
 // A read-only value with a copy button that shows a tick for a moment
 const CopyField: React.FC<Readonly<{ label: string; value: string; hideLabel?: boolean }>> = ({ label, value, hideLabel }) => {
@@ -69,7 +69,7 @@ const CARD_TONES = {
 
 const InfoCard: React.FC<Readonly<{ icon: React.ElementType; tone: keyof typeof CARD_TONES; title: string; badge?: string; description?: string; children?: React.ReactNode }>> = ({ icon: Icon, tone, title, badge, description, children }) => (
   <div className="rounded-xl border bg-card p-4 flex gap-3 min-w-0 shadow-xs">
-    <div className={`w-10 h-10 rounded-full flex items-center justify-center flex-shrink-0 ${CARD_TONES[tone]}`}>
+    <div className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 ${CARD_TONES[tone]}`}>
       <Icon className="w-5 h-5" />
     </div>
     <div className="flex-1 min-w-0 space-y-2">
@@ -103,7 +103,7 @@ export const BaseManagementSwitch: React.FC<Readonly<{ baseId: string | null; st
   return (
     <div className="rounded-xl border border-green-200 bg-green-50/50 overflow-hidden">
       <div className="p-4 flex items-start gap-3">
-        <div className={`w-10 h-10 rounded-full flex items-center justify-center flex-shrink-0 ${CARD_TONES.green}`}>
+        <div className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 ${CARD_TONES.green}`}>
           <ShieldCheck className="w-5 h-5" />
         </div>
         <div className="flex-1 min-w-0">
@@ -121,9 +121,9 @@ export const BaseManagementSwitch: React.FC<Readonly<{ baseId: string | null; st
           aria-label="Base management API"
           onClick={toggle}
           disabled={!canChange || !baseId || update.isPending}
-          className={`relative inline-flex h-7 w-12 flex-shrink-0 items-center rounded-full transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${on ? 'bg-green-600' : 'bg-gray-300'}`}
+          className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${on ? 'bg-green-600' : 'bg-gray-300'}`}
         >
-          <span className={`inline-block h-6 w-6 transform rounded-full bg-white shadow transition-transform ${on ? 'translate-x-5' : 'translate-x-0.5'}`} />
+          <span className={`inline-block h-6 w-6 transform rounded-full bg-white shadow-sm transition-transform ${on ? 'translate-x-5' : 'translate-x-0.5'}`} />
         </button>
       </div>
       {onOpenDocs && (
@@ -132,9 +132,9 @@ export const BaseManagementSwitch: React.FC<Readonly<{ baseId: string | null; st
           onClick={onOpenDocs}
           className="w-full flex items-center gap-3 px-4 py-3 border-t border-green-200 bg-green-50 text-sm text-green-800 hover:bg-green-100 transition-colors text-left"
         >
-          <Info className="w-5 h-5 flex-shrink-0" />
+          <Info className="w-5 h-5 shrink-0" />
           <span className="flex-1">Read the API docs: every endpoint with request and response examples.</span>
-          <ChevronRight className="w-4 h-4 flex-shrink-0" />
+          <ChevronRight className="w-4 h-4 shrink-0" />
         </button>
       )}
     </div>
@@ -224,7 +224,7 @@ const DeveloperOverview: React.FC<DeveloperOverviewProps> = ({ baseId, baseName,
           <ul className="mt-5 space-y-3">
             {ENABLE_CHECKLIST.map((item) => (
               <li key={item} className="flex items-start gap-3 text-sm text-primary">
-                <Check className="w-4 h-4 mt-0.5 text-green-600 flex-shrink-0" />
+                <Check className="w-4 h-4 mt-0.5 text-green-600 shrink-0" />
                 <span>{item}</span>
               </li>
             ))}

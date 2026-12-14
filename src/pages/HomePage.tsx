@@ -47,7 +47,9 @@ const BaseMenuWrapper: React.FC<{
   onDelete: (base: any) => void;
   onBaseApi: (base: any) => void;
 }> = ({ base, onEdit, onAddMembers, onDelete, onBaseApi }) => {
-  const { canUpdateBase: canUpdateBaseFromWorkspace, canDeleteBase: canDeleteBaseFromWorkspace, canAssignUsers } = useWorkspaceAccess(base.workspace_id);
+  const { exportBase, exportProgressModal } = useBaseExport();
+  const { canUpdateBase: canUpdateBaseFromWorkspace, canDeleteBase: canDeleteBaseFromWorkspace, canAssignUsers, isAdmin } = useWorkspaceAccess(base.workspace_id);
+  const navigate = useNavigate();
   const { canUpdateBase: canUpdateBaseFromBase, canDeleteBase: canDeleteBaseFromBase, canManageBaseMembers, baseAccess } = useBaseAccess(base.id);
 
   // Base-member can edit title/description, but not delete or manage members
@@ -74,6 +76,9 @@ const BaseMenuWrapper: React.FC<{
         onEdit={onEdit}
         onAddMembers={onAddMembers}
         onDelete={onDelete}
+        onExport={exportBase}
+        onOpenDeveloper={openDeveloper}
+        canOpenDeveloper={canOpenDeveloper}
         onBaseApi={onBaseApi}
         canEdit={canEdit}
         canDelete={canDelete}

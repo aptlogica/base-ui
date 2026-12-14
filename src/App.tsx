@@ -34,6 +34,7 @@ import { Loader } from './components/ui/Loader';
 import AdministratorPage from './pages/AdministratorPage';
 import NotFoundPage from './pages/NotFoundPage';
 import TableSettingsPage from './pages/TableSettingsPage';
+import DeveloperPage from './pages/developer/DeveloperPage';
 import ApiDocsPage from './pages/ApiDocsPage';
 import { useClientHeaders } from './hooks/useClientHeaders';
 import { RouteContextProvider } from './contexts/RouteContext';
@@ -373,6 +374,11 @@ const AppRoutes = () => {
       <Route
         path="/workspace/:workspaceId/base/:baseId/table/:tableId/settings/:section?"
         element={<PrivateRoute><TableSettingsPage /></PrivateRoute>}
+      />
+      {/* Developer section of a base (API, app login, access rules): a full page, owners and co-owners only */}
+      <Route
+        path="/workspace/:workspaceId/base/:baseId/developer/:screen?"
+        element={<PrivateRoute><DeveloperPage /></PrivateRoute>}
       />
       {/* Base API docs: a full page, opened from the Developer popup */}
       <Route path="/base/:baseId/developer/api-docs" element={<PrivateRoute><ApiDocsPage /></PrivateRoute>} />
