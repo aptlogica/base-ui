@@ -22,8 +22,7 @@ describe('gridActionCatalog', () => {
       'remove_formatting',
       'remove_special_characters',
       'split_column',
-      'split_column',
-      'extract_substring',
+      'split_table',
     ];
 
     // Deduplicate expected and sort to compare reliably
@@ -43,6 +42,7 @@ describe('gridActionCatalog', () => {
     'split_column',
     'merge_column',
     'extract_substring',
+    'split_table',
   ] as const)('action definition for %s has required fields', actionId => {
     const def = GRID_ACTIONS[actionId];
 

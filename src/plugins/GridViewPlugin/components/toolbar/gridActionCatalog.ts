@@ -7,6 +7,7 @@ import {
   Eraser,
   Merge,
   Split,
+  Table2,
   TextSearch,
   Sparkles,
   CaseSensitive,
@@ -24,7 +25,8 @@ export type GridActionId =
   | 'find_replace'
   | 'split_column'
   | 'merge_column'
-  | 'extract_substring';
+  | 'extract_substring'
+  | 'split_table';
 
 export interface GridActionDefinition {
   id: GridActionId;
@@ -137,6 +139,13 @@ export const GRID_ACTIONS: Record<GridActionId, GridActionDefinition> = {
     description: 'Extract part of a value using a delimiter, position, or pattern.',
     icon: ExtractSubstringIcon,
   },
+  split_table: {
+    id: 'split_table',
+    group: 'transform',
+    label: 'Split Table',
+    description: 'Split rows or columns off this table into a new table.',
+    icon: Table2,
+  },
 };
 
 export const GRID_ACTION_GROUPS: Record<GridActionGroup, GridActionDefinition[]> = {
@@ -153,6 +162,7 @@ export const GRID_ACTION_GROUPS: Record<GridActionGroup, GridActionDefinition[]>
     GRID_ACTIONS.split_column,
     GRID_ACTIONS.merge_column,
     GRID_ACTIONS.extract_substring,
+    GRID_ACTIONS.split_table,
   ],
 };
 

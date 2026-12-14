@@ -15,13 +15,15 @@ interface ExportTableFilterEditorProps {
   fields: ExportFieldInfo[];
   conditions: ExportFilterCondition[];
   onChange: (conditions: ExportFilterCondition[]) => void;
+  /** With no condition, show the empty row of a table view's filter (Where, Select field, is equal, Enter a value) */
+  blankRow?: boolean;
 }
 
 type OpenMenu = { row: number; kind: 'logic' | 'field' | 'operator' } | null;
 
 // The look of the filter of a table view (FilterPopover): the same rows, buttons, menus and inputs
 const BUTTON = 'px-3 py-1.5 text-sm text-primary bg-background border rounded-xl hover:bg-gray-50 flex items-center gap-1 whitespace-nowrap shrink-0';
-const FIELD_BUTTON = 'w-full px-3 py-1.5 text-sm text-left text-primary bg-background border border-gray-200 rounded-xl hover:bg-gray-50 flex items-center justify-between';
+const FIELD_BUTTON = 'w-full px-3 py-1.5 text-sm text-left text-primary bg-background border border-gray-200 rounded-xl hover:bg-gray-50 flex items-center justify-between whitespace-nowrap overflow-hidden';
 const FIELD_MENU = 'flex flex-col absolute z-50 mt-1 p-2 gap-y-1 left-0 w-full min-w-[180px] bg-background border border-gray-200 rounded-xl shadow-lg max-h-64 overflow-y-auto';
 const OPERATOR_MENU = 'flex flex-col absolute z-50 mt-1 p-2 gap-y-1 left-0 w-max bg-background border border-gray-200 rounded-xl shadow-lg max-h-72 overflow-y-auto';
 const LOGIC_MENU = 'flex flex-col absolute z-50 gap-y-1 mt-1 p-1 left-0 w-20 bg-background border rounded-xl shadow-lg';
@@ -46,7 +48,7 @@ const operatorsOf = (uidt: string) => FIELD_TYPE_OPERATORS[uidt] || FIELD_TYPE_O
  * `Where <field> <operator> <value>`, then `AND` / `OR` rows, `Add filter` at the bottom. The conditions are the ones
  * a table view's filter makes, so the same operators are offered for the same field types.
  */
-export const ExportTableFilterEditor: React.FC<ExportTableFilterEditorProps> = ({ fields, conditions, onChange }) => {
+export const ExportTableFilterEditor: React.FC<ExportTableFilterEditorProps> = ({ fields, conditions, onChange, blankRow = false }) => {
   const [openMenu, setOpenMenu] = useState<OpenMenu>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   // one id for each row, kept in step with the list, so a row keeps its own state when another row is removed
@@ -176,8 +178,42 @@ export const ExportTableFilterEditor: React.FC<ExportTableFilterEditorProps> = (
     );
   };
 
+  const blankMenuOpen = openMenu?.row === -1 && openMenu.kind === 'field';
+  const pickFirst = (key: string) => {
+    const picked = fields.find((f) => f.id === key);
+    if (picked) onChange([{ column: picked.id, operator: getDefaultOperator(picked.uidt), value: '' }]);
+    setOpenMenu(null);
+  };
+
   return (
     <div ref={rootRef} className="min-w-0 bg-background border border-gray-200 rounded-xl p-4">
+      {blankRow && conditions.length === 0 && fields.length > 0 && (
+        <div className="flex items-center gap-2 mb-3" data-testid="export-filter-blank-row">
+          <button type="button" className="px-3 py-1.5 text-sm text-gray-600 bg-gray-100 border rounded-xl shrink-0">Where</button>
+          <div className="relative flex-1 min-w-0">
+            <FieldSelectDropdown
+              options={fields.map((f) => ({ key: f.id, title: exportFieldTitle(f), uidt: f.uidt }))}
+              isOpen={blankMenuOpen}
+              onToggle={() => setOpenMenu(blankMenuOpen ? null : { row: -1, kind: 'field' })}
+              onSelect={pickFirst}
+              placeholder="Select field"
+              menuTestId="export-filter-field-options-blank"
+              buttonClassName={FIELD_BUTTON}
+              menuClassName={FIELD_MENU}
+              optionClassName={(_, isSelected) =>
+                `w-full flex items-center gap-2 px-3 py-2 text-sm ${OPTION} whitespace-nowrap ${isSelected ? 'bg-(--color-bg-brand-primary) text-black' : 'text-primary'}`
+              }
+            />
+          </div>
+          <button type="button" disabled className={`${BUTTON} opacity-70`}>
+            is equal
+            <ChevronDown className="h-3 w-3" />
+          </button>
+          <div className="flex-1 min-w-0">
+            <input type="text" disabled className={INPUT} placeholder="Enter a value" aria-label="Value" />
+          </div>
+        </div>
+      )}
       {rows.map(({ cond, id }, index) => {
         const field = fields.find((f) => f.id === cond.column) || fields[0];
         if (!field) return null;

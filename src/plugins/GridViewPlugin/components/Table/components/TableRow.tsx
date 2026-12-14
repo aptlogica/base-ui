@@ -3,6 +3,7 @@
 // Websites: https://www.aptlogica.com | https://www.serenibase.com
 // Support: support@aptlogica.com | support@serenibase.com
 import React, { useMemo, useCallback } from 'react';
+import { Maximize2 } from 'lucide-react';
 import { EditableTableCell } from '../../../../../components/shared/table/EditableTableCell';
 import { GridRecord as TableData, GridColumn as ColumnConfig } from '../../../types/grid.types';
 import { isDraftRowId, isDraftEditableColumn } from '../../../hooks/useDraftRows';
@@ -34,6 +35,8 @@ interface TableRowProps {
   // Cells ("<rowId>-<columnKey>") whose last save failed (e.g. a duplicate value for a unique
   // key); boxed in red instead of the active border
   saveErrorCells?: Set<string>;
+  // Opens the row in the Edit record form; the expand arrow in the row-number cell shows only when given
+  onExpand?: (rowId: string) => void;
 }
 
 // Helper to extract row ID
@@ -92,6 +95,7 @@ export const TableRow: React.FC<TableRowProps> = ({
   cellResets,
   invalidCells,
   saveErrorCells,
+  onExpand,
 }) => {
   // Memoize rowId to avoid recalculating on every render
   const rowId = useMemo(() => getRowId(row), [row]);
@@ -227,6 +231,23 @@ export const TableRow: React.FC<TableRowProps> = ({
             }}
             style={{ zIndex: 2 }}
           />
+        )}
+        {onExpand && (
+          <button
+            type="button"
+            aria-label="Expand record"
+            title="Expand record"
+            data-testid="expand-record"
+            className="absolute bottom-0.5 right-0.5 rounded p-0.5 text-secondary opacity-0 hover:bg-gray-200 hover:text-primary group-hover:opacity-100"
+            style={{ zIndex: 3 }}
+            onClick={(e) => {
+              e.stopPropagation();
+              const currentRowId = getRowId(row);
+              if (currentRowId) onExpand(currentRowId);
+            }}
+          >
+            <Maximize2 className="h-3 w-3" aria-hidden="true" />
+          </button>
         )}
       </div>
       {memoizedColumnProps.map((props, index) => {

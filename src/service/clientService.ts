@@ -8,6 +8,7 @@ import type {
   ConstraintCheckResult,
   CreateAutomation,
   CreateTableConstraint,
+  SplitTableRequest,
   StandardResponse,
   TableConstraint,
   TableConstraintType,
@@ -943,6 +944,17 @@ export async function splitColumnService(params: {
   limit?: number;
 }) {
   return await makeAuthenticatedCall(() => client.columnService.splitColumn(params));
+}
+
+// Split Table: rows or columns are split off a table into a new table (see docs/SPLIT_TABLE_PLAN.md).
+export type SplitTableParams = SplitTableRequest;
+
+export async function previewSplitTableService(tableId: string, params: SplitTableParams) {
+  return await makeAuthenticatedCall(() => client.tableService.splitPreview(tableId, params));
+}
+
+export async function splitTableService(tableId: string, params: SplitTableParams) {
+  return await makeAuthenticatedCall(() => client.tableService.split(tableId, params));
 }
 
 // View Service wrappers

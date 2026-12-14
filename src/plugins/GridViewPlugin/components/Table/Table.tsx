@@ -52,6 +52,8 @@ import { useTableModals } from '../../hooks/useTableModals';
 import { useBaseAccess } from '../../../../hooks/useBaseAccess';
 import { GridActionsBar } from '../toolbar/GridActionsBar';
 import { GridDataOperationModal } from '../modal/GridDataOperationModal';
+import { SplitTableModal } from '../modal/SplitTableModal';
+import { useNavigate } from 'react-router-dom';
 import { useGridDataOperationModal } from '../../hooks/useGridDataOperationModal';
 
 type TableActions = {
@@ -206,6 +208,16 @@ export const Table: React.FC<TableProps> = ({
   closeActionModal,
   resetActionModal,
 } = useGridDataOperationModal();
+  // Split Table has its own dialog: it makes a new table instead of changing columns in this one
+  const [isSplitTableOpen, setIsSplitTableOpen] = useState(false);
+  const navigate = useNavigate();
+  const handleGridActionSelect = useCallback((action: { id: string }) => {
+    if (action.id === 'split_table') {
+      setIsSplitTableOpen(true);
+      return;
+    }
+    openActionModal(action as Parameters<typeof openActionModal>[0]);
+  }, [openActionModal]);
 
   // Extract IDs from tableData.model
   const tableId = useMemo(() => String(tableData?.model?.id ?? ''), [tableData?.model?.id]);
@@ -1492,7 +1504,7 @@ export const Table: React.FC<TableProps> = ({
            <div className="flex items-center gap-2">
               <GridActionsBar
                 isReadOnly={isBaseReadOnly()}
-                onActionSelect={openActionModal}
+                onActionSelect={handleGridActionSelect}
               />
               <Search
                 columns={searchableColumns}
@@ -1609,6 +1621,7 @@ export const Table: React.FC<TableProps> = ({
                 cellResets={cellResets}
                 invalidCells={invalidCells}
                 saveErrorCells={saveErrorCells}
+                onExpandRow={canUpdateRecord() && !isBaseReadOnly() ? openEditRecordModal : undefined}
                 onContextMenu={handleContextMenu}
                 activeCell={activeCell}
                 setActiveCell={setActiveCell}
@@ -1675,6 +1688,17 @@ export const Table: React.FC<TableProps> = ({
           </div>
         </div>
       </div>
+
+      <SplitTableModal
+        isOpen={isSplitTableOpen}
+        tableData={tableData as any}
+        onClose={() => setIsSplitTableOpen(false)}
+        onSplit={onRefresh}
+        onOpenTable={(newTableId) => {
+          const m = tableData?.model as any;
+          void navigate(`/workspace/${m?.workspace_id}/base/${m?.base_id}/table/${newTableId}/grid`);
+        }}
+      />
 
       <GridDataOperationModal
         isOpen={isGridDataOperationModalOpen}

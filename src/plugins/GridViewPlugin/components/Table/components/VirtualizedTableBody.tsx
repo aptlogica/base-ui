@@ -38,6 +38,8 @@ interface VirtualizedTableBodyProps {
   cellResets?: Record<string, number>;
   // Cells ("<rowId>-<columnKey>") whose last save failed; boxed in red
   saveErrorCells?: Set<string>;
+  // Opens a row in the Edit record form (the expand arrow of the row-number cell)
+  onExpandRow?: (rowId: string) => void;
 }
 
 const ROW_HEIGHT = 40; // Row height in pixels
@@ -151,6 +153,7 @@ export const VirtualizedTableBody: React.FC<VirtualizedTableBodyProps> = ({
   pinnedColumnOffsets = {},
   cellResets,
   saveErrorCells,
+  onExpandRow,
 }) => {
   // Calculate total table width (selector + columns + add column button)
   const totalWidth = 48 + columnWidths.reduce((sum, w) => sum + w, 0);
@@ -442,9 +445,10 @@ export const VirtualizedTableBody: React.FC<VirtualizedTableBodyProps> = ({
         pinnedColumnOffsets={pinnedColumnOffsets}
         cellResets={cellResets}
         saveErrorCells={saveErrorCells}
+        onExpand={onExpandRow}
       />
     );
-  }, [columns, columnWidths, selectedRows, onRowSelect, onCellChange, invalidCells, onContextMenu, activeCell, setActiveCell, tableId, allColumns, canEdit, pinnedColumnIds, pinnedColumnOffsets, cellResets, saveErrorCells]);
+  }, [columns, columnWidths, selectedRows, onRowSelect, onCellChange, invalidCells, onContextMenu, activeCell, setActiveCell, tableId, allColumns, canEdit, pinnedColumnIds, pinnedColumnOffsets, cellResets, saveErrorCells, onExpandRow]);
 
   const virtualItems = virtualizer.getVirtualItems();
 
