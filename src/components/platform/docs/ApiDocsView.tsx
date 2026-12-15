@@ -418,7 +418,7 @@ const ApiDocsView: React.FC<Readonly<ApiDocsViewProps>> = ({ baseId, onBack, bac
   return (
     <div className="api-docs flex flex-col h-full min-h-0 min-w-0 bg-card">
       {/* Header */}
-      <div className={`flex flex-wrap items-center gap-3 border-b border-(--color-border-primary) shrink-0 ${embedded ? 'px-4 py-3' : 'p-4'}`}>
+      <div className={`flex flex-wrap items-center gap-3 border-b border-(--color-border-primary) shrink-0 ${embedded ? 'px-6 py-4' : 'p-4'}`}>
         {onBack && (
           <button
             type="button"

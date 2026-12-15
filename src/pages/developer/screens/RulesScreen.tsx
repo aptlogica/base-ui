@@ -4,12 +4,31 @@
 // Support: support@aptlogica.com | support@serenibase.com
 import React, { useMemo, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { AlertTriangle, FolderOpen, Lock, Pencil, Plus, ShieldCheck, Table2, Trash2 } from 'lucide-react';
+import { FolderOpen, Lock, Pencil, Plus, ShieldCheck, Table2, Trash2 } from 'lucide-react';
 import { useToast } from '../../../components/common/Toast';
-import DeleteConfirmModal from '../../../components/modals/DeleteConfirmModal';
 import { useAppRules, useRoleMutations, useSaveRules, useSyncAppAuth } from '../../../hooks/useDeveloper';
 import type { AppAuthStatus, AppRole, AppRules, RuleCell, RuleChange, RuleTarget, Scope } from '../../../types/developer';
-import { Badge, Button, Card, Empty, ErrorNote, Field, Loading, Modal, Screen, SettingRow, Tabs, Toggle, inputClass, roleLabel } from './ui';
+import {
+  Badge,
+  Button,
+  Card,
+  ConfirmModal,
+  Empty,
+  ErrorNote,
+  Field,
+  Loading,
+  Modal,
+  Note,
+  SaveBar,
+  Screen,
+  SettingRow,
+  Tabs,
+  Toggle,
+  checkboxClass,
+  iconButtonClass,
+  inputClass,
+  roleLabel,
+} from './ui';
 
 type Kind = 'table' | 'folder';
 type Draft = Record<string, RuleCell>; // `${kind}|${role}|${target}` → cell
@@ -78,7 +97,6 @@ const RulesScreen: React.FC<{ baseId: string; status: AppAuthStatus }> = ({ base
 
   return (
     <Screen
-      wide
       title="Roles & rules"
       intro="Give roles access to tables and storage folders. A table no role may read stays locked for app users; secret keys are not limited by rules."
       actions={
@@ -111,23 +129,23 @@ const RulesScreen: React.FC<{ baseId: string; status: AppAuthStatus }> = ({ base
           />
 
           {pending.length > 0 && (
-            <div className="flex items-center gap-3 rounded-xl border border-amber-200 bg-amber-50/60 px-4 py-3 text-sm text-amber-800">
-              <AlertTriangle className="w-4 h-4 shrink-0" />
-              <span className="flex-1">
-                {pending.map((p) => p.title).join(', ')} {pending.length === 1 ? 'is' : 'are'} waiting to sync with the login service. Its rules can be changed once it is in step.
-              </span>
-              <Button
-                busy={sync.isPending}
-                onClick={() =>
-                  sync.mutate(undefined, {
-                    onSuccess: () => void refetch(),
-                    onError: (e) => toast.error((e as Error).message),
-                  })
-                }
-              >
-                Sync now
-              </Button>
-            </div>
+            <Note
+              action={
+                <Button
+                  busy={sync.isPending}
+                  onClick={() =>
+                    sync.mutate(undefined, {
+                      onSuccess: () => void refetch(),
+                      onError: (e) => toast.error((e as Error).message),
+                    })
+                  }
+                >
+                  Sync now
+                </Button>
+              }
+            >
+              {pending.map((p) => p.title).join(', ')} {pending.length === 1 ? 'is' : 'are'} waiting to sync with the login service. Its rules can be changed once it is in step.
+            </Note>
           )}
 
           <Card>
@@ -143,7 +161,7 @@ const RulesScreen: React.FC<{ baseId: string; status: AppAuthStatus }> = ({ base
               {tab === 'folder' && rules.folders.length === 0 ? (
                 <Empty icon={<FolderOpen className="w-5 h-5" />} title="No storage folders">
                   Add folders on{' '}
-                  <button type="button" className="font-medium text-green-700 hover:underline" onClick={() => navigate(`/workspace/${workspaceId}/base/${baseId}/developer/storage`)}>
+                  <button type="button" className="font-medium text-green-700 hover:text-green-800" onClick={() => navigate(`/workspace/${workspaceId}/base/${baseId}/developer/storage`)}>
                     Storage API
                   </button>
                   , then set who may download and upload files here.
@@ -163,21 +181,19 @@ const RulesScreen: React.FC<{ baseId: string; status: AppAuthStatus }> = ({ base
           </Card>
 
           {changes.length > 0 && (
-            <div className="sticky bottom-4 flex items-center gap-3 rounded-2xl border bg-card px-4 py-3 shadow-lg">
-              <span className="flex-1 text-sm text-primary">
-                {changes.length} unsaved rule{changes.length === 1 ? '' : 's'}. Saved rules apply to the next request of every app user of {status.base_title}.
-              </span>
-              <Button onClick={() => setDraft({})}>Discard</Button>
-              <Button variant="primary" busy={save.isPending} onClick={onSave}>
-                Save rules
-              </Button>
-            </div>
+            <SaveBar
+              text={`${changes.length} unsaved rule${changes.length === 1 ? '' : 's'}. Saved rules apply to the next request of every app user of ${status.base_title}.`}
+              saveLabel="Save rules"
+              busy={save.isPending}
+              onSave={onSave}
+              onDiscard={() => setDraft({})}
+            />
           )}
         </>
       )}
 
       {roleModal && <RoleModal baseId={baseId} role={roleModal.role} onClose={() => setRoleModal(null)} />}
-      <DeleteConfirmModal
+      <ConfirmModal
         isOpen={!!deleting}
         title={`Delete role ${deleting?.name ?? ''}?`}
         message="Users who have this role lose the access it gives, on their next request. Its rules are deleted too."
@@ -203,24 +219,24 @@ const RolesCard: React.FC<{
     intro={
       <>
         Anonymous is anyone with the public key who isn’t signed in. Authenticated is every signed-in user. Give custom roles to users on{' '}
-        <button type="button" className="font-medium text-green-700 hover:underline" onClick={onUsers}>
+        <button type="button" className="font-medium text-green-700 hover:text-green-800" onClick={onUsers}>
           App users
         </button>
         .
       </>
     }
   >
-    <ul className="divide-y">
+    <ul className="divide-y border-t">
       {rules.roles.map((r) => (
-        <li key={r.name} className="flex items-center gap-3 py-2.5">
-          <ShieldCheck className={`w-4 h-4 shrink-0 ${r.builtin ? 'text-gray-400' : 'text-green-600'}`} />
+        <li key={r.name} className="flex items-center gap-3 py-3">
+          <ShieldCheck className={`w-4 h-4 shrink-0 ${r.builtin ? 'text-gray-500' : 'text-green-600'}`} />
           <div className="flex-1 min-w-0">
             <div className="flex items-center gap-2">
               <span className="text-sm font-medium text-primary">{roleLabel(r.name)}</span>
               {r.builtin && <Badge>Built-in</Badge>}
               {r.default && <Badge tone="green">Given to new users</Badge>}
             </div>
-            <div className="text-xs text-secondary truncate">
+            <div className="mt-0.5 text-xs text-secondary truncate">
               {r.description || (r.builtin ? '' : 'No description')}
               {r.description || !r.builtin ? ' · ' : ''}
               {r.rules} rule{r.rules === 1 ? '' : 's'}
@@ -228,14 +244,14 @@ const RolesCard: React.FC<{
           </div>
           {!r.builtin && (
             <>
-              <label className="flex items-center gap-2 text-xs text-secondary mr-2" title="Every user who signs up on this base gets this role">
-                <input type="checkbox" disabled={busy} checked={r.default} onChange={(e) => onDefault(r.name, e.target.checked)} />
+              <label className="flex items-center gap-2.5 text-sm text-secondary mr-1" title="Every user who signs up on this base gets this role">
+                <input type="checkbox" className={checkboxClass} disabled={busy} checked={r.default} onChange={(e) => onDefault(r.name, e.target.checked)} />
                 New users get it
               </label>
-              <button type="button" aria-label={`Edit ${r.name}`} className="p-1.5 rounded-lg text-gray-500 hover:bg-gray-100" onClick={() => onEdit(r)}>
+              <button type="button" aria-label={`Edit ${r.name}`} className={iconButtonClass} onClick={() => onEdit(r)}>
                 <Pencil className="w-4 h-4" />
               </button>
-              <button type="button" aria-label={`Delete ${r.name}`} className="p-1.5 rounded-lg text-gray-500 hover:bg-red-50 hover:text-red-600" onClick={() => onDelete(r)}>
+              <button type="button" aria-label={`Delete ${r.name}`} className={`${iconButtonClass} -mr-2 hover:bg-red-50 hover:text-red-600`} onClick={() => onDelete(r)}>
                 <Trash2 className="w-4 h-4" />
               </button>
             </>
@@ -243,7 +259,7 @@ const RolesCard: React.FC<{
         </li>
       ))}
     </ul>
-    <div className="mt-3 border-t pt-1">
+    <div className="border-t">
       <SettingRow
         label="Anonymous rules also apply to signed-in users"
         hint="On: a signed-in user can do everything Anonymous can, plus what their roles give. Off: only their roles count."
@@ -255,9 +271,9 @@ const RolesCard: React.FC<{
 );
 
 const SCOPE_LOOK: Record<Scope, string> = {
-  all: 'bg-green-50 text-green-800 border-green-200',
+  all: 'bg-brand-50 text-green-800 border-brand-300',
   own: 'bg-blue-50 text-blue-800 border-blue-200',
-  none: 'bg-card text-gray-500',
+  none: 'bg-card text-gray-700',
 };
 
 const ScopeSelect: React.FC<{ value: Scope; onChange: (v: Scope) => void; anonymous: boolean; disabled?: boolean; label: string }> = ({
@@ -272,7 +288,7 @@ const ScopeSelect: React.FC<{ value: Scope; onChange: (v: Scope) => void; anonym
     disabled={disabled}
     value={value}
     onChange={(e) => onChange(e.target.value as Scope)}
-    className={`h-7 rounded-md border px-1.5 text-xs font-medium disabled:opacity-50 ${SCOPE_LOOK[value]}`}
+    className={`h-8 w-[68px] rounded-lg border px-2 text-xs font-medium disabled:opacity-50 ${SCOPE_LOOK[value]}`}
   >
     <option value="none">None</option>
     {!anonymous && <option value="own">Own</option>}
@@ -295,13 +311,13 @@ export const RuleGrid: React.FC<{
       <table className="w-full text-sm border-separate border-spacing-0">
         <thead>
           <tr>
-            <th className="sticky left-0 bg-card text-left px-2 py-2 text-xs uppercase tracking-wide text-gray-500 font-semibold min-w-[180px]">
+            <th className="sticky left-0 bg-card text-left pr-3 py-2.5 text-xs uppercase tracking-wide text-gray-500 font-semibold min-w-[180px]">
               {kind === 'table' ? 'Table' : 'Folder'}
             </th>
             {roles.map((r) => (
-              <th key={r.name} className="px-2 py-2 text-left text-xs font-semibold text-gray-700 whitespace-nowrap">
+              <th key={r.name} className="px-3 py-2.5 text-left text-xs font-semibold text-primary whitespace-nowrap">
                 {roleLabel(r.name)}
-                <div className="font-normal text-gray-500">
+                <div className="font-normal text-secondary">
                   {read} · {write}
                 </div>
               </th>
@@ -313,7 +329,7 @@ export const RuleGrid: React.FC<{
             const locked = !t.supported || t.pending;
             return (
               <tr key={t.id}>
-                <td className="sticky left-0 bg-card border-t px-2 py-2">
+                <td className="sticky left-0 bg-card border-t pr-3 py-2.5">
                   <div className="flex items-center gap-2">
                     {kind === 'table' ? <Table2 className="w-4 h-4 text-gray-400" /> : <FolderOpen className="w-4 h-4 text-gray-400" />}
                     <span className="font-medium text-primary truncate">{kind === 'folder' ? `${t.title}/` : t.title}</span>
@@ -332,8 +348,11 @@ export const RuleGrid: React.FC<{
                   const c = cell(r.name, t.id);
                   const anonymous = r.name === 'anonymous';
                   return (
-                    <td key={r.name} className={`border-t px-2 py-2 whitespace-nowrap ${changed(r.name, t.id) ? 'bg-amber-50/70' : ''}`}>
-                      <span className="inline-flex items-center gap-1">
+                    <td key={r.name} className="border-t px-3 py-2.5 whitespace-nowrap">
+                      <span
+                        title={changed(r.name, t.id) ? 'Not saved yet' : undefined}
+                        className={`inline-flex items-center gap-1 rounded-lg ${changed(r.name, t.id) ? 'bg-amber-100 ring-4 ring-amber-100' : ''}`}
+                      >
                         <ScopeSelect
                           label={`${read} for ${r.name} on ${t.title}`}
                           value={c.read}
@@ -394,6 +413,8 @@ const RoleModal: React.FC<{ baseId: string; role?: AppRole; onClose: () => void 
     <Modal
       open
       title={role ? `Edit ${role.name}` : 'New role'}
+      subtitle={role ? undefined : 'Give it access to tables and folders next.'}
+      icon={<ShieldCheck />}
       onClose={onClose}
       footer={
         <>
@@ -404,8 +425,8 @@ const RoleModal: React.FC<{ baseId: string; role?: AppRole; onClose: () => void 
         </>
       }
     >
-      <div className="flex flex-col gap-4">
-        <Field label="Name" hint={role ? 'Renaming keeps the role’s rules and users.' : 'e.g. editor, manager, customer'} error={nameError}>
+      <div className="flex flex-col gap-5">
+        <Field label="Name *" hint={role ? 'Renaming keeps the role’s rules and users.' : 'e.g. editor, manager, customer'} error={nameError}>
           <input autoFocus className={inputClass} value={name} maxLength={40} onChange={(e) => setName(e.target.value)} />
         </Field>
         <Field label="Description">

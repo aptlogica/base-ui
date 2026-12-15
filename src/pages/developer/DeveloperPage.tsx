@@ -37,6 +37,7 @@ import TestAsUserScreen from './screens/TestAsUserScreen';
 import LogsScreen from './screens/LogsScreen';
 import StorageScreen from './screens/StorageScreen';
 import DocumentationScreen from './screens/DocumentationScreen';
+import { Button } from './screens/ui';
 import ApiDocsView from '../../components/platform/docs/ApiDocsView';
 import DeveloperLogs from '../../components/platform/DeveloperLogs';
 
@@ -183,19 +184,19 @@ const DeveloperPage: React.FC<{ onClose: () => void }> = ({ onClose }) => {
         className="relative flex flex-col w-full max-w-[1600px] h-[94vh] min-w-0 bg-card border rounded-xl shadow-2xl overflow-hidden outline-none"
       >
         {/* Header: base name, API status, close */}
-        <header className="flex items-center gap-3 px-4 py-3 border-b shrink-0">
+        <header className="flex items-center gap-3.5 px-6 py-4 border-b shrink-0">
           <div className="w-10 h-10 bg-(--color-bg-brand-primary) rounded-full flex items-center justify-center shrink-0">
             <Code2 className="text-green-600 h-5 w-5" />
           </div>
           <div className="min-w-0">
-            <h1 id="developer-title" className="text-lg font-semibold text-primary truncate">Developer</h1>
+            <h1 id="developer-title" className="text-[15px] font-semibold text-primary truncate">Developer</h1>
             {status?.base_title && <p className="text-sm text-secondary truncate">{status.base_title}</p>}
           </div>
           {status && !forbidden && (
-            <>
+            <div className="ml-2 flex items-center gap-2">
               <StatusPill on={baseApiOn} label={baseApiOn ? 'API on' : 'API off'} />
               {baseApiOn && <StatusPill on={appLoginOn} label={appLoginOn ? 'App login on' : 'App login off'} />}
-            </>
+            </div>
           )}
           <button
             type="button"
@@ -216,10 +217,10 @@ const DeveloperPage: React.FC<{ onClose: () => void }> = ({ onClose }) => {
         ) : (
           <div className="flex-1 min-h-0 flex">
             {/* Left menu. Locked screens show why (NEEDS). */}
-            <nav className="flex flex-col w-[232px] shrink-0 border-r bg-gray-50 p-2 gap-y-3 overflow-y-auto" aria-label="Developer sections">
+            <nav className="flex flex-col w-[15.5rem] shrink-0 border-r bg-gray-50 px-3 py-4 gap-y-4 overflow-y-auto" aria-label="Developer sections">
               {MENU.map((group) => (
                 <div key={group.title} className="flex flex-col gap-y-0.5">
-                  <div className="px-3 pt-1 pb-1 text-[11px] font-semibold uppercase tracking-wide text-gray-500">{group.title}</div>
+                  <div className="px-3 py-1 text-[11px] font-semibold uppercase tracking-wide text-gray-500">{group.title}</div>
                   {group.items.map(({ key, label, icon: Icon }) => {
                     const isActive = screen === key;
                     const disabled = !isOpen(key);
@@ -231,18 +232,18 @@ const DeveloperPage: React.FC<{ onClose: () => void }> = ({ onClose }) => {
                         title={disabled ? LOCK_HINT[NEEDS[key]] : undefined}
                         onClick={() => navigate(`${developerPath}/${key}`)}
                         aria-current={isActive ? 'page' : undefined}
-                        className={`relative w-full flex items-center gap-2 px-3 py-2 rounded-xl text-sm text-left transition-colors duration-200 ${
+                        className={`relative w-full flex items-center gap-2.5 px-3 py-[0.5625rem] rounded-xl text-sm text-left transition-colors duration-200 ${
                           isActive
                             ? 'bg-card shadow-xs font-medium text-primary'
                             : disabled
-                              ? 'text-gray-400 cursor-not-allowed'
+                              ? 'text-gray-500 cursor-not-allowed'
                               : 'text-gray-700 hover:bg-gray-100'
                         }`}
                       >
                         {isActive && <span className="absolute left-0 top-2 bottom-2 w-1 rounded-full bg-green-600" />}
                         <Icon className={`w-4 h-4 shrink-0 ${disabled ? 'text-gray-300' : 'text-gray-500'}`} />
                         <span className="flex-1 truncate">{label}</span>
-                        {disabled && <Lock className="w-3.5 h-3.5 text-gray-300" />}
+                        {disabled && <Lock className="w-3.5 h-3.5 text-gray-400" />}
                       </button>
                     );
                   })}
@@ -253,7 +254,7 @@ const DeveloperPage: React.FC<{ onClose: () => void }> = ({ onClose }) => {
             {/* Content */}
             <main className={`flex-1 min-w-0 ${shown === 'reference' ? 'overflow-hidden' : 'overflow-y-auto'}`}>
               {error && !status ? (
-                <div className="p-8 text-sm text-red-600" role="alert">
+                <div className="px-10 py-8 text-sm text-red-600" role="alert">
                   {(error as Error).message}
                 </div>
               ) : status ? (
@@ -269,8 +270,8 @@ const DeveloperPage: React.FC<{ onClose: () => void }> = ({ onClose }) => {
 
 const StatusPill: React.FC<{ on: boolean; label: string }> = ({ on, label }) => (
   <span
-    className={`ml-2 inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium ${
-      on ? 'bg-green-50 text-green-700' : 'bg-gray-100 text-gray-600'
+    className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium whitespace-nowrap ring-1 ring-inset ${
+      on ? 'bg-brand-50 text-green-700 ring-brand-300' : 'bg-gray-100 text-gray-600 ring-gray-200'
     }`}
   >
     <span className={`w-1.5 h-1.5 rounded-full ${on ? 'bg-green-500' : 'bg-gray-400'}`} />
@@ -315,13 +316,13 @@ const NoAccess: React.FC<{ onClose: () => void }> = ({ onClose }) => (
       <div className="mx-auto mb-4 w-12 h-12 rounded-full bg-gray-100 flex items-center justify-center">
         <Lock className="w-5 h-5 text-gray-500" />
       </div>
-      <h2 className="text-lg font-semibold text-primary">Only owners and co-owners</h2>
+      <h2 className="text-[15px] font-semibold text-primary">Only owners and co-owners</h2>
       <p className="mt-1 text-sm text-secondary">
         The Developer section manages this base’s API, app login and access rules. Ask an owner of the workspace for access.
       </p>
-      <button type="button" onClick={onClose} className="mt-4 px-3 py-1.5 rounded-lg border text-sm font-medium text-gray-700 hover:bg-gray-50">
+      <Button className="mt-5" onClick={onClose}>
         Close
-      </button>
+      </Button>
     </div>
   </div>
 );

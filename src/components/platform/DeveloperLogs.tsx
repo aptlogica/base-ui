@@ -35,9 +35,9 @@ interface DeveloperLogsProps {
 
 const SEARCH_DELAY_MS = 400;
 const FIELD_CLASS =
-  'min-h-[42px] px-2.5 rounded-xl border border-(--color-border-primary) bg-(--color-card) text-sm font-normal text-primary';
+  'h-11 px-3 rounded-xl border border-gray-300 bg-(--color-card) text-sm font-normal text-primary';
 const BUTTON_CLASS =
-  'min-h-[36px] px-3 rounded-xl border border-(--color-border-primary) bg-(--color-card) hover:bg-gray-50 text-[13px] text-gray-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed';
+  'h-10 px-4 rounded-xl border border-gray-300 bg-(--color-card) hover:bg-gray-50 text-sm font-medium text-primary transition-colors disabled:opacity-50 disabled:cursor-not-allowed';
 
 const dateLabel = (iso: string | undefined): string => (iso ? formatLogTime(iso).date : '');
 
@@ -54,7 +54,7 @@ const CopyTextButton: React.FC<Readonly<{ text: string; label: string; copiedLab
     }
   };
   return (
-    <button type="button" onClick={handleCopy} disabled={!text} className={`${BUTTON_CLASS} flex items-center gap-1.5`}>
+    <button type="button" onClick={handleCopy} disabled={!text} className={`${BUTTON_CLASS} flex items-center gap-2`}>
       {copied && <Check className="w-3.5 h-3.5 text-green-600" aria-hidden="true" />}
       {copied ? copiedLabel : label}
     </button>
@@ -119,7 +119,7 @@ const EntryRow: React.FC<Readonly<{ entry: BaseApiLogEntry; open: boolean; onTog
   const { time, date } = formatLogTime(entry.timestamp);
   const method = (f.method ?? '').toUpperCase();
   const suggestion = f.suggestion;
-  const cell = 'px-2 py-3 border-b align-top';
+  const cell = 'px-2 first:pl-0 last:pr-0 py-3 border-b align-middle';
   return (
     <>
       <tr // NOSONAR: the button in the first cell is the keyboard control; the row is a bigger click target
@@ -157,7 +157,7 @@ const EntryRow: React.FC<Readonly<{ entry: BaseApiLogEntry; open: boolean; onTog
           </div>
         </td>
         <td className={cell}>
-          <span className={`inline-block text-xs font-semibold px-2 py-[3px] rounded-md api-logs-tone-${statusTone(f.status)}`}>{f.status ?? '—'}</span>
+          <span className={`inline-block text-xs font-semibold px-2 py-[3px] rounded-full api-logs-tone-${statusTone(f.status)}`}>{f.status ?? '—'}</span>
         </td>
         <td className={`${cell} text-right whitespace-nowrap text-gray-700`}>{f.duration_ms === undefined ? '—' : `${f.duration_ms} ms`}</td>
         <td className={cell}>
@@ -227,19 +227,19 @@ const DeveloperLogs: React.FC<DeveloperLogsProps> = ({ baseId }) => {
   })();
 
   return (
-    <div className="api-logs p-6 space-y-5">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div className="flex flex-col gap-1.5">
+    <div className="api-logs px-6 lg:px-10 pt-8 pb-10 space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-col gap-1">
           <h3 className="m-0 text-2xl font-semibold text-primary">Logs</h3>
           <p className="m-0 text-sm text-secondary">Every API call to this base, with its status, timing and error.</p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-3">
           <span className="text-xs px-2.5 py-1 rounded-full api-logs-tone-neutral">service: {first?.service ?? LOG_SERVICE_NAME}</span>
           {env && <span className="text-xs px-2.5 py-1 rounded-full api-logs-tone-warn">env: {env}</span>}
         </div>
       </div>
 
-      <div role="note" className="api-logs-note flex items-center gap-2.5 px-3.5 py-3 rounded-xl text-[13px]">
+      <div role="note" className="api-logs-note flex items-center gap-2.5 px-4 py-3 rounded-xl text-[13px]">
         <Clock className="w-[18px] h-[18px] shrink-0" aria-hidden="true" />
         <span>
           Logs are kept for <strong>{LOG_RETENTION_DAYS} days</strong>, then deleted automatically.
@@ -261,7 +261,7 @@ const DeveloperLogs: React.FC<DeveloperLogsProps> = ({ baseId }) => {
                 type="button"
                 aria-pressed={selected}
                 onClick={() => change({ level: value })}
-                className={`min-h-[36px] px-3 rounded-xl text-[13px] transition-colors ${selected ? 'api-logs-tone-ok font-medium' : 'bg-transparent text-gray-700 hover:bg-gray-100'}`}
+                className={`min-h-[34px] px-3 rounded-lg text-[13px] transition-colors ${selected ? 'api-logs-tone-ok font-medium' : 'bg-transparent text-gray-700 hover:bg-gray-100'}`}
               >
                 {label}
                 {value === 'all' && countAll.data !== undefined && !nothingCanMatch && (
@@ -307,13 +307,13 @@ const DeveloperLogs: React.FC<DeveloperLogsProps> = ({ baseId }) => {
         </label>
       </div>
 
-      <section aria-label="Log entries" className="bg-(--color-card) border rounded-xl px-4 pt-2 pb-3">
+      <section aria-label="Log entries" className="bg-(--color-card) border rounded-xl px-6 pt-2 pb-4 shadow-xs">
         <div className="overflow-x-auto">
           <table className="w-full min-w-[860px] border-collapse text-sm">
             <thead>
               <tr className="text-left text-xs text-secondary">
                 {HEADERS.map(({ label, className }) => (
-                  <th key={label} scope="col" className={`px-2 py-3 font-medium border-b ${className ?? ''}`}>{label}</th>
+                  <th key={label} scope="col" className={`px-2 first:pl-0 last:pr-0 py-3 font-semibold border-b ${className ?? ''}`}>{label}</th>
                 ))}
               </tr>
             </thead>
@@ -356,12 +356,12 @@ const DeveloperLogs: React.FC<DeveloperLogsProps> = ({ baseId }) => {
             </tbody>
           </table>
         </div>
-        <div className="flex flex-wrap items-center justify-between gap-3 pt-3 px-2 text-[13px] text-secondary">
+        <div className="flex flex-wrap items-center justify-between gap-3 pt-4 text-[13px] text-secondary">
           <span>
             {`Showing ${entries.length}${total === undefined ? '' : ` of ${Math.max(total, entries.length)}`} ${(total ?? entries.length) === 1 ? 'entry' : 'entries'} · newest first`}
           </span>
           <div className="flex items-center gap-2">
-            <button type="button" onClick={refresh} className={`${BUTTON_CLASS} flex items-center gap-1.5`}>
+            <button type="button" onClick={refresh} className={`${BUTTON_CLASS} flex items-center gap-2`}>
               <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
               Refresh
             </button>
@@ -369,7 +369,7 @@ const DeveloperLogs: React.FC<DeveloperLogsProps> = ({ baseId }) => {
               type="button"
               onClick={() => void logs.fetchNextPage()}
               disabled={!logs.hasNextPage || logs.isFetchingNextPage}
-              className={`${BUTTON_CLASS} min-h-[40px] px-3.5 flex items-center gap-1.5`}
+              className={`${BUTTON_CLASS} flex items-center gap-2`}
             >
               {logs.isFetchingNextPage && <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />}
               Load older
@@ -378,8 +378,8 @@ const DeveloperLogs: React.FC<DeveloperLogsProps> = ({ baseId }) => {
         </div>
       </section>
 
-      <section aria-labelledby="api-logs-usage-title" className="bg-(--color-card) border rounded-xl p-5 flex flex-col gap-3.5">
-        <h3 id="api-logs-usage-title" className="m-0 text-base font-semibold text-primary">Usage by key, last 7 days</h3>
+      <section aria-labelledby="api-logs-usage-title" className="bg-(--color-card) border rounded-xl p-6 shadow-xs flex flex-col gap-2">
+        <h3 id="api-logs-usage-title" className="m-0 text-[14px] font-semibold text-primary">Usage by key, last 7 days</h3>
         <p className="m-0 text-sm text-secondary">
           Calls per API key are not shown here yet. API keys shows when each key was last used.
         </p>

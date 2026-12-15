@@ -52,24 +52,30 @@ const TestAsUserScreen: React.FC<{ baseId: string; workspaceId: string; status: 
           Add a table to this base first.
         </Empty>
       ) : (
-        <Card>
-          <div className="grid grid-cols-1 md:grid-cols-[1.4fr_1fr_auto] gap-4 items-end">
-            <Field label="As">
+        <div className="grid grid-cols-1 lg:grid-cols-[5fr_6fr] gap-5">
+          <Card>
+            <div className="flex flex-col gap-5">
               <div className="flex flex-col gap-2">
-                <select className={selectClass} value={subject} onChange={(e) => setSubject(e.target.value)}>
-                  <option value={ANONYMOUS}>Anonymous (not signed in)</option>
-                  {chosen && subject !== ANONYMOUS && !users?.items.some((u) => u.id === chosen.id) && <option value={chosen.id}>{chosen.email}</option>}
-                  {(users?.items ?? []).map((u) => (
-                    <option key={u.id} value={u.id}>
-                      {u.email}
-                      {u.roles?.length ? ` (${u.roles.join(', ')})` : ''}
-                    </option>
-                  ))}
-                </select>
+                <Field label="As">
+                  <select className={selectClass} value={subject} onChange={(e) => setSubject(e.target.value)}>
+                    <option value={ANONYMOUS}>Anonymous (not signed in)</option>
+                    {chosen && subject !== ANONYMOUS && !users?.items.some((u) => u.id === chosen.id) && <option value={chosen.id}>{chosen.email}</option>}
+                    {(users?.items ?? []).map((u) => (
+                      <option key={u.id} value={u.id}>
+                        {u.email}
+                        {u.roles?.length ? ` (${u.roles.join(', ')})` : ''}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
                 <input aria-label="Find a user" className={inputClass} placeholder="Find a user by email…" value={search} onChange={(e) => setSearch(e.target.value)} />
+                {chosen && subject !== ANONYMOUS && (
+                  <p className="text-xs text-secondary">
+                    Roles on {status.base_title}: Authenticated{chosen.roles?.length ? `, ${chosen.roles.join(', ')}` : ''}
+                    {rules?.settings.anonymous_for_signed_in ? ', plus Anonymous’ rules' : ''}.
+                  </p>
+                )}
               </div>
-            </Field>
-            <div className="flex flex-col gap-4 self-start">
               <Field label="Table">
                 <select className={selectClass} value={tableId} onChange={(e) => setTableId(e.target.value)}>
                   {tables.map((t) => (
@@ -80,7 +86,7 @@ const TestAsUserScreen: React.FC<{ baseId: string; workspaceId: string; status: 
                   ))}
                 </select>
               </Field>
-              <div role="radiogroup" aria-label="Action" className="flex gap-1 rounded-lg border p-0.5 w-fit">
+              <div role="radiogroup" aria-label="Action" className="grid grid-cols-2 gap-1 rounded-xl border p-1">
                 {(['read', 'write'] as const).map((a) => (
                   <button
                     key={a}
@@ -88,27 +94,28 @@ const TestAsUserScreen: React.FC<{ baseId: string; workspaceId: string; status: 
                     role="radio"
                     aria-checked={action === a}
                     onClick={() => setAction(a)}
-                    className={`px-3 h-7 rounded-md text-sm font-medium ${action === a ? 'bg-green-600 text-white' : 'text-gray-700 hover:bg-gray-50'}`}
+                    className={`h-8 rounded-lg text-sm font-medium transition-colors ${
+                      action === a ? 'bg-brand-50 text-green-700 ring-1 ring-inset ring-brand-300' : 'text-gray-700 hover:bg-gray-50'
+                    }`}
                   >
                     {a === 'read' ? 'Read' : 'Write'}
                   </button>
                 ))}
               </div>
+              <Button variant="primary" className="w-full h-11!" icon={<Play className="w-4 h-4" />} busy={test.isPending} disabled={!tableId} onClick={run}>
+                Run test
+              </Button>
             </div>
-            <Button variant="primary" icon={<Play className="w-4 h-4" />} busy={test.isPending} disabled={!tableId} onClick={run} className="self-start mt-6">
-              Run test
-            </Button>
-          </div>
-          {chosen && subject !== ANONYMOUS && (
-            <p className="mt-3 text-xs text-secondary">
-              Roles on {status.base_title}: Authenticated{chosen.roles?.length ? `, ${chosen.roles.join(', ')}` : ''}
-              {rules?.settings.anonymous_for_signed_in ? ', plus Anonymous’ rules' : ''}.
-            </p>
+          </Card>
+          {test.data ? (
+            <ResultCard result={test.data} baseId={baseId} />
+          ) : (
+            <Empty icon={<FlaskConical className="w-5 h-5" />} title="No test run yet">
+              Choose a user, a table and an action, then run the test. The answer shows here.
+            </Empty>
           )}
-        </Card>
+        </div>
       )}
-
-      {test.data && <ResultCard result={test.data} baseId={baseId} />}
     </Screen>
   );
 };
@@ -118,11 +125,11 @@ const ResultCard: React.FC<{ result: AccessTestResult; baseId: string }> = ({ re
   const { workspaceId } = useParams();
   const columns = result.sample?.length ? Object.keys(result.sample[0]).slice(0, 6) : [];
   return (
-    <Card className={result.allowed ? 'border-green-200' : 'border-red-200'}>
+    <Card className={result.allowed ? 'border-brand-300!' : 'border-red-200!'}>
       <div className="flex items-start gap-3">
         {result.allowed ? <CheckCircle2 className="w-6 h-6 text-green-600 shrink-0" /> : <XCircle className="w-6 h-6 text-red-600 shrink-0" />}
         <div className="flex-1 min-w-0">
-          <h2 className="text-lg font-semibold text-primary">
+          <h2 className="text-[15px] font-semibold text-primary">
             {result.allowed ? 'Allowed' : 'Denied (403)'}: {result.subject} {result.action === 'read' ? 'reading' : 'writing'} {result.table}
           </h2>
           {result.decided_by && (
@@ -160,11 +167,11 @@ const ResultCard: React.FC<{ result: AccessTestResult; baseId: string }> = ({ re
           )}
           {result.sample && result.sample.length > 0 ? (
             <div className="overflow-x-auto rounded-xl border">
-              <table className="w-full text-xs">
+              <table className="w-full text-sm">
                 <thead className="bg-gray-50">
                   <tr>
                     {columns.map((c) => (
-                      <th key={c} className="px-3 py-2 text-left font-semibold text-gray-600">
+                      <th key={c} className="px-3 py-2.5 text-left text-xs font-semibold text-gray-600">
                         {c}
                       </th>
                     ))}
@@ -174,7 +181,7 @@ const ResultCard: React.FC<{ result: AccessTestResult; baseId: string }> = ({ re
                   {result.sample.map((row, i) => (
                     <tr key={i} className="border-t">
                       {columns.map((c) => (
-                        <td key={c} className="px-3 py-2 text-gray-800 max-w-[220px] truncate">
+                        <td key={c} className="px-3 py-2 text-primary max-w-[220px] truncate">
                           {formatCell(row[c])}
                         </td>
                       ))}

@@ -4,12 +4,32 @@
 // Support: support@aptlogica.com | support@serenibase.com
 import React, { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { ChevronLeft, ChevronRight, FlaskConical, Laptop, Mail, Search, UserPlus, Users, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, FlaskConical, Laptop, Mail, Search, UserPen, UserPlus, Users, X } from 'lucide-react';
 import { useToast } from '../../../components/common/Toast';
-import DeleteConfirmModal from '../../../components/modals/DeleteConfirmModal';
 import { useAppRules, useAppUser, useAppUserMutations, useAppUsers, useLoginSettings } from '../../../hooks/useDeveloper';
 import type { AppAuthStatus, AppUser, AppUserAction, AppUserDetail, AppUserStatus, UserAttribute } from '../../../types/developer';
-import { Badge, Button, Card, Empty, ErrorNote, Field, Loading, Modal, Screen, formatDate, inputClass, selectClass, timeAgo, type Tone } from './ui';
+import {
+  Badge,
+  Button,
+  Card,
+  ChoiceCard,
+  ConfirmModal,
+  Empty,
+  ErrorNote,
+  Field,
+  Loading,
+  Modal,
+  Note,
+  Screen,
+  bleedTableClass,
+  checkboxClass,
+  formatDate,
+  iconButtonClass,
+  inputClass,
+  selectClass,
+  timeAgo,
+  type Tone,
+} from './ui';
 
 const PAGE_SIZE = 20;
 
@@ -46,7 +66,6 @@ const UsersScreen: React.FC<{ baseId: string; workspaceId: string; status: AppAu
 
   return (
     <Screen
-      wide
       title="App users"
       intro={`People who sign in to your apps. Accounts are shared by every base in ${status.workspace_title}; roles below are for ${status.base_title}.`}
       actions={
@@ -79,19 +98,19 @@ const UsersScreen: React.FC<{ baseId: string; workspaceId: string; status: AppAu
         </Empty>
       ) : (
         <Card className={`p-0! overflow-hidden ${isFetching ? 'opacity-70' : ''}`}>
-          <table className="w-full text-sm">
-            <thead className="bg-gray-50">
-              <tr className="text-left text-xs uppercase tracking-wide text-gray-500">
-                <th className="px-4 py-2.5 font-semibold">User</th>
-                <th className="px-4 py-2.5 font-semibold">Status</th>
-                <th className="px-4 py-2.5 font-semibold">Roles on {status.base_title}</th>
-                <th className="px-4 py-2.5 font-semibold">Joined</th>
+          <table className={bleedTableClass}>
+            <thead>
+              <tr>
+                <th>User</th>
+                <th>Status</th>
+                <th>Roles on {status.base_title}</th>
+                <th>Joined</th>
               </tr>
             </thead>
             <tbody>
               {data.items.map((u) => (
-                <tr key={u.id} onClick={() => setSelected(u.id)} className={`border-t cursor-pointer hover:bg-gray-50 ${selected === u.id ? 'bg-green-50/40' : ''}`}>
-                  <td className="px-4 py-3">
+                <tr key={u.id} onClick={() => setSelected(u.id)} className={`cursor-pointer hover:bg-gray-50 ${selected === u.id ? 'bg-brand-600/8' : ''}`}>
+                  <td>
                     <div className="flex items-center gap-3">
                       <Avatar user={u} />
                       <div className="min-w-0">
@@ -100,11 +119,11 @@ const UsersScreen: React.FC<{ baseId: string; workspaceId: string; status: AppAu
                       </div>
                     </div>
                   </td>
-                  <td className="px-4 py-3">
+                  <td>
                     <Badge tone={STATUS[u.status]?.tone}>{STATUS[u.status]?.label ?? u.status}</Badge>
                   </td>
-                  <td className="px-4 py-3">
-                    <div className="flex flex-wrap gap-1">
+                  <td>
+                    <div className="flex flex-wrap gap-1.5">
                       <Badge>Authenticated</Badge>
                       {(u.roles ?? []).map((r) => (
                         <Badge key={r} tone="green">
@@ -113,17 +132,17 @@ const UsersScreen: React.FC<{ baseId: string; workspaceId: string; status: AppAu
                       ))}
                     </div>
                   </td>
-                  <td className="px-4 py-3 text-secondary whitespace-nowrap">{formatDate(u.created_at)}</td>
+                  <td className="text-secondary whitespace-nowrap">{formatDate(u.created_at)}</td>
                 </tr>
               ))}
             </tbody>
           </table>
-          <div className="flex items-center justify-end gap-2 border-t px-4 py-2 text-sm text-secondary">
+          <div className="flex items-center justify-end gap-2 border-t pl-6 pr-4 py-2.5 text-sm text-secondary">
             <span>Page {data.page}</span>
-            <button type="button" aria-label="Previous page" disabled={page <= 1} onClick={() => setPage((p) => p - 1)} className="p-1 rounded-lg hover:bg-gray-100 disabled:opacity-40">
+            <button type="button" aria-label="Previous page" disabled={page <= 1} onClick={() => setPage((p) => p - 1)} className={iconButtonClass}>
               <ChevronLeft className="w-4 h-4" />
             </button>
-            <button type="button" aria-label="Next page" disabled={!data.has_more} onClick={() => setPage((p) => p + 1)} className="p-1 rounded-lg hover:bg-gray-100 disabled:opacity-40">
+            <button type="button" aria-label="Next page" disabled={!data.has_more} onClick={() => setPage((p) => p + 1)} className={iconButtonClass}>
               <ChevronRight className="w-4 h-4" />
             </button>
           </div>
@@ -136,6 +155,7 @@ const UsersScreen: React.FC<{ baseId: string; workspaceId: string; status: AppAu
           baseId={baseId}
           workspaceId={workspaceId}
           baseTitle={status.base_title}
+          workspaceTitle={status.workspace_title}
           onClose={() => setAdding(false)}
           onAdded={(u) => {
             setAdding(false);
@@ -193,14 +213,14 @@ const UserPanel: React.FC<{ baseId: string; workspaceId: string; userId: string;
   return (
     <div className="absolute inset-0 z-40 flex justify-end">
       <button type="button" aria-label="Close" className="absolute inset-0 bg-black/20" onClick={onClose} />
-      <aside role="dialog" aria-label="App user" className="relative w-[440px] max-w-full h-full bg-card shadow-xl flex flex-col">
-        <div className="flex items-center gap-2 px-5 py-4 border-b">
-          <span className="flex-1 text-lg font-semibold text-primary truncate">{user ? fullName(user) || user.email : 'App user'}</span>
-          <button type="button" aria-label="Close" onClick={onClose} className="p-1 rounded-lg hover:bg-gray-100 text-gray-500">
+      <aside role="dialog" aria-label="App user" className="relative w-[30rem] max-w-full h-full bg-card shadow-xl flex flex-col">
+        <div className="flex items-center gap-2 px-6 py-5 border-b">
+          <span className="flex-1 text-[15px] font-semibold text-primary truncate">{user ? fullName(user) || user.email : 'App user'}</span>
+          <button type="button" aria-label="Close" onClick={onClose} className={`${iconButtonClass} -mr-2`}>
             <X className="w-4 h-4" />
           </button>
         </div>
-        <div className="flex-1 overflow-y-auto px-5 py-4 flex flex-col gap-6">
+        <div className="flex-1 overflow-y-auto p-6 flex flex-col gap-7">
           {error && <ErrorNote error={error} />}
           {isLoading || !user ? (
             !error && <Loading />
@@ -210,11 +230,11 @@ const UserPanel: React.FC<{ baseId: string; workspaceId: string; userId: string;
                 <Avatar user={user} />
                 <div className="flex-1 min-w-0">
                   <div className="text-sm text-primary break-all">{user.email}</div>
-                  <div className="mt-1 flex items-center gap-2">
+                  <div className="mt-1.5 flex items-center gap-2">
                     <Badge tone={STATUS[user.status]?.tone}>{STATUS[user.status]?.label ?? user.status}</Badge>
                     <span className="text-xs text-secondary">Joined {formatDate(user.created_at)}</span>
                   </div>
-                  <p className="mt-1 text-xs text-secondary">{STATUS[user.status]?.hint}</p>
+                  <p className="mt-1.5 text-xs text-secondary">{STATUS[user.status]?.hint}</p>
                 </div>
                 <Button onClick={() => setEditing(true)}>Edit</Button>
               </section>
@@ -235,15 +255,15 @@ const UserPanel: React.FC<{ baseId: string; workspaceId: string; userId: string;
 
               <section>
                 <h3 className="text-xs font-semibold uppercase tracking-wide text-gray-500 mb-2">Roles on {baseTitle}</h3>
-                <label className="flex items-center gap-2 py-1 text-sm text-secondary">
-                  <input type="checkbox" checked disabled /> Authenticated <span className="text-xs">(every signed-in user)</span>
+                <label className="flex items-center gap-2.5 py-1 text-sm text-primary">
+                  <input type="checkbox" className={checkboxClass} checked disabled /> Authenticated <span className="text-xs text-secondary">(every signed-in user)</span>
                 </label>
                 {customRoles.length === 0 ? (
                   <p className="text-sm text-secondary">No custom roles yet. Add them on Roles & rules.</p>
                 ) : (
                   customRoles.map((r) => (
-                    <label key={r.name} className="flex items-center gap-2 py-1 text-sm text-primary">
-                      <input type="checkbox" disabled={m.roles.isPending} checked={(user.roles ?? []).includes(r.name)} onChange={(e) => toggleRole(user, r.name, e.target.checked)} />
+                    <label key={r.name} className="flex items-center gap-2.5 py-1 text-sm text-primary">
+                      <input type="checkbox" className={checkboxClass} disabled={m.roles.isPending} checked={(user.roles ?? []).includes(r.name)} onChange={(e) => toggleRole(user, r.name, e.target.checked)} />
                       {r.name}
                       {r.description && <span className="text-xs text-secondary truncate">{r.description}</span>}
                     </label>
@@ -263,7 +283,7 @@ const UserPanel: React.FC<{ baseId: string; workspaceId: string; userId: string;
                 <div className="flex items-center mb-2">
                   <h3 className="flex-1 text-xs font-semibold uppercase tracking-wide text-gray-500">Signed in on</h3>
                   {user.sessions.length > 0 && (
-                    <button type="button" className="text-sm font-medium text-red-600 hover:underline" disabled={m.action.isPending} onClick={() => run('sign-out')}>
+                    <button type="button" className="text-sm font-medium text-red-600 hover:text-red-700" disabled={m.action.isPending} onClick={() => run('sign-out')}>
                       Sign out everywhere
                     </button>
                   )}
@@ -273,10 +293,10 @@ const UserPanel: React.FC<{ baseId: string; workspaceId: string; userId: string;
                 ) : (
                   <ul className="flex flex-col gap-2">
                     {user.sessions.map((s) => (
-                      <li key={s.id} className="flex items-center gap-3 rounded-xl border px-3 py-2">
+                      <li key={s.id} className="flex items-center gap-3 rounded-xl border px-4 py-3">
                         <Laptop className="w-4 h-4 text-gray-400" />
                         <div className="flex-1 min-w-0 text-sm">
-                          <div className="text-primary">
+                          <div className="flex items-center gap-2 text-primary">
                             {s.ip_address || 'Unknown address'} {s.this_base && <Badge tone="green">This base</Badge>}
                           </div>
                           <div className="text-xs text-secondary">
@@ -332,7 +352,7 @@ const UserPanel: React.FC<{ baseId: string; workspaceId: string; userId: string;
       </aside>
 
       {editing && user && <EditUserModal workspaceId={workspaceId} baseId={baseId} user={user} onClose={() => setEditing(false)} />}
-      <DeleteConfirmModal
+      <ConfirmModal
         isOpen={confirm === 'block'}
         title="Block this user?"
         message="They are signed out everywhere and can’t sign in to any base of the workspace until you unblock them."
@@ -343,7 +363,7 @@ const UserPanel: React.FC<{ baseId: string; workspaceId: string; userId: string;
           run('block');
         }}
       />
-      <DeleteConfirmModal
+      <ConfirmModal
         isOpen={confirm === 'delete'}
         title="Delete this user?"
         message="The account is deleted from every base of the workspace. Records they created stay. This can’t be undone."
@@ -370,7 +390,7 @@ const AttributeInputs: React.FC<{ attributes: UserAttribute[]; values: Record<st
   values,
   onChange,
 }) => (
-  <>
+  <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
     {attributes.map((a) => {
       const v = values[a.name] ?? [];
       const set = (next: string[]) => onChange({ ...values, [a.name]: next.filter((x) => x !== '') });
@@ -394,13 +414,14 @@ const AttributeInputs: React.FC<{ attributes: UserAttribute[]; values: Record<st
         </Field>
       );
     })}
-  </>
+  </div>
 );
 
-const AddUserModal: React.FC<{ baseId: string; workspaceId: string; baseTitle: string; onClose: () => void; onAdded: (u: AppUser) => void }> = ({
+const AddUserModal: React.FC<{ baseId: string; workspaceId: string; baseTitle: string; workspaceTitle: string; onClose: () => void; onAdded: (u: AppUser) => void }> = ({
   baseId,
   workspaceId,
   baseTitle,
+  workspaceTitle,
   onClose,
   onAdded,
 }) => {
@@ -452,8 +473,10 @@ const AddUserModal: React.FC<{ baseId: string; workspaceId: string; baseTitle: s
   return (
     <Modal
       open
-      wide
+      size="lg"
       title="Add an app user"
+      subtitle={`One account for every base in ${workspaceTitle}.`}
+      icon={<UserPlus />}
       onClose={onClose}
       footer={
         <>
@@ -464,27 +487,19 @@ const AddUserModal: React.FC<{ baseId: string; workspaceId: string; baseTitle: s
         </>
       }
     >
-      <div className="flex flex-col gap-4">
-        <div className="grid grid-cols-2 gap-2">
+      <div className="flex flex-col gap-5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           {(
             [
               [true, 'Invite by email', 'They choose their own password from the email.'],
               [false, 'Set a password', 'You give them the password. Their email is marked verified.'],
             ] as const
           ).map(([value, label, hint]) => (
-            <label key={label} className={`flex items-start gap-2 rounded-xl border p-3 cursor-pointer ${invite === value ? 'border-green-600 bg-green-50/40' : ''}`}>
-              <input type="radio" name="mode" className="mt-1" checked={invite === value} onChange={() => setInvite(value)} />
-              <span>
-                <span className="block text-sm font-medium text-primary">{label}</span>
-                <span className="block text-xs text-secondary">{hint}</span>
-              </span>
-            </label>
+            <ChoiceCard key={label} name="mode" label={label} hint={hint} checked={invite === value} onSelect={() => setInvite(value)} />
           ))}
         </div>
         {noRedirect && (
-          <p className="rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-800">
-            Add a redirect address on Login settings › This base first: the invite link opens it.
-          </p>
+          <Note>Add a redirect address on Login settings › This base first: the invite link opens it.</Note>
         )}
         <Field label="Email *">
           <input autoFocus type="email" className={inputClass} value={email} onChange={(e) => setEmail(e.target.value)} />
@@ -504,17 +519,18 @@ const AddUserModal: React.FC<{ baseId: string; workspaceId: string; baseTitle: s
         )}
         {profile && profile.attributes.length > 0 && <AttributeInputs attributes={profile.attributes} values={attrs} onChange={setAttrs} />}
         <fieldset>
-          <legend className="text-sm font-medium text-primary mb-1">Roles on {baseTitle}</legend>
+          <legend className="text-sm font-medium text-primary mb-1.5">Roles on {baseTitle}</legend>
           {(rules?.roles ?? []).filter((r) => !r.builtin).length === 0 ? (
             <p className="text-sm text-secondary">Only Authenticated. Add custom roles on Roles & rules.</p>
           ) : (
-            <div className="flex flex-wrap gap-x-4 gap-y-1">
+            <div className="flex flex-wrap gap-x-5 gap-y-2">
               {(rules?.roles ?? [])
                 .filter((r) => !r.builtin)
                 .map((r) => (
-                  <label key={r.name} className="flex items-center gap-2 text-sm">
+                  <label key={r.name} className="flex items-center gap-2.5 text-sm text-primary">
                     <input
                       type="checkbox"
+                      className={checkboxClass}
                       checked={chosenRoles.includes(r.name)}
                       onChange={(e) => setRoles(e.target.checked ? [...chosenRoles, r.name] : chosenRoles.filter((x) => x !== r.name))}
                     />
@@ -560,6 +576,8 @@ const EditUserModal: React.FC<{ workspaceId: string; baseId: string; user: AppUs
     <Modal
       open
       title="Edit user"
+      subtitle={user.email}
+      icon={<UserPen />}
       onClose={onClose}
       footer={
         <>
@@ -570,8 +588,8 @@ const EditUserModal: React.FC<{ workspaceId: string; baseId: string; user: AppUs
         </>
       }
     >
-      <div className="flex flex-col gap-4">
-        <Field label="Email" hint="The user signs in with the new address from now on.">
+      <div className="flex flex-col gap-5">
+        <Field label="Email *" hint="The user signs in with the new address from now on.">
           <input type="email" className={inputClass} value={email} onChange={(e) => setEmail(e.target.value)} />
         </Field>
         <div className="grid grid-cols-2 gap-4">
@@ -582,7 +600,7 @@ const EditUserModal: React.FC<{ workspaceId: string; baseId: string; user: AppUs
             <input className={inputClass} value={last} onChange={(e) => setLast(e.target.value)} />
           </Field>
         </div>
-        {settings && <AttributeInputs attributes={settings.workspace.user_profile.attributes} values={attrs} onChange={setAttrs} />}
+        {settings && settings.workspace.user_profile.attributes.length > 0 && <AttributeInputs attributes={settings.workspace.user_profile.attributes} values={attrs} onChange={setAttrs} />}
       </div>
     </Modal>
   );

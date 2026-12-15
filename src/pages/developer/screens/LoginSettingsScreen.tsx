@@ -3,7 +3,7 @@
 // Websites: https://www.aptlogica.com | https://www.serenibase.com
 // Support: support@aptlogica.com | support@serenibase.com
 import React, { useEffect, useMemo, useState } from 'react';
-import { Info, Plus, RotateCcw, Trash2 } from 'lucide-react';
+import { Info, Mail, Plus, RotateCcw, Trash2, UserPen } from 'lucide-react';
 import { useToast } from '../../../components/common/Toast';
 import { useLoginSettings, useSaveLoginSettings } from '../../../hooks/useDeveloper';
 import type {
@@ -16,7 +16,28 @@ import type {
   UserAttribute,
   WorkspaceLoginSettings,
 } from '../../../types/developer';
-import { Badge, Button, Card, ErrorNote, Field, Loading, Modal, Screen, SettingRow, Tabs, Toggle, inputClass } from './ui';
+import {
+  Badge,
+  Button,
+  Card,
+  Columns,
+  ErrorNote,
+  Field,
+  Loading,
+  Modal,
+  Note,
+  SaveBar,
+  Screen,
+  SettingPair,
+  SettingRow,
+  Tabs,
+  Toggle,
+  checkboxClass,
+  iconButtonClass,
+  inputClass,
+  linkClass,
+  tableClass,
+} from './ui';
 
 type Tab = 'signin' | 'emails' | 'profile' | 'base';
 
@@ -117,14 +138,11 @@ const LoginSettingsScreen: React.FC<{ baseId: string; workspaceId: string; statu
             onChange={setTab}
           />
           {tab !== 'base' && (
-            <div className="flex items-start gap-2 rounded-xl bg-blue-50 px-3 py-2 text-sm text-blue-800">
-              <Info className="w-4 h-4 mt-0.5 shrink-0" />
-              <span>
-                These settings apply to every base in <b>{status.workspace_title}</b>
-                {status.app_login.other_bases_on > 0 ? ` (${status.app_login.other_bases_on} other base${status.app_login.other_bases_on === 1 ? '' : 's'} use app login)` : ''}:
-                app users have one account for the whole workspace.
-              </span>
-            </div>
+            <Note tone="blue" icon={<Info className="w-4 h-4 shrink-0" />}>
+              These settings apply to every base in <b>{status.workspace_title}</b>
+              {status.app_login.other_bases_on > 0 ? ` (${status.app_login.other_bases_on} other base${status.app_login.other_bases_on === 1 ? '' : 's'} use app login)` : ''}:
+              app users have one account for the whole workspace.
+            </Note>
           )}
 
           {tab === 'signin' && <SignInTab ws={ws} set={setW} />}
@@ -152,16 +170,12 @@ const LoginSettingsScreen: React.FC<{ baseId: string; workspaceId: string; statu
           {tab === 'base' && <BaseTab base={base} baseTitle={status.base_title} onChange={setBase} />}
 
           {dirty && (
-            <div className="sticky bottom-4 flex items-center gap-3 rounded-2xl border bg-card px-4 py-3 shadow-lg">
-              <span className="flex-1 text-sm text-primary">
-                Unsaved changes
-                {workspacePatch && basePatch ? ' to the workspace and this base' : workspacePatch ? ' to the workspace' : ' to this base'}
-              </span>
-              <Button onClick={onDiscard}>Discard</Button>
-              <Button variant="primary" busy={save.isPending} onClick={onSave}>
-                Save changes
-              </Button>
-            </div>
+            <SaveBar
+              text={`Unsaved changes${workspacePatch && basePatch ? ' to the workspace and this base' : workspacePatch ? ' to the workspace' : ' to this base'}`}
+              busy={save.isPending}
+              onSave={onSave}
+              onDiscard={onDiscard}
+            />
           )}
         </>
       )}
@@ -187,42 +201,46 @@ const NumberInput: React.FC<{ value: number; onChange: (v: number) => void; min:
       max={max}
       onChange={(e) => onChange(Math.max(min, Math.min(max, Number(e.target.value) || 0)))}
     />
-    {suffix && <span className="text-sm text-secondary">{suffix}</span>}
+    {suffix && <span className="w-[68px] text-sm text-secondary">{suffix}</span>}
   </span>
 );
 
 const SignInTab: React.FC<{ ws: WorkspaceLoginSettings; set: <K extends keyof WorkspaceLoginSettings>(k: K, v: WorkspaceLoginSettings[K]) => void }> = ({ ws, set }) => (
   <>
     <Card title="Sign-up">
-      <SettingRow label="Let people sign up" hint="Off: only users you add or invite on App users can sign in.">
-        <Toggle label="Let people sign up" checked={ws.signup_enabled} onChange={(v) => set('signup_enabled', v)} />
-      </SettingRow>
-      <SettingRow label="Verify email before sign-in" hint="New users get a Verify email message and can sign in once they confirm.">
-        <Toggle label="Verify email before sign-in" checked={ws.require_email_verification} onChange={(v) => set('require_email_verification', v)} />
-      </SettingRow>
+      <SettingPair>
+        <SettingRow bare label="Let people sign up" hint="Off: only users you add or invite on App users can sign in.">
+          <Toggle label="Let people sign up" checked={ws.signup_enabled} onChange={(v) => set('signup_enabled', v)} />
+        </SettingRow>
+        <SettingRow bare label="Verify email before sign-in" hint="New users get a Verify email message and can sign in once they confirm.">
+          <Toggle label="Verify email before sign-in" checked={ws.require_email_verification} onChange={(v) => set('require_email_verification', v)} />
+        </SettingRow>
+      </SettingPair>
     </Card>
-    <Card title="Passwords">
-      <SettingRow label="Minimum length" hint="8 to 128 characters.">
-        <NumberInput label="Minimum length" value={ws.min_password_length} min={8} max={128} suffix="characters" onChange={(v) => set('min_password_length', v)} />
-      </SettingRow>
-      <SettingRow label="Require a letter and a digit">
-        <Toggle label="Require a letter and a digit" checked={ws.require_letter_and_digit} onChange={(v) => set('require_letter_and_digit', v)} />
-      </SettingRow>
-      <SettingRow label="Lock after failed sign-ins" hint="Locks the account for a while after this many wrong passwords. 0 turns it off.">
-        <NumberInput label="Failed sign-ins" value={ws.lockout_failures} min={0} max={100} suffix="tries" onChange={(v) => set('lockout_failures', v)} />
-      </SettingRow>
-    </Card>
-    <Card title="Sessions">
-      <SettingRow label="Stay signed in for" hint="After this, users sign in again.">
-        <NumberInput label="Session days" value={ws.session_days} min={1} max={365} suffix="days" onChange={(v) => set('session_days', v)} />
-      </SettingRow>
-      <SettingRow label="Devices per user" hint="Signing in on one more device signs out the oldest. 0 means no limit.">
-        <NumberInput label="Devices per user" value={ws.max_devices} min={0} max={100} onChange={(v) => set('max_devices', v)} />
-      </SettingRow>
-      <SettingRow label="Access token lifetime" hint="Short is safer; the SDK refreshes tokens on its own.">
-        <NumberInput label="Access token minutes" value={ws.access_token_minutes} min={1} max={1440} suffix="minutes" onChange={(v) => set('access_token_minutes', v)} />
-      </SettingRow>
-    </Card>
+    <Columns>
+      <Card rows title="Passwords">
+        <SettingRow label="Minimum length" hint="8 to 128 characters.">
+          <NumberInput label="Minimum length" value={ws.min_password_length} min={8} max={128} suffix="characters" onChange={(v) => set('min_password_length', v)} />
+        </SettingRow>
+        <SettingRow label="Require a letter and a digit">
+          <Toggle label="Require a letter and a digit" checked={ws.require_letter_and_digit} onChange={(v) => set('require_letter_and_digit', v)} />
+        </SettingRow>
+        <SettingRow label="Lock after failed sign-ins" hint="Locks the account for a while after this many wrong passwords. 0 turns it off.">
+          <NumberInput label="Failed sign-ins" value={ws.lockout_failures} min={0} max={100} suffix="tries" onChange={(v) => set('lockout_failures', v)} />
+        </SettingRow>
+      </Card>
+      <Card rows title="Sessions">
+        <SettingRow label="Stay signed in for" hint="After this, users sign in again.">
+          <NumberInput label="Session days" value={ws.session_days} min={1} max={365} suffix="days" onChange={(v) => set('session_days', v)} />
+        </SettingRow>
+        <SettingRow label="Devices per user" hint="Signing in on one more device signs out the oldest. 0 means no limit.">
+          <NumberInput label="Devices per user" value={ws.max_devices} min={0} max={100} suffix="devices" onChange={(v) => set('max_devices', v)} />
+        </SettingRow>
+        <SettingRow label="Access token lifetime" hint="Short is safer; the SDK refreshes tokens on its own.">
+          <NumberInput label="Access token minutes" value={ws.access_token_minutes} min={1} max={1440} suffix="minutes" onChange={(v) => set('access_token_minutes', v)} />
+        </SettingRow>
+      </Card>
+    </Columns>
   </>
 );
 
@@ -236,22 +254,22 @@ const EmailsTab: React.FC<{
   const [editing, setEditing] = useState<EmailTemplate | null>(null);
   return (
     <>
-      <Card title="Sender">
-        <Field label="Sender name" hint="Shown as the sender of every email to app users.">
-          <input className={inputClass} value={ws.sender_name} maxLength={100} onChange={(e) => onSender(e.target.value)} />
-        </Field>
+      <Card>
+        <SettingRow bare label="Sender name" hint="Shown as the sender of every email to app users.">
+          <input aria-label="Sender name" className={`${inputClass} w-80!`} value={ws.sender_name} maxLength={100} onChange={(e) => onSender(e.target.value)} />
+        </SettingRow>
       </Card>
       <Card title="Emails" intro="Use {{link}}, {{first_name}} and {{workspace}} in the subject and text.">
-        <ul className="divide-y">
+        <ul className="divide-y border-t -mb-4">
           {ws.templates.map((t) => (
-            <li key={t.kind} className="flex items-center gap-3 py-3">
+            <li key={t.kind} className="flex items-center gap-3 py-4">
               <div className="flex-1 min-w-0">
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 mb-1">
                   <span className="text-sm font-medium text-primary">{TEMPLATE_TITLES[t.kind]?.title ?? t.kind}</span>
                   {t.custom && !resets.has(t.kind) ? <Badge tone="blue">Custom</Badge> : <Badge>Built-in</Badge>}
                 </div>
                 <div className="text-sm text-secondary truncate">{t.subject}</div>
-                <div className="text-xs text-secondary">{TEMPLATE_TITLES[t.kind]?.when}</div>
+                <div className="mt-0.5 text-xs text-secondary">{TEMPLATE_TITLES[t.kind]?.when}</div>
               </div>
               {t.custom && !resets.has(t.kind) && (
                 <Button variant="ghost" icon={<RotateCcw className="w-4 h-4" />} onClick={() => onReset(t.kind)}>
@@ -286,8 +304,10 @@ const TemplateModal: React.FC<{ template: EmailTemplate; onClose: () => void; on
   return (
     <Modal
       open
-      wide
-      title={`${TEMPLATE_TITLES[template.kind]?.title ?? template.kind} email`}
+      size="lg"
+      title={TEMPLATE_TITLES[template.kind]?.title ?? template.kind}
+      subtitle={TEMPLATE_TITLES[template.kind]?.when}
+      icon={<Mail />}
       onClose={onClose}
       footer={
         <>
@@ -298,15 +318,15 @@ const TemplateModal: React.FC<{ template: EmailTemplate; onClose: () => void; on
         </>
       }
     >
-      <div className="flex flex-col gap-4">
-        <Field label="Subject">
+      <div className="flex flex-col gap-5">
+        <Field label="Subject *">
           <input className={inputClass} value={subject} maxLength={200} onChange={(e) => setSubject(e.target.value)} />
         </Field>
-        <Field label="Text (HTML)" error={missingLink ? 'Keep {{link}}: it is the button the user clicks.' : undefined}>
+        <Field label="Text (HTML) *" error={missingLink ? 'Keep {{link}}: it is the button the user clicks.' : undefined}>
           <textarea className={`${inputClass} h-40! py-2 font-mono text-xs`} value={body} onChange={(e) => setBody(e.target.value)} />
         </Field>
         <div>
-          <div className="text-xs font-semibold uppercase tracking-wide text-gray-500 mb-1">Preview</div>
+          <div className="text-xs font-semibold uppercase tracking-wide text-gray-500 mb-1.5">Preview</div>
           <div className="rounded-xl border p-4 text-sm">
             <div className="font-medium text-primary mb-2">{preview(subject)}</div>
             {/* Stored HTML may come from another owner: a sandbox with no scripts, forms or same-origin access */}
@@ -330,19 +350,20 @@ const ProfileTab: React.FC<{ profile: WorkspaceLoginSettings['user_profile']; on
   return (
     <>
       <Card title="Standard fields" intro="Email is always required; it is the user’s sign-in name.">
-        <SettingRow label="First name required">
-          <Toggle label="First name required" checked={profile.first_name_required} onChange={(v) => onChange({ ...profile, first_name_required: v })} />
-        </SettingRow>
-        <SettingRow label="Last name required">
-          <Toggle label="Last name required" checked={profile.last_name_required} onChange={(v) => onChange({ ...profile, last_name_required: v })} />
-        </SettingRow>
+        <SettingPair>
+          <SettingRow bare label="First name required">
+            <Toggle label="First name required" checked={profile.first_name_required} onChange={(v) => onChange({ ...profile, first_name_required: v })} />
+          </SettingRow>
+          <SettingRow bare label="Last name required">
+            <Toggle label="Last name required" checked={profile.last_name_required} onChange={(v) => onChange({ ...profile, last_name_required: v })} />
+          </SettingRow>
+        </SettingPair>
       </Card>
       <Card
         title="Custom attributes"
         intro="Extra fields such as company or phone. Up to 50."
         actions={
           <Button
-            variant="ghost"
             icon={<Plus className="w-4 h-4" />}
             disabled={profile.attributes.length >= 50}
             onClick={() => setEditing({ index: -1, attr: emptyAttribute() })}
@@ -354,35 +375,35 @@ const ProfileTab: React.FC<{ profile: WorkspaceLoginSettings['user_profile']; on
         {profile.attributes.length === 0 ? (
           <p className="text-sm text-secondary">No custom attributes.</p>
         ) : (
-          <table className="w-full text-sm">
+          <table className={tableClass}>
             <thead>
-              <tr className="text-left text-xs uppercase tracking-wide text-gray-500">
-                <th className="py-2 font-semibold">Name</th>
-                <th className="py-2 font-semibold">Required</th>
-                <th className="py-2 font-semibold">On sign-up form</th>
-                <th className="py-2 font-semibold">Rules</th>
+              <tr>
+                <th>Name</th>
+                <th>Required</th>
+                <th>On sign-up form</th>
+                <th>Rules</th>
                 <th />
               </tr>
             </thead>
             <tbody>
               {profile.attributes.map((a, i) => (
-                <tr key={a.name} className="border-t">
-                  <td className="py-2 font-mono text-xs text-primary">{a.name}</td>
-                  <td className="py-2">{a.required ? 'Yes' : 'No'}</td>
-                  <td className="py-2">{a.signup ? 'Yes' : 'Admins only'}</td>
-                  <td className="py-2 text-secondary text-xs">
+                <tr key={a.name}>
+                  <td className="font-mono text-xs text-primary">{a.name}</td>
+                  <td>{a.required ? 'Yes' : 'No'}</td>
+                  <td>{a.signup ? 'Yes' : 'Admins only'}</td>
+                  <td className="text-secondary text-xs">
                     {[a.max_length && `max ${a.max_length} chars`, a.options?.length && `${a.options.length} options`, a.pattern && 'pattern', (a.max_values ?? 1) > 1 && `${a.max_values} values`]
                       .filter(Boolean)
                       .join(', ') || '—'}
                   </td>
-                  <td className="py-2 text-right whitespace-nowrap">
-                    <button type="button" className="text-sm font-medium text-green-700 hover:underline mr-3" onClick={() => setEditing({ index: i, attr: { ...a } })}>
+                  <td className="text-right whitespace-nowrap">
+                    <button type="button" className={`${linkClass} mr-2`} onClick={() => setEditing({ index: i, attr: { ...a } })}>
                       Edit
                     </button>
                     <button
                       type="button"
                       aria-label={`Remove ${a.name}`}
-                      className="text-gray-500 hover:text-red-600 align-middle"
+                      className={`${iconButtonClass} hover:text-red-600 align-middle`}
                       onClick={() => onChange({ ...profile, attributes: profile.attributes.filter((_, j) => j !== i) })}
                     >
                       <Trash2 className="w-4 h-4" />
@@ -452,6 +473,8 @@ const AttributeModal: React.FC<{ attr: UserAttribute; taken: string[]; onClose: 
     <Modal
       open
       title={attr.name ? `Attribute ${attr.name}` : 'New attribute'}
+      subtitle="An extra field on every app user."
+      icon={<UserPen />}
       onClose={onClose}
       footer={
         <>
@@ -462,16 +485,16 @@ const AttributeModal: React.FC<{ attr: UserAttribute; taken: string[]; onClose: 
         </>
       }
     >
-      <div className="flex flex-col gap-4">
-        <Field label="Name" hint="Used in the SDK and the API, e.g. company. Can’t be changed later without losing values." error={nameError}>
+      <div className="flex flex-col gap-5">
+        <Field label="Name *" hint="Used in the SDK and the API, e.g. company. Can’t be changed later without losing values." error={nameError}>
           <input autoFocus className={inputClass} value={a.name} onChange={(e) => setA({ ...a, name: e.target.value.trim() })} />
         </Field>
         <div className="flex gap-6">
-          <label className="flex items-center gap-2 text-sm">
-            <input type="checkbox" checked={a.required} onChange={(e) => setA({ ...a, required: e.target.checked })} /> Required
+          <label className="flex items-center gap-2.5 text-sm text-primary">
+            <input type="checkbox" className={checkboxClass} checked={a.required} onChange={(e) => setA({ ...a, required: e.target.checked })} /> Required
           </label>
-          <label className="flex items-center gap-2 text-sm">
-            <input type="checkbox" checked={a.signup} onChange={(e) => setA({ ...a, signup: e.target.checked })} /> On the sign-up form
+          <label className="flex items-center gap-2.5 text-sm text-primary">
+            <input type="checkbox" className={checkboxClass} checked={a.signup} onChange={(e) => setA({ ...a, signup: e.target.checked })} /> On the sign-up form
           </label>
         </div>
         {a.required && !a.signup && (
@@ -516,7 +539,7 @@ const UrlList: React.FC<{ values: string[]; onChange: (v: string[]) => void; pla
               placeholder={placeholder}
               onChange={(e) => onChange(values.map((x, j) => (j === i ? e.target.value.trim() : x)))}
             />
-            <button type="button" aria-label="Remove" className="p-2 text-gray-500 hover:text-red-600" onClick={() => onChange(values.filter((_, j) => j !== i))}>
+            <button type="button" aria-label="Remove" className={`${iconButtonClass} hover:text-red-600`} onClick={() => onChange(values.filter((_, j) => j !== i))}>
               <Trash2 className="w-4 h-4" />
             </button>
           </div>
@@ -525,7 +548,7 @@ const UrlList: React.FC<{ values: string[]; onChange: (v: string[]) => void; pla
       );
     })}
     <div>
-      <Button variant="ghost" icon={<Plus className="w-4 h-4" />} disabled={values.length >= 20} onClick={() => onChange([...values, ''])}>
+      <Button icon={<Plus className="w-4 h-4" />} disabled={values.length >= 20} onClick={() => onChange([...values, ''])}>
         Add
       </Button>
     </div>
@@ -536,7 +559,7 @@ const checkUrl = (v: string) => (/^https?:\/\/[^\s/]+/.test(v) ? undefined : 'St
 const checkOrigin = (v: string) => (/^https?:\/\/[^\s/]+$/.test(v) ? undefined : 'Scheme and host only, e.g. https://app.example.com');
 
 const BaseTab: React.FC<{ base: BaseLoginSettings; baseTitle: string; onChange: (b: BaseLoginSettings) => void }> = ({ base, baseTitle, onChange }) => (
-  <>
+  <Columns>
     <Card
       title="Redirect addresses"
       intro={`Where links in emails (verify, reset, invite) send users after they confirm. Only these addresses are allowed for ${baseTitle}.`}
@@ -549,7 +572,7 @@ const BaseTab: React.FC<{ base: BaseLoginSettings; baseTitle: string; onChange: 
     <Card title="Allowed origins" intro="Websites allowed to call the API from a browser (CORS). Leave empty to allow any origin with a public key.">
       <UrlList label="Origin" values={base.allowed_origins} placeholder="https://app.example.com" check={checkOrigin} onChange={(v) => onChange({ ...base, allowed_origins: v })} />
     </Card>
-  </>
+  </Columns>
 );
 
 export default LoginSettingsScreen;

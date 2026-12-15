@@ -6,7 +6,23 @@ import React, { useMemo, useState } from 'react';
 import { Activity, ChevronDown, ChevronRight, RefreshCw, Search } from 'lucide-react';
 import { useApiLogs, useApiUsage, useAppRules } from '../../../hooks/useDeveloper';
 import type { ApiLogEntry, ApiLogFilter, AppAuthStatus } from '../../../types/developer';
-import { Badge, Button, Card, CopyButton, Empty, ErrorNote, Loading, Screen, formatDateTime, inputClass, selectClass, type Tone } from './ui';
+import {
+  Badge,
+  Button,
+  Card,
+  CopyButton,
+  Empty,
+  ErrorNote,
+  Loading,
+  Screen,
+  bleedTableClass,
+  formatDateTime,
+  inputClass,
+  linkClass,
+  selectClass,
+  tableClass,
+  type Tone,
+} from './ui';
 
 const RANGES = [
   { key: '1h', label: 'Last hour', ms: 3_600_000 },
@@ -51,34 +67,33 @@ const LogsScreen: React.FC<{ baseId: string; status: AppAuthStatus }> = ({ baseI
 
   return (
     <Screen
-      wide
       title="Logs & usage"
       intro={`Requests to ${status.api.base_path ?? 'the API'} from your apps and servers. New requests show up after a few seconds.`}
     >
       <UsageCard baseId={baseId} />
 
       <Card className="p-0! overflow-hidden">
-        <div className="flex flex-wrap items-center gap-2 border-b p-3">
-          <select aria-label="Time range" className={`${selectClass} w-40!`} value={range} onChange={(e) => setRange(e.target.value as RangeKey)}>
+        <div className="flex flex-wrap items-center gap-3 px-6 py-4">
+          <select aria-label="Time range" className={`${selectClass} w-[150px]!`} value={range} onChange={(e) => setRange(e.target.value as RangeKey)}>
             {RANGES.map((r) => (
               <option key={r.key} value={r.key}>
                 {r.label}
               </option>
             ))}
           </select>
-          <select aria-label="Outcome" className={`${selectClass} w-40!`} value={outcome} onChange={(e) => setOutcome(e.target.value as Outcome)}>
+          <select aria-label="Outcome" className={`${selectClass} w-[150px]!`} value={outcome} onChange={(e) => setOutcome(e.target.value as Outcome)}>
             <option value="">All requests</option>
             <option value="403">Denied (403)</option>
             <option value="5xx">Server errors (500)</option>
             <option value="errors">Error level</option>
           </select>
-          <select aria-label="Method" className={`${selectClass} w-28!`} value={method} onChange={(e) => setMethod(e.target.value)}>
+          <select aria-label="Method" className={`${selectClass} w-[125px]!`} value={method} onChange={(e) => setMethod(e.target.value)}>
             <option value="">Any method</option>
             {['GET', 'POST', 'PATCH', 'PUT', 'DELETE'].map((m) => (
               <option key={m}>{m}</option>
             ))}
           </select>
-          <select aria-label="Table" className={`${selectClass} w-44!`} value={table} onChange={(e) => setTable(e.target.value)}>
+          <select aria-label="Table" className={`${selectClass} w-[130px]!`} value={table} onChange={(e) => setTable(e.target.value)}>
             <option value="">Any table</option>
             {(rules?.tables ?? []).map((t) => (
               <option key={t.id} value={t.title}>
@@ -103,27 +118,27 @@ const LogsScreen: React.FC<{ baseId: string; status: AppAuthStatus }> = ({ baseI
         </div>
 
         {logs.error && (
-          <div className="p-3">
+          <div className="px-6 pb-4">
             <ErrorNote error={logs.error} onRetry={() => void logs.refetch()} />
           </div>
         )}
         {logs.isLoading ? (
           <Loading />
         ) : entries.length === 0 ? (
-          <div className="p-6">
+          <div className="px-6 pb-6">
             <Empty icon={<Activity className="w-5 h-5" />} title="No requests in this window">
               Try a longer time range, or call the API with one of your keys.
             </Empty>
           </div>
         ) : (
-          <table className="w-full text-sm">
-            <thead className="bg-gray-50">
-              <tr className="text-left text-xs uppercase tracking-wide text-gray-500">
-                <th className="w-6" />
-                <th className="px-3 py-2 font-semibold">Time</th>
-                <th className="px-3 py-2 font-semibold">Request</th>
-                <th className="px-3 py-2 font-semibold">Status</th>
-                <th className="px-3 py-2 font-semibold text-right">Duration</th>
+          <table className={bleedTableClass}>
+            <thead>
+              <tr>
+                <th className="w-13" />
+                <th>Time</th>
+                <th>Request</th>
+                <th>Status</th>
+                <th className="text-right">Duration</th>
               </tr>
             </thead>
             <tbody>
@@ -132,24 +147,24 @@ const LogsScreen: React.FC<{ baseId: string; status: AppAuthStatus }> = ({ baseI
                 const isOpen = open === id;
                 return (
                   <React.Fragment key={id}>
-                    <tr className="border-t cursor-pointer hover:bg-gray-50" onClick={() => setOpen(isOpen ? null : id)}>
-                      <td className="pl-3 text-gray-400">{isOpen ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}</td>
-                      <td className="px-3 py-2 text-secondary whitespace-nowrap">{formatDateTime(e.timestamp)}</td>
-                      <td className="px-3 py-2 min-w-0">
+                    <tr className="cursor-pointer hover:bg-gray-50" onClick={() => setOpen(isOpen ? null : id)}>
+                      <td className="text-gray-500">{isOpen ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}</td>
+                      <td className="text-secondary whitespace-nowrap">{formatDateTime(e.timestamp)}</td>
+                      <td className="min-w-0">
                         <span className="font-mono text-xs">
                           <b className="text-gray-700">{e.fields.method}</b> <span className="text-gray-800 break-all">{e.fields.path ?? e.message}</span>
                         </span>
                         {e.fields.error_message && <div className="text-xs text-red-700 truncate max-w-[520px]">{e.fields.error_message}</div>}
                       </td>
-                      <td className="px-3 py-2">
+                      <td>
                         <Badge tone={statusTone(e.fields.status)}>{e.fields.status ?? e.level}</Badge>
                       </td>
-                      <td className="px-3 py-2 text-right text-secondary whitespace-nowrap">{e.fields.duration_ms != null ? `${e.fields.duration_ms} ms` : '—'}</td>
+                      <td className="text-right text-secondary whitespace-nowrap">{e.fields.duration_ms != null ? `${e.fields.duration_ms} ms` : '—'}</td>
                     </tr>
                     {isOpen && (
-                      <tr className="bg-gray-50/60">
-                        <td />
-                        <td colSpan={4} className="px-3 pb-4">
+                      <tr className="bg-gray-50">
+                        <td className="border-t-0!" />
+                        <td colSpan={4} className="border-t-0! pt-1! pb-5!">
                           <LogDetail entry={e} />
                         </td>
                       </tr>
@@ -161,7 +176,7 @@ const LogsScreen: React.FC<{ baseId: string; status: AppAuthStatus }> = ({ baseI
           </table>
         )}
         {logs.hasNextPage && (
-          <div className="border-t p-3 text-center">
+          <div className="border-t px-6 py-3 text-center">
             <Button busy={logs.isFetchingNextPage} onClick={() => void logs.fetchNextPage()}>
               Load more
             </Button>
@@ -186,8 +201,8 @@ const LogDetail: React.FC<{ entry: ApiLogEntry }> = ({ entry }) => {
   ];
   if (f.record_count != null) rows.push(['Records returned', f.record_count]);
   return (
-    <div className="flex flex-col gap-3 pt-2">
-      <dl className="grid grid-cols-[140px_1fr] gap-x-4 gap-y-1 text-sm">
+    <div className="flex flex-col gap-3">
+      <dl className="grid grid-cols-[7rem_1fr] items-center gap-x-4 gap-y-1.5 text-sm">
         {rows.map(([k, v]) => (
           <React.Fragment key={k}>
             <dt className="text-secondary">{k}</dt>
@@ -196,9 +211,9 @@ const LogDetail: React.FC<{ entry: ApiLogEntry }> = ({ entry }) => {
         ))}
       </dl>
       {(f.friendly || f.suggestion) && (
-        <div className="rounded-xl border border-amber-200 bg-amber-50/60 px-3 py-2 text-sm text-amber-900">
+        <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-sm text-amber-800">
           {f.friendly && <p>{f.friendly}</p>}
-          {f.suggestion && <p className="mt-1 font-medium">{f.suggestion}</p>}
+          {f.suggestion && <p className={`font-medium ${f.friendly ? 'mt-1' : ''}`}>{f.suggestion}</p>}
         </div>
       )}
       {f.request && <JsonBlock title="Request body" value={f.request} />}
@@ -232,7 +247,7 @@ const UsageCard: React.FC<{ baseId: string }> = ({ baseId }) => {
     <Card
       title="Requests per day, last 7 days"
       actions={
-        <button type="button" className="text-sm font-medium text-green-700 hover:underline" onClick={() => setAsTable((v) => !v)}>
+        <button type="button" className={linkClass} onClick={() => setAsTable((v) => !v)}>
           {asTable ? 'Show chart' : 'Show as table'}
         </button>
       }
@@ -243,28 +258,28 @@ const UsageCard: React.FC<{ baseId: string }> = ({ baseId }) => {
         <Loading />
       ) : (
         <>
-          <div className="grid grid-cols-3 gap-3 mb-5">
+          <div className="grid grid-cols-3 gap-4 mb-7">
             <Stat label="Requests" value={totals.requests} />
             <Stat label="Denied (403)" value={totals.denied} hint={totals.requests ? `${Math.round((totals.denied / totals.requests) * 100)}% of requests` : undefined} />
             <Stat label="Errors" value={totals.failed} />
           </div>
           {asTable ? (
-            <table className="w-full text-sm">
+            <table className={tableClass}>
               <thead>
-                <tr className="text-left text-xs uppercase tracking-wide text-gray-500">
-                  <th className="py-1.5 font-semibold">Day</th>
-                  <th className="py-1.5 font-semibold text-right">Requests</th>
-                  <th className="py-1.5 font-semibold text-right">Denied (403)</th>
-                  <th className="py-1.5 font-semibold text-right">Errors</th>
+                <tr>
+                  <th>Day</th>
+                  <th className="text-right">Requests</th>
+                  <th className="text-right">Denied (403)</th>
+                  <th className="text-right">Errors</th>
                 </tr>
               </thead>
               <tbody>
                 {data.map((d) => (
-                  <tr key={d.day.toISOString()} className="border-t">
-                    <td className="py-1.5">{day(d.day)}</td>
-                    <td className="py-1.5 text-right tabular-nums">{d.requests.toLocaleString()}</td>
-                    <td className="py-1.5 text-right tabular-nums">{d.denied.toLocaleString()}</td>
-                    <td className="py-1.5 text-right tabular-nums">{d.failed.toLocaleString()}</td>
+                  <tr key={d.day.toISOString()}>
+                    <td>{day(d.day)}</td>
+                    <td className="text-right tabular-nums">{d.requests.toLocaleString()}</td>
+                    <td className="text-right tabular-nums">{d.denied.toLocaleString()}</td>
+                    <td className="text-right tabular-nums">{d.failed.toLocaleString()}</td>
                   </tr>
                 ))}
               </tbody>
@@ -280,13 +295,13 @@ const UsageCard: React.FC<{ baseId: string }> = ({ baseId }) => {
                     aria-label={`${day(d.day)}: ${d.requests} requests, ${d.denied} denied, ${d.failed} errors`}
                   >
                     <div
-                      className={`w-full max-w-[36px] rounded-t-[4px] transition-colors ${hover === i ? 'bg-green-700' : 'bg-green-600'}`}
+                      className={`w-full max-w-14 rounded-t-md transition-colors ${hover === i ? 'bg-brand-700' : 'bg-brand-600'}`}
                       style={{ height: `${d.requests ? Math.max(2, (d.requests / max) * 100) : 0}%` }}
                     />
                   </div>
                 ))}
               </div>
-              <div className="flex gap-[2px] mt-1">
+              <div className="flex gap-[2px] mt-1.5">
                 {data.map((d) => (
                   <div key={d.day.toISOString()} className="flex-1 text-center text-xs text-secondary">
                     {day(d.day)}
@@ -313,10 +328,10 @@ const UsageCard: React.FC<{ baseId: string }> = ({ baseId }) => {
 };
 
 const Stat: React.FC<{ label: string; value: number; hint?: string }> = ({ label, value, hint }) => (
-  <div className="rounded-xl border px-4 py-3">
+  <div className="rounded-xl border px-5 py-4">
     <div className="text-xs text-secondary">{label}</div>
     <div className="text-2xl font-semibold text-primary tabular-nums">{value.toLocaleString()}</div>
-    {hint && <div className="text-xs text-secondary">{hint}</div>}
+    {hint && <div className="mt-0.5 text-xs text-secondary">{hint}</div>}
   </div>
 );
 

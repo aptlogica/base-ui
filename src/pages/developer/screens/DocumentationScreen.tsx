@@ -6,7 +6,7 @@ import React, { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { BookOpen, Download, ExternalLink, FileCode2, FileJson, KeyRound } from 'lucide-react';
 import type { AppAuthStatus } from '../../../types/developer';
-import { Button, Card, CopyButton, Screen, Tabs } from './ui';
+import { Button, Card, CopyButton, Screen, Tabs, buttonClass, linkClass, tableClass } from './ui';
 import UserGuide from './UserGuide';
 
 const API_BASE_URL = (import.meta as any).env?.VITE_API_BASE_URL || window.location.origin;
@@ -30,7 +30,6 @@ const DocumentationScreen: React.FC<{ baseId: string; status: AppAuthStatus }> =
 
   return (
     <Screen
-      wide
       title="Documentation"
       intro={`How to use the Developer section, and the API reference of ${status.base_title}. The reference changes as soon as a table or field changes.`}
       actions={
@@ -38,8 +37,8 @@ const DocumentationScreen: React.FC<{ baseId: string; status: AppAuthStatus }> =
           <Button icon={<FileCode2 className="w-4 h-4" />} onClick={() => navigate(`/workspace/${workspaceId}/base/${baseId}/developer/reference`)}>
             API reference
           </Button>
-          <a href={urls.spec} target="_blank" rel="noreferrer" download={`${status.api.public_id ?? 'base'}-openapi.json`}>
-            <Button icon={<Download className="w-4 h-4" />}>OpenAPI spec</Button>
+          <a href={urls.spec} target="_blank" rel="noreferrer" download={`${status.api.public_id ?? 'base'}-openapi.json`} className={buttonClass()}>
+            <Download className="w-4 h-4" /> OpenAPI spec
           </a>
         </>
       }
@@ -50,7 +49,7 @@ const DocumentationScreen: React.FC<{ baseId: string; status: AppAuthStatus }> =
           <LinkTile icon={<BookOpen className="w-4 h-4 text-blue-600" />} title="ReDoc" hint="Read the reference, three-panel" href={urls.redoc} />
           <LinkTile icon={<FileJson className="w-4 h-4 text-amber-600" />} title="openapi.json" hint="OpenAPI 3, for code generators" href={urls.spec} />
         </div>
-        <div className="mt-4 flex items-center gap-2 rounded-xl border bg-gray-50 px-3 py-2">
+        <div className="mt-4 flex items-center gap-2 rounded-xl border bg-gray-50 pl-4 pr-2 py-2">
           <span className="text-xs font-semibold uppercase tracking-wide text-gray-500">Base URL</span>
           <code className="flex-1 break-all text-sm text-gray-900">{urls.base}</code>
           <CopyButton text={urls.base} label="Copy base URL" />
@@ -78,7 +77,7 @@ const DocumentationScreen: React.FC<{ baseId: string; status: AppAuthStatus }> =
 };
 
 const LinkTile: React.FC<{ icon: React.ReactNode; title: string; hint: string; href: string }> = ({ icon, title, hint, href }) => (
-  <a href={href} target="_blank" rel="noreferrer" className="group flex items-start gap-3 rounded-xl border p-3 hover:border-green-600 hover:bg-green-50/40 transition-colors">
+  <a href={href} target="_blank" rel="noreferrer" className="group flex items-start gap-3 rounded-xl border px-4 py-3.5 hover:border-brand-600 hover:bg-brand-600/8 transition-colors">
     <span className="mt-0.5">{icon}</span>
     <span className="flex-1 min-w-0">
       <span className="flex items-center gap-1 text-sm font-medium text-primary">
@@ -92,9 +91,9 @@ const LinkTile: React.FC<{ icon: React.ReactNode; title: string; hint: string; h
 // The docs pages, framed from the API's origin; "Open in new tab" when the frame is too small
 const Embedded: React.FC<{ title: string; src: string }> = ({ title, src }) => (
   <Card className="p-0! overflow-hidden">
-    <div className="flex items-center gap-2 border-b px-4 py-2">
+    <div className="flex items-center gap-2 border-b px-6 py-3">
       <span className="flex-1 text-sm font-medium text-primary">{title}</span>
-      <a href={src} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-sm font-medium text-green-700 hover:underline">
+      <a href={src} target="_blank" rel="noreferrer" className={`inline-flex items-center gap-1 ${linkClass}`}>
         Open in new tab <ExternalLink className="w-3.5 h-3.5" />
       </a>
     </div>
@@ -104,7 +103,7 @@ const Embedded: React.FC<{ title: string; src: string }> = ({ title, src }) => (
 
 const Code: React.FC<{ children: string }> = ({ children }) => (
   <div className="relative">
-    <pre className="overflow-x-auto rounded-xl bg-gray-900 p-4 pr-12 text-[13px] leading-relaxed text-gray-100">
+    <pre className="overflow-x-auto rounded-xl bg-[#181D27] px-5 py-4 pr-12 text-xs leading-[1.8] text-[#EDEDED]">
       <code>{children}</code>
     </pre>
     <span className="absolute right-2 top-2 [&_button]:text-gray-300 [&_button:hover]:bg-gray-800">
@@ -137,7 +136,7 @@ const ERRORS: [string, number, string][] = [
 const Guide: React.FC<{ base: string; publicKey?: string; onKeys: () => void }> = ({ base, publicKey, onKeys }) => {
   const key = publicKey ?? 'pk_live_…';
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-5">
       <Section title="1. Keys and sign-in">
         <p>
           Apps use the <b>public key</b> (<code>pk_</code>): what it can do is limited by Roles & rules, as Anonymous or as the signed-in user.
@@ -213,20 +212,20 @@ curl -X DELETE "${base}/tables/Orders/records/rec_…"`}</Code>
           Errors carry <code>error.code</code>, a message for people and, when useful, <code>details</code>. Every answer has an <code>X-Request-Id</code> header equal to{' '}
           <code>meta.request_id</code>; find it on Logs & usage.
         </p>
-        <table className="w-full text-sm">
+        <table className={tableClass}>
           <thead>
-            <tr className="text-left text-xs uppercase tracking-wide text-gray-500">
-              <th className="py-1.5 font-semibold">Code</th>
-              <th className="py-1.5 font-semibold">HTTP</th>
-              <th className="py-1.5 font-semibold">When</th>
+            <tr>
+              <th>Code</th>
+              <th>HTTP</th>
+              <th>When</th>
             </tr>
           </thead>
           <tbody>
             {ERRORS.map(([code, http, when]) => (
-              <tr key={code} className="border-t">
-                <td className="py-1.5 font-mono text-xs">{code}</td>
-                <td className="py-1.5 tabular-nums">{http}</td>
-                <td className="py-1.5 text-secondary">{when}</td>
+              <tr key={code}>
+                <td className="font-mono text-xs">{code}</td>
+                <td className="tabular-nums">{http}</td>
+                <td className="text-secondary">{when}</td>
               </tr>
             ))}
           </tbody>
