@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - Initial open-source hygiene files added.
 
 ### Changed
+- API reference: the Tables group is gone; its three read endpoints are in Manage tables and Manage columns.
 - The "Development only" notes about unchecked API keys are gone: the server now checks every base API request. API keys opens as soon as the base API is on, also without app login, because every request needs a key.
 - The Developer section opens as a large popup over the current page instead of a full page. The breadcrumb, the back buttons and the back arrow in API reference are gone; close it with X or Escape to return to the page behind. URLs are unchanged, and a direct link shows the popup over the workspace's home page.
 - One Developer entry per base: the "Base API" menu item and popup (`BaseApiModal`) are removed. Their content moved into the Developer page: base address, docs links and the Base management switch into Overview, the docs into API reference, the logs into Request log. The `</>` button in the base header opens the Developer page and is shown to owners and co-owners.

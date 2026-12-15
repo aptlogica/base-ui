@@ -1537,21 +1537,23 @@ const DELETE_RECORDS: DocEndpoint = {
   ],
 };
 
+// Reading tables and columns is listed with the calls that change them
+const SCHEMA_READS: Record<string, DocEndpoint[]> = {
+  'manage-tables': [LIST_TABLES, GET_TABLE],
+  'manage-columns': [LIST_COLUMNS],
+};
+
 export const ENDPOINT_GROUPS: DocGroup[] = [
   LOGIN_GROUP,
-  { id: 'tables', title: 'Tables', endpoints: [LIST_TABLES, GET_TABLE, LIST_COLUMNS] },
   { id: 'records', title: 'Records', endpoints: [LIST_RECORDS, QUERY_RECORDS, QUERY_RECORDS_WITH_QUERY, AGGREGATE_RECORDS, GET_RECORD, CREATE_RECORDS, UPDATE_RECORDS, DELETE_RECORDS] },
-  // Base management: create, change and delete tables, columns, constraints and the primary key (off by default)
-  ...MANAGEMENT_GROUPS,
+  // Base management: read, create, change and delete tables, columns, constraints and the primary key (off by default)
+  ...MANAGEMENT_GROUPS.map((group) => ({ ...group, endpoints: [...(SCHEMA_READS[group.id] ?? []), ...group.endpoints] })),
 ];
 
 // ---- Reference ----
 
 export const ENDPOINT_SUMMARY: { method: HttpMethod; path: string; does: string }[] = [
   ...LOGIN_SUMMARY,
-  { method: 'GET', path: '/tables', does: 'List tables' },
-  { method: 'GET', path: '/tables/{table}', does: 'Get a table and its fields' },
-  { method: 'GET', path: '/tables/{table}/columns', does: 'Get a table\'s columns: database types, primary key and constraints' },
   { method: 'GET', path: '/tables/{table}/records', does: 'List records' },
   { method: 'POST', path: '/tables/{table}/records/query', does: 'Find records with or / not filters' },
   { method: 'QUERY', path: '/tables/{table}/records/query', does: 'The same as POST, with the HTTP QUERY method' },
@@ -1562,6 +1564,9 @@ export const ENDPOINT_SUMMARY: { method: HttpMethod; path: string; does: string 
   { method: 'PATCH', path: '/tables/{table}/records', does: 'Update many records' },
   { method: 'DELETE', path: '/tables/{table}/records/{record}', does: 'Delete a record' },
   { method: 'POST', path: '/tables/{table}/records/delete', does: 'Delete many records' },
+  { method: 'GET', path: '/tables', does: 'List tables' },
+  { method: 'GET', path: '/tables/{table}', does: 'Get a table and its fields' },
+  { method: 'GET', path: '/tables/{table}/columns', does: 'Get a table\'s columns: database types, primary key and constraints' },
   ...MANAGEMENT_SUMMARY,
 ];
 
