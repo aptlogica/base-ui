@@ -7,10 +7,11 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { BookOpen, Download, ExternalLink, FileCode2, FileJson, KeyRound } from 'lucide-react';
 import type { AppAuthStatus } from '../../../types/developer';
 import { Button, Card, CopyButton, Screen, Tabs } from './ui';
+import UserGuide from './UserGuide';
 
 const API_BASE_URL = (import.meta as any).env?.VITE_API_BASE_URL || window.location.origin;
 
-type Tab = 'guide' | 'swagger' | 'redoc';
+type Tab = 'user' | 'guide' | 'swagger' | 'redoc';
 
 // The base API serves its own docs, generated from the base's tables and fields (sereni-base
 // internal/platform/docs_page.go): /docs is Swagger UI, /redoc is ReDoc, /openapi.json is the spec.
@@ -19,9 +20,10 @@ export const docsUrls = (status: AppAuthStatus) => {
   return { base, swagger: `${base}/docs`, redoc: `${base}/redoc`, spec: `${base}/openapi.json` };
 };
 
-// Developer › Documentation: the API reference of this base (Swagger UI and ReDoc) and a short guide
+// Developer › Documentation: a plain-language user guide, a short guide for developers and the API reference of
+// this base (Swagger UI and ReDoc)
 const DocumentationScreen: React.FC<{ baseId: string; status: AppAuthStatus }> = ({ baseId, status }) => {
-  const [tab, setTab] = useState<Tab>('guide');
+  const [tab, setTab] = useState<Tab>('user');
   const urls = docsUrls(status);
   const navigate = useNavigate();
   const { workspaceId } = useParams();
@@ -30,7 +32,7 @@ const DocumentationScreen: React.FC<{ baseId: string; status: AppAuthStatus }> =
     <Screen
       wide
       title="Documentation"
-      intro={`The API reference of ${status.base_title}, generated from its tables and fields. It changes as soon as a table or field changes.`}
+      intro={`How to use the Developer section, and the API reference of ${status.base_title}. The reference changes as soon as a table or field changes.`}
       actions={
         <>
           <Button icon={<FileCode2 className="w-4 h-4" />} onClick={() => navigate(`/workspace/${workspaceId}/base/${baseId}/developer/reference`)}>
@@ -57,7 +59,8 @@ const DocumentationScreen: React.FC<{ baseId: string; status: AppAuthStatus }> =
 
       <Tabs<Tab>
         tabs={[
-          { key: 'guide', label: 'Guide' },
+          { key: 'user', label: 'User guide' },
+          { key: 'guide', label: 'Developer guide' },
           { key: 'swagger', label: 'Swagger UI' },
           { key: 'redoc', label: 'ReDoc' },
         ]}
@@ -65,8 +68,11 @@ const DocumentationScreen: React.FC<{ baseId: string; status: AppAuthStatus }> =
         onChange={setTab}
       />
 
+      {tab === 'user' && (
+        <UserGuide appLoginOn={status.state === 'on'} onOpen={(s) => navigate(`/workspace/${workspaceId}/base/${baseId}/developer/${s}`)} />
+      )}
       {tab === 'guide' && <Guide base={urls.base} publicKey={status.public_key} onKeys={() => navigate(`/workspace/${workspaceId}/base/${baseId}/developer/keys`)} />}
-      {tab !== 'guide' && <Embedded title={tab === 'swagger' ? 'Swagger UI' : 'ReDoc'} src={tab === 'swagger' ? urls.swagger : urls.redoc} />}
+      {(tab === 'swagger' || tab === 'redoc') && <Embedded title={tab === 'swagger' ? 'Swagger UI' : 'ReDoc'} src={tab === 'swagger' ? urls.swagger : urls.redoc} />}
     </Screen>
   );
 };

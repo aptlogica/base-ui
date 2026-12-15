@@ -18,6 +18,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - API docs page: record ids are described as opaque strings (`rec_…` with the default key, the row key otherwise).
 
 ### Added
+- Developer › Documentation: a User guide tab that explains every Developer feature in plain language, with steps, examples and common questions. The former Guide tab is now Developer guide.
 - API reference: App login (sign up, log in, refresh, log out, userinfo, sign-up fields, password reset, email verification) and how API keys and user tokens work. Every example sends `X-Api-Key`, and the error list has the key, login and access codes.
 - Developer section of a base at `/workspace/:workspaceId/base/:baseId/developer/:screen?`, a full page outside the Layout like Table settings. Owners and co-owners only. Header with breadcrumb, API on/off pill and "Back to <base>"; grouped left menu (Get started, Users & access, Monitor, Files). Every screen except Overview stays locked until the API is on.
 - Developer › Overview: turn the base API on with app login (SERENI-AUTH). Shows the off, turning-on, failed ("Try again") and on states; the base's `bs_` ID with copy; Turn off with confirmation; the setup checklist (5 steps, "Sync now" for pending access rules); "Check before going live" warnings; and a "Connect your app" snippet. Calls sereni-base `GET/POST/DELETE /base/{id}/app-auth` and `POST /base/{id}/app-auth/sync`.

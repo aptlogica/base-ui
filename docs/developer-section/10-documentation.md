@@ -7,6 +7,8 @@ UI code flow of the Documentation screen (Get started › Documentation). Backen
 | File | Role |
 |---|---|
 | `src/pages/developer/screens/DocumentationScreen.tsx` | The screen; exports `docsUrls(status)` |
+| `src/pages/developer/screens/UserGuide.tsx` | The User guide tab: topic list, one topic at a time, "Open this screen" |
+| `src/pages/developer/screens/userGuideContent.ts` | Its text, for people who don't write code. Update a topic when its screen changes |
 | `src/pages/developer/DeveloperPage.tsx` | Menu item `docs` ("Documentation", book icon) after API keys; `ScreenFor` case |
 | `src/types/developer.ts` | `DeveloperScreen` gains `docs` |
 
@@ -30,7 +32,9 @@ DocumentationScreen(status)
 ├─ three link tiles (Swagger UI, ReDoc, openapi.json), each in a new tab
 ├─ Base URL with copy
 └─ Tabs
-   ├─ Guide: keys and sign-in (SDK snippet with the base's public key; the key header, and the App login calls), find tables and fields, read, write (Idempotency-Key), errors table.
+   ├─ User guide (opens first): every Developer feature in plain language, with steps, examples and common questions.
+   │  "Open this screen" is disabled for screens that need app login while it is off
+   ├─ Developer guide: keys and sign-in (SDK snippet with the base's public key; the key header, and the App login calls), find tables and fields, read, write (Idempotency-Key), errors table.
    │  Text and examples follow sereni-base docs/api-platform/README.md
    ├─ Swagger UI: <iframe src=<base>/docs> + "Open in new tab"
    └─ ReDoc: <iframe src=<base>/redoc> + "Open in new tab"
