@@ -338,10 +338,10 @@ describe('DeveloperLogs', () => {
     expect(screen.getByText(/Turn on the API in Overview/)).toBeInTheDocument();
   });
 
-  it('keeps the usage section, without numbers, until API keys exist', () => {
+  it('keeps the usage section, without numbers', () => {
     render(<DeveloperLogs baseId="base-1" />);
 
     expect(screen.getByRole('heading', { name: 'Usage by key, last 7 days' })).toBeInTheDocument();
-    expect(screen.getByText(/once API keys are available/)).toBeInTheDocument();
+    expect(screen.getByText(/not shown here yet/)).toBeInTheDocument();
   });
 });

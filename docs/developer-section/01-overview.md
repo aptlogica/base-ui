@@ -6,16 +6,17 @@ This is the UI code flow for screen 1 of the Developer section. For the backend 
 
 | From | How |
 |---|---|
-| Base header `</>` button (`HeaderMembers`) | Owners and co-owners; navigates to the Developer page. It replaces the former Base API popup, see [11-base-api-reference-requests.md](11-base-api-reference-requests.md) |
+| Base header `</>` button (`HeaderMembers`) | Owners and co-owners; opens the Developer popup. It replaces the former Base API popup, see [11-base-api-reference-requests.md](11-base-api-reference-requests.md) |
 | Base menu (⋮) on the home page and in the breadcrumb | "Developer" item. `BaseMenuWrapper` shows it when `useWorkspaceAccess(base.workspace_id).isAdmin` is true (owner or co-owner) and navigates to `/workspace/:ws/base/:base/developer` |
-| URL | `/workspace/:workspaceId/base/:baseId/developer/:screen?`. `screen` is one of `overview`, `keys`, `docs`, `reference`, `login`, `rules`, `users`, `test`, `logs`, `requests`, `storage`; anything else shows `overview` |
+| URL | `/workspace/:workspaceId/base/:baseId/developer/:screen?`. `screen` is one of `overview`, `keys`, `docs`, `reference`, `login`, `rules`, `users`, `test`, `logs`, `requests`, `storage`; anything else shows `overview`. On a direct link or a reload, the workspace's home page is behind the popup |
 
 ## Files
 
 | File | Role |
 |---|---|
-| `src/App.tsx` | The route, wrapped in `PrivateRoute` and kept outside the `Layout` (no sidebar), like Table settings |
-| `src/pages/developer/DeveloperPage.tsx` | The shell: header (breadcrumb, API pill, back button), grouped left menu, access check, and screen switch |
+| `src/App.tsx` | Renders the page behind, and the Developer route (in `PrivateRoute`) as a popup over it |
+| `src/hooks/useDeveloperPopup.ts` | Whether the popup is open, which page is behind it, and `close`, which returns to that page |
+| `src/pages/developer/DeveloperPage.tsx` | The large popup: header (base name, API pills, close button), grouped left menu, access check, and screen switch |
 | `src/pages/developer/screens/OverviewScreen.tsx` | Screen 1 |
 | `src/pages/developer/screens/*Screen.tsx` | Screens 2 to 8 and Documentation, see `02-…` to `10-…` in this folder |
 | `src/hooks/useDeveloper.ts` | react-query hooks: `useAppAuthStatus`, `useEnableAppAuth`, `useDisableAppAuth`, `useSyncAppAuth` |
@@ -29,11 +30,11 @@ This is the UI code flow for screen 1 of the Developer section. For the backend 
 ```
 DeveloperPage
 ├─ effect: updateClientWorkspaceAndBase(ws, base) and the navigation store
-│  (the page is outside the Layout, so it sets these itself; also on reload)
+│  (kept on this base while open; the page behind gets its own selection back on close)
 ├─ access: useWorkspaces() loaded and useWorkspaceAccess(ws).isAdmin
 │     not owner or co-owner, or the server answers 403 → "Only owners and co-owners"
 ├─ useAppAuthStatus(baseId) → GET /api/v1/base/{id}/app-auth → AppAuthStatus
-├─ header: workspace / base / Developer, API on|off pill, Back to <base>
+├─ header: Developer and the base name, API on|off pills, close (X or Escape)
 ├─ menu: Overview is always enabled; the other items are disabled (lock icon) until state = on
 └─ main: ScreenFor(screen): OverviewScreen until the API is on, then the screen of the URL
 

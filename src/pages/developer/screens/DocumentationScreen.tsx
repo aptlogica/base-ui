@@ -115,7 +115,9 @@ const Section: React.FC<{ title: string; children: React.ReactNode }> = ({ title
 
 const ERRORS: [string, number, string][] = [
   ['bad_request', 400, 'Malformed JSON or a bad query parameter'],
-  ['forbidden', 403, 'The key or the user’s roles don’t allow it (with the request check)'],
+  ['unauthorized', 401, 'No API key, or one that isn’t valid for this base'],
+  ['invalid_token', 401, 'The user’s access token is wrong or expired; refresh it'],
+  ['forbidden', 403, 'The key or the user’s roles don’t allow it'],
   ['not_found', 404, 'Base, table, field or record doesn’t exist, or the API is off'],
   ['ambiguous_name', 409, 'A name matches more than one table or field; use its ID'],
   ['conflict', 409, 'Idempotency key reused with another body, or still running'],
@@ -135,10 +137,20 @@ const Guide: React.FC<{ base: string; publicKey?: string; onKeys: () => void }> 
           Apps use the <b>public key</b> (<code>pk_</code>): what it can do is limited by Roles & rules, as Anonymous or as the signed-in user.
           Servers use a <b>secret key</b> (<code>sk_</code>), which is not limited by rules. Keep secret keys out of apps.
         </p>
-        <p className="rounded-xl bg-amber-50 px-3 py-2 text-amber-800">
-          Keys and rules are checked on every request once the request check ships. Until then the base API answers without a key, and only on servers
-          run with <code>PUBLIC_API_OPEN_ACCESS=true</code> (never in production).
+        <p>
+          Send the key in <code>X-Api-Key</code> with every request. To act as a user of your app, log them in and also send their{' '}
+          <code>access_token</code>. The other examples leave the key out to stay short.
         </p>
+        <Code>{`curl "${base}/tables" -H "X-Api-Key: ${key}"
+
+# App login: sign up, log in, then send the user's token
+curl -X POST "${base}/auth/signup" -H "X-Api-Key: ${key}" \\
+  -H "Content-Type: application/json" -d '{"email": "asha@example.com", "password": "…"}'
+curl -X POST "${base}/auth/login" -H "X-Api-Key: ${key}" \\
+  -H "Content-Type: application/json" -d '{"email": "asha@example.com", "password": "…"}'
+curl "${base}/tables/Orders/records" -H "X-Api-Key: ${key}" -H "Authorization: Bearer <access_token>"
+curl -X POST "${base}/auth/logout" -H "X-Api-Key: ${key}" \\
+  -H "Content-Type: application/json" -d '{"refresh_token": "…"}'`}</Code>
         <div>
           <Button icon={<KeyRound className="w-4 h-4" />} onClick={onKeys}>
             Manage keys

@@ -8,13 +8,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - Initial open-source hygiene files added.
 
 ### Changed
+- The "Development only" notes about unchecked API keys are gone: the server now checks every base API request. API keys opens as soon as the base API is on, also without app login, because every request needs a key.
+- The Developer section opens as a large popup over the current page instead of a full page. The breadcrumb, the back buttons and the back arrow in API reference are gone; close it with X or Escape to return to the page behind. URLs are unchanged, and a direct link shows the popup over the workspace's home page.
 - One Developer entry per base: the "Base API" menu item and popup (`BaseApiModal`) are removed. Their content moved into the Developer page: base address, docs links and the Base management switch into Overview, the docs into API reference, the logs into Request log. The `</>` button in the base header opens the Developer page and is shown to owners and co-owners.
-- Developer menu locks by what each screen needs. Documentation, API reference and both logs need only the base API; keys, login settings, rules, app users, Test as user and Storage need app login. So a base whose API is on works without SERENI-AUTH, and Overview can turn on the base API alone ("Turn on base API only") when SERENI-AUTH is not configured. The header shows separate API and App login pills.
+- Developer menu locks by what each screen needs. Documentation, API reference, API keys and both logs need only the base API; login settings, rules, app users, Test as user and Storage need app login. So a base whose API is on works without SERENI-AUTH, and Overview can turn on the base API alone ("Turn on base API only") when SERENI-AUTH is not configured. The header shows separate API and App login pills.
 - Data rows are identified by the `row_key` the backend returns (`src/utils/rowIdentity.ts`), not by a column named `id`; row ids sent to the API are strings, and selection follows a row whose key value was edited.
 - A column named `id` can be deleted from the grid and form view unless it is part of the table's primary key; only primary key columns are protected, and only the backend `system` flag marks a column as a system column.
 - API docs page: record ids are described as opaque strings (`rec_…` with the default key, the row key otherwise).
 
 ### Added
+- API reference: App login (sign up, log in, refresh, log out, userinfo, sign-up fields, password reset, email verification) and how API keys and user tokens work. Every example sends `X-Api-Key`, and the error list has the key, login and access codes.
 - Developer section of a base at `/workspace/:workspaceId/base/:baseId/developer/:screen?`, a full page outside the Layout like Table settings. Owners and co-owners only. Header with breadcrumb, API on/off pill and "Back to <base>"; grouped left menu (Get started, Users & access, Monitor, Files). Every screen except Overview stays locked until the API is on.
 - Developer › Overview: turn the base API on with app login (SERENI-AUTH). Shows the off, turning-on, failed ("Try again") and on states; the base's `bs_` ID with copy; Turn off with confirmation; the setup checklist (5 steps, "Sync now" for pending access rules); "Check before going live" warnings; and a "Connect your app" snippet. Calls sereni-base `GET/POST/DELETE /base/{id}/app-auth` and `POST /base/{id}/app-auth/sync`.
 - "Developer" item in the base menu (home page and breadcrumb) for owners and co-owners.

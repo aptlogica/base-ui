@@ -51,7 +51,8 @@ const BaseMenuWrapper: React.FC<{
   onEdit: (base: Base) => void;
   onAddMembers: (base: Base) => void;
   onDelete: (base: Base) => void;
-}> = ({ base, onEdit, onAddMembers, onDelete }) => {
+  onDeveloperOpened: () => void;
+}> = ({ base, onEdit, onAddMembers, onDelete, onDeveloperOpened }) => {
   const { exportBase, exportProgressModal } = useBaseExport();
   const { canUpdateBase: canUpdateBaseFromWorkspace, canDeleteBase: canDeleteBaseFromWorkspace, canAssignUsers, isAdmin } = useWorkspaceAccess(base.workspace_id);
   const navigate = useNavigate();
@@ -63,7 +64,11 @@ const BaseMenuWrapper: React.FC<{
   const canAddMembers = canAssignUsers() || canManageBaseMembers();
   // Developer section (API, app login, access rules): owners and co-owners of the workspace
   const canOpenDeveloper = isAdmin;
-  const openDeveloper = (b: Base) => void navigate(`/workspace/${b.workspace_id}/base/${b.id}/developer`);
+  // It is a popup over this page, so the dropdown has to be closed
+  const openDeveloper = (b: Base) => {
+    onDeveloperOpened();
+    void navigate(`/workspace/${b.workspace_id}/base/${b.id}/developer`);
+  };
   const hasAnyAction = canEdit || canDelete || canAddMembers || canOpenDeveloper;
 
   // Don't render menu if no actions are available
@@ -751,6 +756,7 @@ const Breadcrumb: React.FC = () => {
                                       onEdit={handleEditBase}
                                       onAddMembers={handleAddMembers}
                                       onDelete={handleDeleteBase}
+                                      onDeveloperOpened={() => setOpenDropdown(null)}
                                     />
                                   )}
                                 </div>

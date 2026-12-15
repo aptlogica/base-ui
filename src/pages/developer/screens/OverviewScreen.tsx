@@ -373,7 +373,7 @@ const BaseApiCard: React.FC<{ baseId: string; status: AppAuthStatus }> = ({ base
 
   const rows: { label: string; value: string; copy: string }[] = [
     { label: 'Base URL', value: baseUrl, copy: 'Copy base URL' },
-    { label: 'Try it', value: `curl ${baseUrl}/tables`, copy: 'Copy request' },
+    { label: 'Try it', value: `curl ${baseUrl}/tables -H "X-Api-Key: ${status.public_key ?? 'YOUR_API_KEY'}"`, copy: 'Copy request' },
   ];
 
   return (
@@ -427,14 +427,6 @@ const BaseApiCard: React.FC<{ baseId: string; status: AppAuthStatus }> = ({ base
           <Switch checked={managementOn} onToggle={() => void toggleManagement()} label="Base management API" disabled={!api} busy={update.isPending} />
         </div>
       </dl>
-
-      <div role="note" className="flex items-start gap-3 rounded-xl bg-[#FFFAEB] px-4 py-3.5 text-sm text-[#93370D] leading-normal">
-        <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
-        <span>
-          Development only: until the request check ships, API keys are not checked, so anyone with this URL can read and change this
-          base’s data. The API answers only on servers started with <code className="font-mono text-[13px]">PUBLIC_API_OPEN_ACCESS=true</code>.
-        </span>
-      </div>
     </Card>
   );
 };

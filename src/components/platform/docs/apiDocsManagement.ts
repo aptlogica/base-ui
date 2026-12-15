@@ -3622,7 +3622,7 @@ export const MANAGEMENT_ERROR_CODES: {
   {
     code: 'unavailable',
     status: 503,
-    when: 'Another schema change on this base is still running; try again after Retry-After',
+    when: 'Another schema change on this base is still running, or keys and logins can\'t be checked right now; try again after Retry-After, or in a moment',
   },
 ];
 

@@ -35,6 +35,7 @@ import AdministratorPage from './pages/AdministratorPage';
 import NotFoundPage from './pages/NotFoundPage';
 import TableSettingsPage from './pages/TableSettingsPage';
 import DeveloperPage from './pages/developer/DeveloperPage';
+import { DEVELOPER_ROUTE, useDeveloperPopup } from './hooks/useDeveloperPopup';
 import ApiDocsPage from './pages/ApiDocsPage';
 import { useClientHeaders } from './hooks/useClientHeaders';
 import { RouteContextProvider } from './contexts/RouteContext';
@@ -348,6 +349,7 @@ const TableViewRouteWrapper: React.FC = () => {
 const AppRoutes = () => {
   const navigate = useNavigate();
   const location = useLocation();
+  const developer = useDeveloperPopup();
 
   // Listen for auth_token_expired event and navigate using React Router (prevents page refresh)
   useEffect(() => {
@@ -365,43 +367,46 @@ const AppRoutes = () => {
   }, [navigate, location.pathname]);
 
   return (
-    <Routes>
-      <Route path="/login" element={<LoginPage />} />
-      <Route path="/forgot-password" element={<ForgotPasswordPage />} />
-      <Route path="/reset-password" element={<ResetPasswordPage />} />
-      <Route path="/reset-password/:token" element={<ResetPasswordPage />} />
-      {/* Table settings: a full page of its own, outside the Layout (no sidebar or table view) */}
-      <Route
-        path="/workspace/:workspaceId/base/:baseId/table/:tableId/settings/:section?"
-        element={<PrivateRoute><TableSettingsPage /></PrivateRoute>}
-      />
-      {/* Developer section of a base (API, app login, access rules): a full page, owners and co-owners only */}
-      <Route
-        path="/workspace/:workspaceId/base/:baseId/developer/:screen?"
-        element={<PrivateRoute><DeveloperPage /></PrivateRoute>}
-      />
-      {/* Base API docs on a page of their own, for direct links; also Developer › API reference */}
-      <Route path="/base/:baseId/developer/api-docs" element={<PrivateRoute><ApiDocsPage /></PrivateRoute>} />
-      <Route element={<PrivateRoute><Layout /></PrivateRoute>}>
-        <Route path="/" element={<Navigate to="/workspace" replace />} />
-        <Route path="/workspace" element={<ExtensionPoint id="page:homepage" />} /> {/* Handles /workspace when no workspaceId - NavigationResolver will redirect to first workspace */}
-        <Route path="/workspace/:workspaceId" element={<ExtensionPoint id="page:homepage" />} />
+    <>
+      <Routes location={developer.pageBehind}>
+        <Route path="/login" element={<LoginPage />} />
+        <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+        <Route path="/reset-password" element={<ResetPasswordPage />} />
+        <Route path="/reset-password/:token" element={<ResetPasswordPage />} />
+        {/* Table settings: a full page of its own, outside the Layout (no sidebar or table view) */}
         <Route
-          path="/workspace/:workspaceId/administrator"
-          element={
-            <PrivateRoute>
-              <AccessLevelRoute>
-                <AdministratorPage />
-              </AccessLevelRoute>
-            </PrivateRoute>
-          }
+          path="/workspace/:workspaceId/base/:baseId/table/:tableId/settings/:section?"
+          element={<PrivateRoute><TableSettingsPage /></PrivateRoute>}
         />
-        {/* Table view route with workspace context */}
-        <Route path="/workspace/:workspaceId/base/:baseId/table/:tableId/:viewId" element={<TableGuard><TableViewRouteWrapper /></TableGuard>} />
-        {/* Fallback: 404 page for unmatched routes */}
-        <Route path="*" element={<NotFoundPage />} />
-      </Route>
-    </Routes>
+        {/* Base API docs on a page of their own, for direct links; also Developer › API reference */}
+        <Route path="/base/:baseId/developer/api-docs" element={<PrivateRoute><ApiDocsPage /></PrivateRoute>} />
+        <Route element={<PrivateRoute><Layout /></PrivateRoute>}>
+          <Route path="/" element={<Navigate to="/workspace" replace />} />
+          <Route path="/workspace" element={<ExtensionPoint id="page:homepage" />} /> {/* Handles /workspace when no workspaceId - NavigationResolver will redirect to first workspace */}
+          <Route path="/workspace/:workspaceId" element={<ExtensionPoint id="page:homepage" />} />
+          <Route
+            path="/workspace/:workspaceId/administrator"
+            element={
+              <PrivateRoute>
+                <AccessLevelRoute>
+                  <AdministratorPage />
+                </AccessLevelRoute>
+              </PrivateRoute>
+            }
+          />
+          {/* Table view route with workspace context */}
+          <Route path="/workspace/:workspaceId/base/:baseId/table/:tableId/:viewId" element={<TableGuard><TableViewRouteWrapper /></TableGuard>} />
+          {/* Fallback: 404 page for unmatched routes */}
+          <Route path="*" element={<NotFoundPage />} />
+        </Route>
+      </Routes>
+      {/* Developer section of a base (API, app login, access rules): a popup over the page it was opened from, owners and co-owners only */}
+      {developer.isOpen && (
+        <Routes>
+          <Route path={DEVELOPER_ROUTE} element={<PrivateRoute><DeveloperPage onClose={developer.close} /></PrivateRoute>} />
+        </Routes>
+      )}
+    </>
   );
 };
 

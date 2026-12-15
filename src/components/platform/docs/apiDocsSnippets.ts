@@ -10,11 +10,13 @@ const STATUS_TEXT: Record<number, string> = {
   200: 'OK',
   201: 'Created',
   400: 'Bad Request',
+  401: 'Unauthorized',
   403: 'Forbidden',
   404: 'Not Found',
   409: 'Conflict',
   413: 'Payload Too Large',
   422: 'Unprocessable Entity',
+  423: 'Locked',
   429: 'Too Many Requests',
   500: 'Internal Server Error',
   503: 'Service Unavailable',
@@ -25,7 +27,9 @@ export const statusText = (status: number) => `${status} ${STATUS_TEXT[status] ?
 // Pretty JSON, with every line after the first indented to sit under the line that holds it
 const indentedJson = (value: unknown, indent: string) => JSON.stringify(value, null, 2).replace(/\n/g, `\n${indent}`);
 
+// Every request carries an API key; an example names its own when only one kind works
 const requestHeaders = (example: DocExample): Record<string, string> => ({
+  'X-Api-Key': 'YOUR_API_KEY',
   ...(example.body === undefined ? {} : { 'Content-Type': 'application/json' }),
   ...example.headers,
 });

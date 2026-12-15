@@ -2,10 +2,9 @@
 // SPDX-License-Identifier: MIT
 // Websites: https://www.aptlogica.com | https://www.serenibase.com
 // Support: support@aptlogica.com | support@serenibase.com
-import React, { useEffect, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import React, { useEffect, useRef, useState } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
 import {
-  ArrowLeft,
   Code2,
   LayoutDashboard,
   KeyRound,
@@ -19,6 +18,7 @@ import {
   BookOpen,
   FileCode2,
   ScrollText,
+  X,
 } from 'lucide-react';
 import { updateClientWorkspaceAndBase } from '../../service/clientService';
 import { useNavigationStore } from '../../stores/navigationStore';
@@ -78,8 +78,8 @@ const MENU: { title: string; items: MenuItem[] }[] = [
 
 const ALL_ITEMS = MENU.flatMap((g) => g.items);
 
-// What a screen needs before it opens. The base API (bs_ address, docs, logs; shown and turned on in Overview) works on its own;
-// keys, login, rules, users, test and storage need app login, which needs SERENI-AUTH on the server.
+// What a screen needs before it opens. The base API (bs_ address, keys, docs, logs; shown and turned on in Overview) works on its own;
+// login, rules, users, test and storage need app login, which needs SERENI-AUTH on the server.
 type Needs = 'nothing' | 'base_api' | 'app_login';
 const NEEDS: Record<DeveloperScreen, Needs> = {
   overview: 'nothing',
@@ -87,7 +87,7 @@ const NEEDS: Record<DeveloperScreen, Needs> = {
   reference: 'base_api',
   logs: 'base_api',
   requests: 'base_api',
-  keys: 'app_login',
+  keys: 'base_api',
   login: 'app_login',
   rules: 'app_login',
   users: 'app_login',
@@ -102,21 +102,56 @@ const LOCK_HINT: Record<Needs, string> = {
 const isScreen = (value?: string): value is DeveloperScreen => ALL_ITEMS.some((i) => i.key === value);
 
 // Developer section of a base: its API, app login and access rules. Owners and co-owners only.
+// A large popup over the page it was opened from (useDeveloperPopup).
 // Route: /workspace/:workspaceId/base/:baseId/developer/:screen?
-const DeveloperPage: React.FC = () => {
+const DeveloperPage: React.FC<{ onClose: () => void }> = ({ onClose }) => {
   const { workspaceId, baseId, screen: screenParam } = useParams();
   const navigate = useNavigate();
+  const popupRef = useRef<HTMLDivElement>(null);
 
-  // Outside the Layout, like Table settings: set the workspace and base for the request headers and the
-  // access checks before the first request
+  // The request headers and access checks read the selected workspace and base, so they must be this base's
+  // before the first request. The page behind can select its own while the popup is open (the home page
+  // clears the base when it loads): take the selection back, and return the page's own on close.
+  const selectedWorkspaceId = useNavigationStore((s) => s.selectedWorkspaceId);
+  const selectedBaseId = useNavigationStore((s) => s.selectedBaseId);
+  const pageSelection = useRef<{ workspace: string | null; base: string | null } | null>(null);
   const [ready, setReady] = useState(false);
   useEffect(() => {
+    const store = useNavigationStore.getState();
+    if (store.selectedWorkspaceId !== workspaceId || store.selectedBaseId !== baseId) {
+      pageSelection.current = { workspace: store.selectedWorkspaceId, base: store.selectedBaseId };
+      store.setWorkspace(workspaceId ?? null);
+      store.setBase(baseId ?? null);
+    }
     updateClientWorkspaceAndBase(workspaceId ?? null, baseId ?? null);
-    const { setWorkspace, setBase } = useNavigationStore.getState();
-    setWorkspace(workspaceId ?? null);
-    setBase(baseId ?? null);
     setReady(true);
-  }, [workspaceId, baseId]);
+  }, [workspaceId, baseId, selectedWorkspaceId, selectedBaseId]);
+  useEffect(
+    () => () => {
+      const previous = pageSelection.current;
+      if (!previous) return;
+      const { setWorkspace, setBase } = useNavigationStore.getState();
+      setWorkspace(previous.workspace);
+      setBase(previous.base);
+      updateClientWorkspaceAndBase(previous.workspace, previous.base);
+    },
+    [],
+  );
+
+  useEffect(() => popupRef.current?.focus(), []);
+
+  // Escape closes the popup, unless a dialog inside it is open or a field has the focus
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented) return;
+      if (popupRef.current?.querySelector('[role="dialog"], .bg-modal-backdrop')) return;
+      if (e.target instanceof Element && e.target.closest('input, textarea, select, [contenteditable="true"]')) return;
+      onClose();
+    };
+    // Capture: runs before an inner dialog's own Escape handler removes that dialog
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [onClose]);
 
   const { isLoading: workspacesLoading } = useWorkspaces();
   const { isAdmin } = useWorkspaceAccess(workspaceId);
@@ -131,119 +166,103 @@ const DeveloperPage: React.FC = () => {
   const isOpen = (s: DeveloperScreen) =>
     NEEDS[s] === 'nothing' || (NEEDS[s] === 'base_api' ? baseApiOn : appLoginOn);
   const shown: DeveloperScreen = isOpen(screen) ? screen : 'overview';
-  const basePath = `/workspace/${workspaceId}/base/${baseId}`;
-  const developerPath = `${basePath}/developer`;
-  const goToBase = () => void navigate(basePath);
+  const developerPath = `/workspace/${workspaceId}/base/${baseId}/developer`;
 
   const forbidden = (!workspacesLoading && !isAdmin) || (error instanceof DeveloperApiError && error.status === 403);
 
-  if (!ready || (allowed && isLoading && !error)) {
-    return (
-      <div className="w-full h-[30vh] flex items-center justify-center">
-        <Loader size={10} />
-      </div>
-    );
-  }
-
-  const baseTitle = status?.base_title || 'Base';
-  const workspaceTitle = status?.workspace_title || 'Workspace';
+  const loading = !ready || (allowed && isLoading && !error);
 
   return (
-    <div className="flex flex-col h-screen w-screen min-w-0 bg-card">
-      {/* Header: breadcrumb, API status, back to the base */}
-      <header className="flex items-center gap-3 px-4 py-3 border-b shrink-0">
-        <button
-          type="button"
-          onClick={goToBase}
-          className="w-8 h-8 rounded-xl hover:bg-gray-100 flex items-center justify-center transition-colors shrink-0"
-          aria-label={`Back to ${baseTitle}`}
-        >
-          <ArrowLeft className="text-(--text-color-tertiary) h-5 w-5" />
-        </button>
-        <div className="w-10 h-10 bg-(--color-bg-brand-primary) rounded-full flex items-center justify-center shrink-0">
-          <Code2 className="text-green-600 h-5 w-5" />
-        </div>
-        <nav aria-label="Breadcrumb" className="min-w-0 flex items-center gap-1.5 text-sm text-secondary">
-          <Link to={`/workspace/${workspaceId}`} className="truncate hover:text-primary">
-            {workspaceTitle}
-          </Link>
-          <span aria-hidden>/</span>
-          <Link to={basePath} className="truncate hover:text-primary">
-            {baseTitle}
-          </Link>
-          <span aria-hidden>/</span>
-          <Link to={developerPath} className="font-semibold text-primary truncate">
-            Developer
-          </Link>
-        </nav>
-        {status && !forbidden && (
-          <>
-            <StatusPill on={baseApiOn} label={baseApiOn ? 'API on' : 'API off'} />
-            {baseApiOn && <StatusPill on={appLoginOn} label={appLoginOn ? 'App login on' : 'App login off'} />}
-          </>
-        )}
-        <div className="ml-auto">
+    <div className="bg-modal-backdrop z-1000!">
+      <div
+        ref={popupRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="developer-title"
+        tabIndex={-1}
+        className="relative flex flex-col w-full max-w-[1600px] h-[94vh] min-w-0 bg-card border rounded-xl shadow-2xl overflow-hidden outline-none"
+      >
+        {/* Header: base name, API status, close */}
+        <header className="flex items-center gap-3 px-4 py-3 border-b shrink-0">
+          <div className="w-10 h-10 bg-(--color-bg-brand-primary) rounded-full flex items-center justify-center shrink-0">
+            <Code2 className="text-green-600 h-5 w-5" />
+          </div>
+          <div className="min-w-0">
+            <h1 id="developer-title" className="text-lg font-semibold text-primary truncate">Developer</h1>
+            {status?.base_title && <p className="text-sm text-secondary truncate">{status.base_title}</p>}
+          </div>
+          {status && !forbidden && (
+            <>
+              <StatusPill on={baseApiOn} label={baseApiOn ? 'API on' : 'API off'} />
+              {baseApiOn && <StatusPill on={appLoginOn} label={appLoginOn ? 'App login on' : 'App login off'} />}
+            </>
+          )}
           <button
             type="button"
-            onClick={goToBase}
-            className="px-3 py-1.5 rounded-lg border text-sm font-medium text-gray-700 hover:bg-gray-50"
+            onClick={onClose}
+            className="ml-auto w-8 h-8 rounded-xl hover:bg-gray-100 flex items-center justify-center transition-colors shrink-0"
+            aria-label="Close"
           >
-            Back to {baseTitle}
+            <X className="text-(--text-color-tertiary) h-5 w-5" />
           </button>
-        </div>
-      </header>
+        </header>
 
-      {forbidden ? (
-        <NoAccess onBack={goToBase} />
-      ) : (
-        <div className="flex-1 min-h-0 flex">
-          {/* Left menu. Locked screens show why (NEEDS). */}
-          <nav className="flex flex-col w-[232px] shrink-0 border-r bg-gray-50 p-2 gap-y-3 overflow-y-auto" aria-label="Developer sections">
-            {MENU.map((group) => (
-              <div key={group.title} className="flex flex-col gap-y-0.5">
-                <div className="px-3 pt-1 pb-1 text-[11px] font-semibold uppercase tracking-wide text-gray-500">{group.title}</div>
-                {group.items.map(({ key, label, icon: Icon }) => {
-                  const isActive = screen === key;
-                  const disabled = !isOpen(key);
-                  return (
-                    <button
-                      key={key}
-                      type="button"
-                      disabled={disabled}
-                      title={disabled ? LOCK_HINT[NEEDS[key]] : undefined}
-                      onClick={() => navigate(`${developerPath}/${key}`)}
-                      aria-current={isActive ? 'page' : undefined}
-                      className={`relative w-full flex items-center gap-2 px-3 py-2 rounded-xl text-sm text-left transition-colors duration-200 ${
-                        isActive
-                          ? 'bg-card shadow-xs font-medium text-primary'
-                          : disabled
-                            ? 'text-gray-400 cursor-not-allowed'
-                            : 'text-gray-700 hover:bg-gray-100'
-                      }`}
-                    >
-                      {isActive && <span className="absolute left-0 top-2 bottom-2 w-1 rounded-full bg-green-600" />}
-                      <Icon className={`w-4 h-4 shrink-0 ${disabled ? 'text-gray-300' : 'text-gray-500'}`} />
-                      <span className="flex-1 truncate">{label}</span>
-                      {disabled && <Lock className="w-3.5 h-3.5 text-gray-300" />}
-                    </button>
-                  );
-                })}
-              </div>
-            ))}
-          </nav>
+        {loading ? (
+          <div className="flex-1 flex items-center justify-center">
+            <Loader size={10} />
+          </div>
+        ) : forbidden ? (
+          <NoAccess onClose={onClose} />
+        ) : (
+          <div className="flex-1 min-h-0 flex">
+            {/* Left menu. Locked screens show why (NEEDS). */}
+            <nav className="flex flex-col w-[232px] shrink-0 border-r bg-gray-50 p-2 gap-y-3 overflow-y-auto" aria-label="Developer sections">
+              {MENU.map((group) => (
+                <div key={group.title} className="flex flex-col gap-y-0.5">
+                  <div className="px-3 pt-1 pb-1 text-[11px] font-semibold uppercase tracking-wide text-gray-500">{group.title}</div>
+                  {group.items.map(({ key, label, icon: Icon }) => {
+                    const isActive = screen === key;
+                    const disabled = !isOpen(key);
+                    return (
+                      <button
+                        key={key}
+                        type="button"
+                        disabled={disabled}
+                        title={disabled ? LOCK_HINT[NEEDS[key]] : undefined}
+                        onClick={() => navigate(`${developerPath}/${key}`)}
+                        aria-current={isActive ? 'page' : undefined}
+                        className={`relative w-full flex items-center gap-2 px-3 py-2 rounded-xl text-sm text-left transition-colors duration-200 ${
+                          isActive
+                            ? 'bg-card shadow-xs font-medium text-primary'
+                            : disabled
+                              ? 'text-gray-400 cursor-not-allowed'
+                              : 'text-gray-700 hover:bg-gray-100'
+                        }`}
+                      >
+                        {isActive && <span className="absolute left-0 top-2 bottom-2 w-1 rounded-full bg-green-600" />}
+                        <Icon className={`w-4 h-4 shrink-0 ${disabled ? 'text-gray-300' : 'text-gray-500'}`} />
+                        <span className="flex-1 truncate">{label}</span>
+                        {disabled && <Lock className="w-3.5 h-3.5 text-gray-300" />}
+                      </button>
+                    );
+                  })}
+                </div>
+              ))}
+            </nav>
 
-          {/* Content */}
-          <main className={`flex-1 min-w-0 ${shown === 'reference' ? 'overflow-hidden' : 'overflow-y-auto'}`}>
-            {error && !status ? (
-              <div className="p-8 text-sm text-red-600" role="alert">
-                {(error as Error).message}
-              </div>
-            ) : status ? (
-              <ScreenFor screen={shown} baseId={baseId as string} workspaceId={workspaceId as string} status={status} />
-            ) : null}
-          </main>
-        </div>
-      )}
+            {/* Content */}
+            <main className={`flex-1 min-w-0 ${shown === 'reference' ? 'overflow-hidden' : 'overflow-y-auto'}`}>
+              {error && !status ? (
+                <div className="p-8 text-sm text-red-600" role="alert">
+                  {(error as Error).message}
+                </div>
+              ) : status ? (
+                <ScreenFor screen={shown} baseId={baseId as string} workspaceId={workspaceId as string} status={status} />
+              ) : null}
+            </main>
+          </div>
+        )}
+      </div>
     </div>
   );
 };
@@ -261,13 +280,11 @@ const StatusPill: React.FC<{ on: boolean; label: string }> = ({ on, label }) => 
 
 // The content of each screen; the page shows Overview in place of a locked one
 const ScreenFor: React.FC<{ screen: DeveloperScreen; baseId: string; workspaceId: string; status: AppAuthStatus }> = ({ screen, baseId, workspaceId, status }) => {
-  const navigate = useNavigate();
   const props = { baseId, workspaceId, status };
-  const developerPath = `/workspace/${workspaceId}/base/${baseId}/developer`;
   switch (screen) {
     // The base API's own docs: every endpoint, with request and response examples
     case 'reference':
-      return <ApiDocsView baseId={baseId} onBack={() => navigate(`${developerPath}/docs`)} backLabel="Back to documentation" embedded />;
+      return <ApiDocsView baseId={baseId} embedded />;
     // Every request to the base API, with filters and the full request and response
     case 'requests':
       return <DeveloperLogs baseId={baseId} />;
@@ -292,7 +309,7 @@ const ScreenFor: React.FC<{ screen: DeveloperScreen; baseId: string; workspaceId
   }
 };
 
-const NoAccess: React.FC<{ onBack: () => void }> = ({ onBack }) => (
+const NoAccess: React.FC<{ onClose: () => void }> = ({ onClose }) => (
   <div className="flex-1 flex items-center justify-center p-8">
     <div className="max-w-md text-center">
       <div className="mx-auto mb-4 w-12 h-12 rounded-full bg-gray-100 flex items-center justify-center">
@@ -302,8 +319,8 @@ const NoAccess: React.FC<{ onBack: () => void }> = ({ onBack }) => (
       <p className="mt-1 text-sm text-secondary">
         The Developer section manages this base’s API, app login and access rules. Ask an owner of the workspace for access.
       </p>
-      <button type="button" onClick={onBack} className="mt-4 px-3 py-1.5 rounded-lg border text-sm font-medium text-gray-700 hover:bg-gray-50">
-        Back to the base
+      <button type="button" onClick={onClose} className="mt-4 px-3 py-1.5 rounded-lg border text-sm font-medium text-gray-700 hover:bg-gray-50">
+        Close
       </button>
     </div>
   </div>

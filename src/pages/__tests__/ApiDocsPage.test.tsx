@@ -3,7 +3,7 @@ import { render, screen, fireEvent, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import ApiDocsPage from '../ApiDocsPage';
 import { useBaseApi } from '../../components/platform/useBaseApi';
-import { ENDPOINT_GROUPS } from '../../components/platform/docs/apiDocsContent';
+import { ENDPOINT_GROUPS, ENDPOINT_SUMMARY } from '../../components/platform/docs/apiDocsContent';
 
 vi.mock('../../components/platform/useBaseApi', () => ({ useBaseApi: vi.fn() }));
 vi.mock('../../service/clientService', () => ({ getApiOrigin: () => 'https://api.example.com' }));
@@ -51,7 +51,8 @@ describe('ApiDocsPage', () => {
     expect(screen.getByText(/This is your base's address/)).toBeInTheDocument();
 
     openPage('List tables');
-    expect(codePanels()).toContain(`curl "${BASE}/tables"`);
+    const curl = codePanels().find((code) => code.startsWith(`curl "${BASE}/tables"`));
+    expect(curl).toContain('-H "X-Api-Key: YOUR_API_KEY"');
   });
 
   it('uses a sample address and says how to turn the API on when it is off', () => {
@@ -89,7 +90,7 @@ describe('ApiDocsPage', () => {
 
     const summary = screen.getByRole('heading', { name: 'Endpoints' }).parentElement as HTMLElement;
     // A header row and one row per endpoint
-    expect(within(summary).getAllByRole('row')).toHaveLength(14);
+    expect(within(summary).getAllByRole('row')).toHaveLength(ENDPOINT_SUMMARY.length + 1);
 
     for (const endpoint of ENDPOINT_GROUPS.flatMap((g) => g.endpoints)) {
       openPage(endpoint.title);
@@ -111,7 +112,7 @@ describe('ApiDocsPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'JavaScript' }));
 
     expect(screen.getByRole('button', { name: 'JavaScript' })).toHaveAttribute('aria-pressed', 'true');
-    expect(codePanels().some((code) => code.startsWith(`const res = await fetch("${BASE}/tables")`))).toBe(true);
+    expect(codePanels().some((code) => code.startsWith(`const res = await fetch("${BASE}/tables", {`))).toBe(true);
     expect(codePanels().some((code) => code.startsWith('curl'))).toBe(false);
 
     // The language stays picked on other pages

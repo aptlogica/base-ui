@@ -30,8 +30,7 @@ DocumentationScreen(status)
 ├─ three link tiles (Swagger UI, ReDoc, openapi.json), each in a new tab
 ├─ Base URL with copy
 └─ Tabs
-   ├─ Guide: keys and sign-in (SDK snippet with the base's public key; note that keys and rules are enforced
-   │  once the request check ships), find tables and fields, read, write (Idempotency-Key), errors table.
+   ├─ Guide: keys and sign-in (SDK snippet with the base's public key; the key header, and the App login calls), find tables and fields, read, write (Idempotency-Key), errors table.
    │  Text and examples follow sereni-base docs/api-platform/README.md
    ├─ Swagger UI: <iframe src=<base>/docs> + "Open in new tab"
    └─ ReDoc: <iframe src=<base>/redoc> + "Open in new tab"

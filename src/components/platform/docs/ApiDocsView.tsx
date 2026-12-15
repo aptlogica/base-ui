@@ -86,10 +86,11 @@ const Text: React.FC<Readonly<{ children: React.ReactNode }>> = ({ children }) =
 
 interface ApiDocsViewProps {
   baseId?: string | null;
-  onBack: () => void;
+  // Shows a back button; without it there is none (the Developer popup has its own menu)
+  onBack?: () => void;
   // Accessible name of the back button, e.g. "Back to base"
-  backLabel: string;
-  // Inside the Developer page, which already has its own heading: the title is not a page heading
+  backLabel?: string;
+  // Inside the Developer popup, which already has its own heading: the title is not a page heading
   embedded?: boolean;
 }
 
@@ -173,11 +174,29 @@ const ApiDocsView: React.FC<Readonly<ApiDocsViewProps>> = ({ baseId, onBack, bac
                   : 'The API is not turned on for this base yet, so the examples use a sample address. An owner or co-owner can turn it on from a base card\'s ⋯ menu → Base API.'}
               </p>
             </div>
+            <div className="space-y-3">
+              <SubHeading>API keys and users</SubHeading>
+              <Text>
+                Every request needs an API key of this base in the <InlineCode>X-Api-Key</InlineCode> header. Make keys in
+                Developer &gt; API keys.
+              </Text>
+              <Bullets>
+                <Bullet>A public key (<InlineCode>pk_</InlineCode>) is for apps. Roles &amp; rules decide what it can do, and a table without rules is locked.</Bullet>
+                <Bullet>
+                  To act as a user of your app, log them in with App login and also send their access token as{' '}
+                  <InlineCode>Authorization: Bearer</InlineCode>. Without one, the rules of Anonymous apply.
+                </Bullet>
+                <Bullet>
+                  A secret key (<InlineCode>sk_</InlineCode>) is for servers. It reads and writes every record, so never put it in an app.
+                  Base management needs a secret key that is allowed to make schema changes.
+                </Bullet>
+                <Bullet>expand and filters on a linked record&apos;s field (Customer.Country) also need read access to the linked table.</Bullet>
+                <Bullet>Rules that give only own rows answer <InlineCode>403 forbidden</InlineCode> for now.</Bullet>
+              </Bullets>
+            </div>
             <WarningNote>
-              Development only: there are no API keys yet, so anyone with the base URL can read and change this
-              base's data. The API answers only on servers started with PUBLIC_API_OPEN_ACCESS=true. Changes to
-              tables and fields apply to the next request; after the API is turned back on, it can take up to 10
-              seconds to answer again.
+              The live docs pages open without a key, so anyone with the base URL can see the names of its tables and
+              fields, but not its records.
             </WarningNote>
             <div className="space-y-3">
               <SubHeading>Endpoints</SubHeading>
@@ -194,7 +213,7 @@ const ApiDocsView: React.FC<Readonly<ApiDocsViewProps>> = ({ baseId, onBack, bac
               <SubHeading>Every request</SubHeading>
               <Bullets>
                 <Bullet>Send bodies as JSON with the header <InlineCode>Content-Type: application/json</InlineCode>. Every response is JSON.</Bullet>
-                <Bullet>No API key or login is needed yet.</Bullet>
+                <Bullet>Changes to tables and fields apply to the next request. After the API is turned back on, it can take up to 10 seconds to answer again.</Bullet>
                 <Bullet>Browser apps can call it from any website: CORS is open and no cookies are used.</Bullet>
                 <Bullet>
                   Every response has an <InlineCode>X-Request-Id</InlineCode> header. You can send your own (up to 64
@@ -222,7 +241,7 @@ const ApiDocsView: React.FC<Readonly<ApiDocsViewProps>> = ({ baseId, onBack, bac
               ]}
             />
             <Bullets>
-              <Bullet>Swagger UI's "Try it out" sends real requests: changes it makes are saved in your tables.</Bullet>
+              <Bullet>Swagger UI's "Try it out" sends real requests: changes it makes are saved in your tables. Enter your key with Authorize first.</Bullet>
             </Bullets>
             {enabled ? (
               <LiveDocsLinks baseUrl={baseUrl} />
@@ -378,6 +397,7 @@ const ApiDocsView: React.FC<Readonly<ApiDocsViewProps>> = ({ baseId, onBack, bac
           <>
             <Bullets>
               <Bullet>600 requests per minute per base by default (the server's PUBLIC_API_RATE_LIMIT_PER_MINUTE). Over that you get 429; wait for the seconds in Retry-After.</Bullet>
+              <Bullet>App login: 20 sign-ups, log-ins and email requests per minute for one client address.</Bullet>
               <Bullet>100 records per create, update or delete request.</Bullet>
               <Bullet>200 records per page; 50 when limit is not given.</Bullet>
               <Bullet>Reads (list, find, aggregate and get one record) stop after 10 seconds with <InlineCode>503 query_timeout</InlineCode>.</Bullet>
@@ -399,14 +419,16 @@ const ApiDocsView: React.FC<Readonly<ApiDocsViewProps>> = ({ baseId, onBack, bac
     <div className="api-docs flex flex-col h-full min-h-0 min-w-0 bg-card">
       {/* Header */}
       <div className={`flex flex-wrap items-center gap-3 border-b border-(--color-border-primary) shrink-0 ${embedded ? 'px-4 py-3' : 'p-4'}`}>
-        <button
-          type="button"
-          onClick={onBack}
-          className="w-9 h-9 rounded-xl border border-(--color-border-primary) hover:bg-gray-100 flex items-center justify-center transition-colors shrink-0"
-          aria-label={backLabel}
-        >
-          <ArrowLeft className="text-(--text-color-tertiary) h-[18px] w-[18px]" />
-        </button>
+        {onBack && (
+          <button
+            type="button"
+            onClick={onBack}
+            className="w-9 h-9 rounded-xl border border-(--color-border-primary) hover:bg-gray-100 flex items-center justify-center transition-colors shrink-0"
+            aria-label={backLabel}
+          >
+            <ArrowLeft className="text-(--text-color-tertiary) h-[18px] w-[18px]" />
+          </button>
+        )}
         {!embedded && (
           <div className="w-10 h-10 bg-(--color-bg-brand-primary) rounded-full flex items-center justify-center shrink-0">
             <BookOpen className="text-green-600 h-5 w-5" />

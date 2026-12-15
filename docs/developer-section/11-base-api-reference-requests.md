@@ -30,7 +30,7 @@ These replace the former **Base API popup** (`BaseApiModal`) from `feat/extended
 |---|---|
 | `src/pages/developer/screens/OverviewScreen.tsx` | `ApiCard`, `BaseApiCard` (`useBaseApi`, `useUpdateBaseApiSettings`, `liveDocsUrls`, `getApiOrigin`), `TurnOnCard` (`useEnableAppAuth`, or `useEnableBaseApi` for the base API alone), the mockup's `Switch` |
 | `src/pages/developer/DeveloperPage.tsx` | Menu items `reference` and `requests` and their `ScreenFor` cases. `main` does not scroll on `reference`, because `ApiDocsView` has its own sidebar and scrolls itself |
-| `src/components/platform/docs/ApiDocsView.tsx` | Rendered with `embedded`. Back goes to Documentation |
+| `src/components/platform/docs/ApiDocsView.tsx` | Rendered with `embedded` and without a back button; the left menu is the navigation |
 | `src/components/platform/DeveloperLogs.tsx` | Rendered as is. It reads the same `GET /base/{id}/api/logs` as Logs & usage, with the full filter set and the request and response details |
 | `src/components/common/HeaderMembers.tsx` | The `</>` button navigates to `/workspace/:ws/base/:base/developer` (owners and co-owners) |
 | `src/components/common/BaseMenu.tsx`, `src/pages/HomePage.tsx` | The `onBaseApi` prop and the popup are removed |
@@ -60,7 +60,7 @@ The base API (`status.api.enabled`) and app login (`status.state === 'on'`) are 
 | Needs | Screens | Lock hint |
 |---|---|---|
 | nothing | Overview | (none) |
-| base API on | Documentation, API reference, Logs & usage, Request log | "Turn on the base API first" |
-| app login on | API keys, Login settings, Roles & rules, App users, Test as user, Storage API | "Turn on app login on Overview first" |
+| base API on | API keys, Documentation, API reference, Logs & usage, Request log | "Turn on the base API first" |
+| app login on | Login settings, Roles & rules, App users, Test as user, Storage API | "Turn on app login on Overview first" |
 
 The header shows "API on/off" and, once the base API is on, "App login on/off".

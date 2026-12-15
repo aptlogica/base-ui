@@ -6,6 +6,9 @@ const BASE = 'http://localhost:8080/api/v1/bs_8f3k2m9qx7';
 
 const get: DocExample = { title: 'List', method: 'GET', path: '/tables', status: 200, response: { data: [] } };
 
+// Every example sends a key
+const KEY = '  -H "X-Api-Key: YOUR_API_KEY"';
+
 const post: DocExample = {
   title: 'Create',
   method: 'POST',
@@ -19,17 +22,20 @@ const post: DocExample = {
 
 describe('apiDocsSnippets', () => {
   it('builds a plain cURL GET', () => {
-    expect(toCurl(BASE, get)).toBe(`curl "${BASE}/tables"`);
+    expect(toCurl(BASE, get)).toBe(`curl "${BASE}/tables" \\\n${KEY}`);
   });
 
   it('adds -g when the query has filter brackets', () => {
-    expect(toCurl(BASE, { ...get, path: '/r?filter[Status]=Active' })).toBe(`curl -g "${BASE}/r?filter[Status]=Active"`);
+    expect(toCurl(BASE, { ...get, path: '/r?filter[Status]=Active' })).toBe(
+      `curl -g "${BASE}/r?filter[Status]=Active" \\\n${KEY}`
+    );
   });
 
   it('builds a cURL POST with headers and a JSON body', () => {
     expect(toCurl(BASE, post)).toBe(
       [
         `curl -X POST "${BASE}/tables/Orders/records" \\`,
+        `${KEY} \\`,
         '  -H "Content-Type: application/json" \\',
         '  -H "Idempotency-Key: order-1" \\',
         "  -d '{",
@@ -42,7 +48,9 @@ describe('apiDocsSnippets', () => {
   });
 
   it('builds a cURL DELETE without a body', () => {
-    expect(toCurl(BASE, { ...get, method: 'DELETE', path: '/r/rec_1' })).toBe(`curl -X DELETE "${BASE}/r/rec_1"`);
+    expect(toCurl(BASE, { ...get, method: 'DELETE', path: '/r/rec_1' })).toBe(
+      `curl -X DELETE "${BASE}/r/rec_1" \\\n${KEY}`
+    );
   });
 
   it('builds QUERY requests like POST, with the method named', () => {
@@ -52,7 +60,9 @@ describe('apiDocsSnippets', () => {
   });
 
   it('builds fetch calls', () => {
-    expect(toFetch(BASE, get)).toBe(`const res = await fetch("${BASE}/tables");\nconst { data, error, meta } = await res.json();`);
+    expect(toFetch(BASE, get)).toBe(
+      `const res = await fetch("${BASE}/tables", {\n  headers: {\n    "X-Api-Key": "YOUR_API_KEY"\n  },\n});\nconst { data, error, meta } = await res.json();`
+    );
 
     const code = toFetch(BASE, post);
     expect(code).toContain('method: "POST",');
@@ -60,6 +70,13 @@ describe('apiDocsSnippets', () => {
     expect(code).toContain('body: JSON.stringify({');
     // The snippet is valid JavaScript
     expect(() => new Function(`return (async () => { ${code} })`)).not.toThrow();
+  });
+
+  it("lets an example name its own key and send a user's token", () => {
+    const code = toCurl(BASE, { ...get, headers: { 'X-Api-Key': 'YOUR_PUBLIC_KEY', Authorization: 'Bearer ACCESS_TOKEN' } });
+    expect(code).toContain('X-Api-Key: YOUR_PUBLIC_KEY');
+    expect(code).not.toContain('YOUR_API_KEY');
+    expect(code).toContain('Authorization: Bearer ACCESS_TOKEN');
   });
 
   it('shows the response with its status line and headers', () => {

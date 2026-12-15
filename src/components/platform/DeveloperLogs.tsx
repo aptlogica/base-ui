@@ -381,7 +381,7 @@ const DeveloperLogs: React.FC<DeveloperLogsProps> = ({ baseId }) => {
       <section aria-labelledby="api-logs-usage-title" className="bg-(--color-card) border rounded-xl p-5 flex flex-col gap-3.5">
         <h3 id="api-logs-usage-title" className="m-0 text-base font-semibold text-primary">Usage by key, last 7 days</h3>
         <p className="m-0 text-sm text-secondary">
-          Calls per API key will show here once API keys are available. Until then every call is made without a key.
+          Calls per API key are not shown here yet. API keys shows when each key was last used.
         </p>
       </section>
     </div>

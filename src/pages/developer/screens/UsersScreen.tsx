@@ -191,7 +191,7 @@ const UserPanel: React.FC<{ baseId: string; workspaceId: string; userId: string;
   const customRoles = (rules?.roles ?? []).filter((r) => !r.builtin);
 
   return (
-    <div className="fixed inset-0 z-40 flex justify-end">
+    <div className="absolute inset-0 z-40 flex justify-end">
       <button type="button" aria-label="Close" className="absolute inset-0 bg-black/20" onClick={onClose} />
       <aside role="dialog" aria-label="App user" className="relative w-[440px] max-w-full h-full bg-card shadow-xl flex flex-col">
         <div className="flex items-center gap-2 px-5 py-4 border-b">
