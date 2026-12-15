@@ -99,8 +99,8 @@ describe('SplitTableModal', () => {
     expect(radios[1].checked).toBe(false);
   });
 
-  it('lists columns with the display column disabled, and needs a tick when no data is included', async () => {
-    mockPreview.mockResolvedValue(preview({ warnings: ['The values of these columns are deleted.'] }));
+  it('lists columns with the display column disabled, and warns (no tick) when no data is included', async () => {
+    mockPreview.mockResolvedValue(preview({ warnings: ['All data of the columns (Phone) will be lost: the values are deleted.'] }));
     renderModal();
     fireEvent.click(screen.getByLabelText('Columns'));
     fireEvent.click(screen.getByLabelText(/Remove from/));
@@ -108,10 +108,9 @@ describe('SplitTableModal', () => {
     expect(display.disabled).toBe(true);
     fireEvent.click(screen.getByLabelText('Phone'));
     fireEvent.click(screen.getByLabelText(/Don’t include data/));
+    expect(await screen.findByText(/items? will change|item will change/)).toBeTruthy();
+    expect(screen.queryByLabelText('I understand the values will be lost')).toBeNull();
     const button = screen.getByRole('button', { name: 'Split Table' }) as HTMLButtonElement;
-    expect(await screen.findByLabelText('I understand the values will be lost')).toBeTruthy();
-    expect(button.disabled).toBe(true);
-    fireEvent.click(screen.getByLabelText('I understand the values will be lost'));
     await waitFor(() => expect(button.disabled).toBe(false));
   });
 

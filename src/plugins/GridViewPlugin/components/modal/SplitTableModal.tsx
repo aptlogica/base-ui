@@ -109,7 +109,6 @@ interface SplitParamsInput {
   conditions: SplitCondition[];
   columnIds: string[];
   includeData: boolean;
-  confirm: boolean;
 }
 
 const toFilterCondition = (c: SplitCondition, i: number) => ({
@@ -127,7 +126,6 @@ const buildSplitParams = (input: SplitParamsInput): SplitTableParams => {
     base.column_ids = input.columnIds;
     base.include_data = input.includeData;
   }
-  if (input.confirm) base.confirm_data_loss = true;
   return base;
 };
 
@@ -186,7 +184,7 @@ interface SplitPreviewArgs {
   kind: SplitKind;
   completeCount: number;
   filterIncomplete: boolean;
-  buildParams: (confirm?: boolean) => SplitTableParams;
+  buildParams: () => SplitTableParams;
 }
 
 // The preview: asked again, after a short pause, whenever the choices change
@@ -410,13 +408,10 @@ const PreviewPane: React.FC<Readonly<{ preview: SplitPreview | null; kind: Split
 const SplitNotes: React.FC<Readonly<{
   otherErrors: string[];
   warnings: string[];
-  dataLoss: boolean;
   showDetails: boolean;
   onToggle: () => void;
-  ack: boolean;
-  onAck: (value: boolean) => void;
-}>> = ({ otherErrors, warnings, dataLoss, showDetails, onToggle, ack, onAck }) => {
-  if (otherErrors.length === 0 && warnings.length === 0 && !dataLoss) return null;
+}>> = ({ otherErrors, warnings, showDetails, onToggle }) => {
+  if (otherErrors.length === 0 && warnings.length === 0) return null;
   return (
     <div className="shrink-0 border-t px-4 pb-3 pt-3 text-xs">
       {otherErrors.length > 0 ? (
@@ -425,7 +420,7 @@ const SplitNotes: React.FC<Readonly<{
           {otherErrors.length > 1 ? ` (and ${otherErrors.length - 1} more)` : ''}
         </p>
       ) : (
-        <SplitTableNotice notes={warnings} expanded={showDetails} onToggle={onToggle} requireAck={dataLoss} acked={ack} onAck={onAck} />
+        <SplitTableNotice notes={warnings} expanded={showDetails} onToggle={onToggle} />
       )}
     </div>
   );
@@ -448,7 +443,6 @@ export const SplitTableModal: React.FC<Readonly<SplitTableModalProps>> = ({ isOp
   const [columnIds, setColumnIds] = useState<string[]>([]);
   const [title, setTitle] = useState('');
   const [includeData, setIncludeData] = useState(true);
-  const [ack, setAck] = useState(false);
   const [showDetails, setShowDetails] = useState(false);
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState<SplitOutcome | null>(null);
@@ -461,8 +455,8 @@ export const SplitTableModal: React.FC<Readonly<SplitTableModalProps>> = ({ isOp
   const filterIncomplete = kind === 'rows' && incompleteCount > 0;
 
   const buildParams = useCallback(
-    (confirm = false): SplitTableParams =>
-      buildSplitParams({ kind, title, removeFromSource, conditions: completeConditions, columnIds, includeData, confirm }),
+    (): SplitTableParams =>
+      buildSplitParams({ kind, title, removeFromSource, conditions: completeConditions, columnIds, includeData }),
     [kind, title, completeConditions, columnIds, includeData, removeFromSource],
   );
 
@@ -485,7 +479,6 @@ export const SplitTableModal: React.FC<Readonly<SplitTableModalProps>> = ({ isOp
     setTitle(`${tableTitle} – split`);
     setIncludeData(true);
     setRemoveFromSource(false);
-    setAck(false);
     setShowDetails(false);
     setPreview(null);
     setPreviewFailed([]);
@@ -501,8 +494,7 @@ export const SplitTableModal: React.FC<Readonly<SplitTableModalProps>> = ({ isOp
   const nameErrors = errors.filter(isNameProblem);
   const otherErrors = errors.filter((e) => !isNameProblem(e) && e !== FILTER_REQUIRED);
   const warnings = preview?.warnings ?? [];
-  const dataLoss = kind === 'columns' && removeFromSource && !includeData && columnIds.length > 0;
-  const canSplit = !busy && errors.length === 0 && !filterIncomplete && Boolean(preview) && (!dataLoss || ack);
+  const canSplit = !busy && errors.length === 0 && !filterIncomplete && Boolean(preview);
 
   const finishSplit = (outcome: SplitOutcome) => {
     if (onOpenTable && outcome.id) {
@@ -519,7 +511,7 @@ export const SplitTableModal: React.FC<Readonly<SplitTableModalProps>> = ({ isOp
     if (!canSplit) return;
     setBusy(true);
     try {
-      const res: any = await splitTableService(tableId, buildParams(dataLoss));
+      const res: any = await splitTableService(tableId, buildParams());
       const outcome = outcomeOf(res, kind, title);
       void queryClient.invalidateQueries({ queryKey: queryKeys.tables(baseId) });
       void queryClient.invalidateQueries({ queryKey: queryKeys.workspaces });
@@ -538,25 +530,20 @@ export const SplitTableModal: React.FC<Readonly<SplitTableModalProps>> = ({ isOp
   if (!isOpen) return null;
 
   const toggleColumn = (id: string) => {
-    setAck(false);
     setColumnIds((ids) => (ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]));
   };
   const selectAll = (allPicked: boolean) => {
-    setAck(false);
     setColumnIds(allPicked ? [] : pickable.map((c) => String(c.id)));
   };
   const changeKind = (k: SplitKind) => {
     setKind(k);
-    setAck(false);
   };
   const changeRemove = (remove: boolean) => {
     setRemoveFromSource(remove);
-    setAck(false);
     if (remove) setColumnIds((ids) => ids.filter((id) => id !== displayColumnId));
   };
   const changeIncludeData = (include: boolean) => {
     setIncludeData(include);
-    setAck(false);
   };
 
   return createPortal(
@@ -641,11 +628,8 @@ export const SplitTableModal: React.FC<Readonly<SplitTableModalProps>> = ({ isOp
             <SplitNotes
               otherErrors={otherErrors}
               warnings={warnings}
-              dataLoss={dataLoss}
               showDetails={showDetails}
               onToggle={() => setShowDetails((v) => !v)}
-              ack={ack}
-              onAck={setAck}
             />
 
             <div className="flex shrink-0 items-center justify-end gap-3 border-t p-4">
