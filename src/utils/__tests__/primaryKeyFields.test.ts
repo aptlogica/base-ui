@@ -31,6 +31,17 @@ describe('primaryKeyFields', () => {
     expect(requiredKeyColumnIds(['c-code', 'c-year'], columns)).toEqual(['c-code', 'c-year']);
   });
 
+  it('asks for a manual uuid Id, but not for an auto uuid or a number Id', () => {
+    const withId = (uidt: string, mode?: string) => [
+      { id: 'c-id', column_name: 'id', title: 'Id', uidt, meta: mode ? { idGeneration: { mode } } : {} },
+      columns[1],
+    ];
+    expect(requiredKeyColumnIds(['c-id'], withId('uuid', 'manual'))).toEqual(['c-id']);
+    expect(requiredKeyColumnIds(['c-id', 'c-code'], withId('uuid', 'manual'))).toEqual(['c-id', 'c-code']);
+    expect(requiredKeyColumnIds(['c-id'], withId('uuid', 'auto'))).toEqual([]);
+    expect(requiredKeyColumnIds(['c-id'], withId('number'))).toEqual([]);
+  });
+
   it('finds empty key fields and names them', () => {
     const values: Record<string, unknown> = { 'c-code': 'HR', 'c-year': '' };
     expect(missingKeyColumnIds(['c-code', 'c-year'], id => values[id])).toEqual(['c-year']);

@@ -1221,6 +1221,21 @@ describe('Table', () => {
       expect(screen.getByTestId('invalid-cells').textContent).toContain('"name":"Required: part of the primary key"');
     });
 
+    it.each([['manual', 0], ['auto', 1]])('with a %s uuid Id as the key, Add row calls the API %i times', async (mode, calls) => {
+      mockUsePrimaryKey.mockReturnValue({ data: { column_ids: ['col-id'] } });
+      const mutateAsync = vi.fn().mockResolvedValue({});
+      const idColumn = { id: 'col-id', column_name: 'id', title: 'Id', uidt: 'uuid', system: false, order_index: 0, meta: { idGeneration: { mode } } };
+      const withId = { ...tableData, columns: [idColumn, ...tableData.columns] };
+      renderWithToast(<Table tableData={withId as any} onRefresh={vi.fn()} actions={{ addRow: { mutateAsync } } as any} />);
+
+      await act(async () => { fireEvent.click(screen.getAllByRole('button', { name: /add row/i })[0]); });
+
+      expect(mutateAsync).toHaveBeenCalledTimes(calls);
+      const invalid = screen.getByTestId('invalid-cells').textContent;
+      if (mode === 'manual') expect(invalid).toContain('"id":"Required: part of the primary key"');
+      else expect(invalid).toBe('{}');
+    });
+
     it('inserts the draft once its key cells are filled in', async () => {
       vi.useFakeTimers();
       try {

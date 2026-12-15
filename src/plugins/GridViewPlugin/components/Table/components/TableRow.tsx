@@ -44,6 +44,8 @@ const getRowId = (row: TableData): string => {
 
 // Helper to get cell value from row
 const getCellValue = (row: TableData, columnKey: string): any => {
+  // A draft's own id ("draft-...") is not a value of the Id column: only what was typed is shown
+  if (isDraftRowId(getRowId(row))) return (row as any).data?.[columnKey];
   return (row as any)[columnKey] ?? (row as any).data?.[columnKey] ?? (row as any)._meta?.[columnKey];
 };
 

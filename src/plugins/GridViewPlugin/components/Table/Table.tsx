@@ -383,7 +383,7 @@ export const Table: React.FC<TableProps> = ({
     handleCloseColMenu,
   } = useTableModals();
 
-  // Tables with a custom primary key add rows as drafts: nothing is saved until every key cell has a value,
+  // Tables with a custom primary key (or a manual Id) add rows as drafts: nothing is saved until every key cell has a value,
   // then the draft is inserted (upsert) in one call
   const keyColumnIds = useRequiredKeyFields(tableId, columns);
   const upsertRowMutation = useUpsertRow();
@@ -392,7 +392,8 @@ export const Table: React.FC<TableProps> = ({
     columns,
     savedRows: allRecords,
     keyColumnIds,
-    keyIncludesId: primaryKeyColumnIds.some(id => columns.find(c => String(c.id) === id)?.key === 'id'),
+    // A key field nobody has to fill in is generated (Id, auto UUID), so it makes every key unique
+    keyIncludesId: primaryKeyColumnIds.some(id => !keyColumnIds.includes(String(id))),
     upsert: upsertRowMutation.mutateAsync,
     onSaved: () => {
       toast.success('Record added', { title: 'Success', duration: 3000 });
