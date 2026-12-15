@@ -7,7 +7,8 @@ import { announceJobInBackground, trackJob } from '../../../service/jobsEvents';
 import { pickLooseFiles, pickLooseZip } from './looseFileCheck';
 import { findColumnTitleProblem } from './importColumnTitle';
 import { buildCleanupSettings, buildImportColumns } from './importPayload';
-import { importFileSizeProblem, importTotalSizeProblem } from './importFileSize';
+import { IMPORT_MAX_BYTES, importFileSizeProblem, importTotalSizeProblem } from './importFileSize';
+import { isOversizedZip, stripAttachments } from './stripAttachments';
 import { openZipTables, type ZipKind } from './zipEntries';
 import { openSbase } from './sbaseFile';
 import type { SbaseImportConfig, SbaseSelection } from './sbaseSelection';
@@ -84,7 +85,8 @@ export const pickFile = async (ctx: ImportCtx, picked: File | null): Promise<voi
     return;
   }
   // a file over 25 MB is refused here, before it is read or uploaded (every format)
-  const tooBig = picked ? importFileSizeProblem(picked.name, picked.size) : '';
+  // (a large .zip is kept: it can still be imported with "Import attachment" off, which leaves its attachments out)
+  const tooBig = picked && !isOversizedZip(picked) ? importFileSizeProblem(picked.name, picked.size) : '';
   if (tooBig) {
     ctx.setFile(null);
     ctx.setFileError(tooBig);
@@ -237,8 +239,32 @@ const showImportError = (ctx: ImportCtx, e: any, attached: () => boolean): void 
 
 const isAbort = (e: any): boolean => e?.name === 'AbortError';
 
+// A zip over the limit is imported without its attachments: with "Import attachment" on it is refused, in words that say so
+const oversizedProblem = (ctx: ImportCtx): string => {
+  if (ctx.hasLoose || !isOversizedZip(ctx.file)) return '';
+  if (ctx.includeAttachments && !ctx.attachmentsOff) {
+    return `The file ${ctx.file!.name} is over ${IMPORT_MAX_BYTES >> 20} MB. Untick "Import attachment" to import it without its attachments.`;
+  }
+  return '';
+};
+
 export const start = async (ctx: ImportCtx, config?: ImportCsvConfig | SbaseImportConfig): Promise<void> => {
   if (!ctx.hasFile || !ctx.workspaceId || ctx.nameError) return;
+  let upload: File | File[] = ctx.hasLoose ? ctx.looseFiles : (ctx.file as File);
+  if (!ctx.hasLoose && isOversizedZip(ctx.file)) {
+    const problem = oversizedProblem(ctx);
+    if (problem) { ctx.setFileError(problem); ctx.setReviewError(problem); return; }
+    ctx.setPhase('running'); ctx.setPercent(0);
+    try {
+      const stripped = await stripAttachments(ctx.file as File);
+      const tooBig = importFileSizeProblem(stripped.name, stripped.size);
+      if (tooBig) { ctx.setPhase('pick'); ctx.setFileError(tooBig); ctx.setReviewError(tooBig); return; }
+      upload = stripped;
+    } catch {
+      ctx.setPhase('pick'); ctx.setFileError('The file could not be read');
+      return;
+    }
+  }
   const controller = new AbortController();
   ctx.abortRef.current = controller;
   ctx.jobIdRef.current = null;
@@ -249,7 +275,7 @@ export const start = async (ctx: ImportCtx, config?: ImportCsvConfig | SbaseImpo
   try {
     const finished = await importBaseFromSbase(
       ctx.workspaceId,
-      ctx.hasLoose ? ctx.looseFiles : (ctx.file as File),
+      upload,
       importOptions(ctx, config),
       (value) => { if (attached()) ctx.setPercent(value); },
       controller.signal,
@@ -288,6 +314,11 @@ export const importReviewed = (ctx: ImportCtx): void => {
 };
 
 export const nextStep = (ctx: ImportCtx): void => {
+  const oversized = oversizedProblem(ctx);
+  if (oversized) {
+    ctx.setFileError(oversized);
+    return;
+  }
   if (ctx.hasLoose) startReview(ctx);
   else if (ctx.looseXlsx) startExcelReview(ctx);
   else if (ctx.zipReview) void startZipReview(ctx);

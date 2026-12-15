@@ -4,7 +4,9 @@
 // Support: support@aptlogica.com | support@serenibase.com
 import React, { useLayoutEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { Download, Import } from 'lucide-react';
+
+import { SquareArrowUpExit } from '../common/SquareArrowUpExit';
+import { SquareArrowDownEnter } from '../common/SquareArrowDownEnter';
 
 export interface Flyer {
   id: number;
@@ -44,7 +46,7 @@ export const JobFlyer: React.FC<{ flyer: Flyer; onDone: (flyer: Flyer) => void }
     return () => animation.cancel();
   }, [flyer, onDone]);
 
-  const Icon = flyer.kind === 'export' ? Download : Import;
+  const Icon = flyer.kind === 'export' ? SquareArrowUpExit : SquareArrowDownEnter;
   return createPortal(
     <div
       ref={ref}

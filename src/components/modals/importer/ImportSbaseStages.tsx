@@ -488,7 +488,7 @@ const AdvancedSettings: React.FC<{ ctx: ImportCtx }> = ({ ctx }) => {
           type="checkbox"
           checked={includeAttachments && !attachmentsOff}
           disabled={attachmentsOff}
-          onChange={(e) => ctx.setIncludeAttachments(e.target.checked)}
+          onChange={(e) => { ctx.setIncludeAttachments(e.target.checked); ctx.setFileError(''); }}
         />
         Import attachment<InfoTip label="import attachment" text={attachmentTip} />
       </label>

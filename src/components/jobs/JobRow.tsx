@@ -3,7 +3,9 @@
 // Websites: https://www.aptlogica.com | https://www.serenibase.com
 // Support: support@aptlogica.com | support@serenibase.com
 import React, { useState } from 'react';
-import { Download, Import, X } from 'lucide-react';
+import { X } from 'lucide-react';
+import { SquareArrowUpExit } from '../common/SquareArrowUpExit';
+import { SquareArrowDownEnter } from '../common/SquareArrowDownEnter';
 import { isActiveJob, type TransferJob } from '../../service/baseJobsService';
 import { expiresIn, formatSize, jobChip, jobTitle, statusPill, timeAgo } from './jobsFormat';
 
@@ -21,9 +23,7 @@ interface JobRowProps extends JobRowActions {
 }
 
 const ACTION = 'px-2.5 py-1 text-xs font-medium text-green-700 bg-card border border-green-200 rounded-lg hover:bg-gray-50 cursor-pointer';
-
-// The icons are the ones the app already uses: Download for Export (the base menu, the export progress dialog) and Import
-// for Import (the "Import Data" button of the home page)
+// The icons pair up: the exit-arrow square for Export (the base menu, the export progress dialog) and the enter-arrow square for Import
 
 /** What a finished job says about itself, under its name */
 const detailLine = (job: TransferJob, now: number): string => {
@@ -66,7 +66,7 @@ export const JobRow: React.FC<JobRowProps> = ({ job, now = Date.now(), onDownloa
         className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${isExport ? 'bg-blue-50 text-blue-600' : 'bg-violet-50 text-violet-600'}`}
         aria-hidden="true"
       >
-        {isExport ? <Download className="w-4 h-4" /> : <Import className="w-4 h-4" />}
+        {isExport ? <SquareArrowUpExit className="w-4 h-4" /> : <SquareArrowDownEnter className="w-4 h-4" />}
       </div>
 
       <div className="min-w-0 flex-1">
