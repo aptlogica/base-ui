@@ -159,6 +159,8 @@ export const PopoverMenu: React.FC<PopoverMenuProps> = ({
 }) => {
   const [open, setOpen] = useState(false);
   const [openSub, setOpenSub] = useState<string | null>(null);
+  // where the submenu is drawn (fixed, in viewport coordinates); kept inside the viewport
+  const [subPos, setSubPos] = useState({ top: 0, left: 0 });
   const [position, setPosition] = useState({ horizontal: 'left', vertical: 'down' });
   const [absolutePosition, setAbsolutePosition] = useState({ top: 0, left: 0 });
   const buttonRef = useRef<HTMLButtonElement>(null);
@@ -335,7 +337,18 @@ export const PopoverMenu: React.FC<PopoverMenuProps> = ({
             <div key={item.label} className="relative">
               <button
                 className={`w-full flex items-center gap-2 px-4 py-2 text-sm rounded-xl ${textColor} ${bgColor} transition-colors duration-200 ${disabledClass}`}
-                onClick={() => setOpenSub(subOpen ? null : item.label)}
+                onClick={(e) => {
+                  const itemRect = e.currentTarget.getBoundingClientRect();
+                  const subWidth = 180;
+                  const subHeight = (item.children?.length ?? 0) * 36 + 16;
+                  const margin = 10;
+                  const top = Math.max(margin, Math.min(itemRect.top, window.innerHeight - subHeight - margin));
+                  // beside the whole menu (not the item, which is inset by the menu's padding), so they do not overlap
+                  const menuBox = menuRef.current?.getBoundingClientRect() ?? itemRect;
+                  const left = flip ? menuBox.left - subWidth - 2 : menuBox.right + 2;
+                  setSubPos({ top, left });
+                  setOpenSub(subOpen ? null : item.label);
+                }}
                 disabled={item.disabled}
                 aria-haspopup="menu"
                 aria-expanded={subOpen}
@@ -346,7 +359,8 @@ export const PopoverMenu: React.FC<PopoverMenuProps> = ({
               </button>
               {subOpen && (
                 <div
-                  className={`absolute top-0 z-9999 flex flex-col min-w-[180px] p-2 gap-y-1 bg-card border rounded-xl shadow-lg ${flip ? 'right-full mr-1' : 'left-full ml-1'}`}
+                  className="fixed z-9999 flex flex-col min-w-[180px] p-2 gap-y-1 bg-card border rounded-xl shadow-lg"
+                  style={{ top: `${subPos.top}px`, left: `${subPos.left}px` }}
                   data-popover-menu-portal={portaled ? 'true' : undefined}
                 >
                   {item.children.map((child) => (

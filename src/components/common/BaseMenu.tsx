@@ -3,7 +3,7 @@
 // Websites: https://www.aptlogica.com | https://www.serenibase.com
 // Support: support@aptlogica.com | support@serenibase.com
 import React from 'react';
-import { Edit, Users, Trash2, MoreVertical, Download, Database, FileText, FileSpreadsheet, FileJson } from 'lucide-react';
+import { Edit, Users, Trash2, MoreVertical, Download } from 'lucide-react';
 import { PopoverMenu } from './PopoverMenu';
 import type { Base } from '../../types/api.types';
 
@@ -50,10 +50,10 @@ export const BaseMenu: React.FC<BaseMenuProps> = ({
       icon: <Download className="w-5 h-5 text-gray-500" />,
       onClick: () => undefined,
       children: [
-        { label: 'Sereni Base', icon: <Database className="w-4 h-4" />, onClick: () => onExport(base, 'sbase') },
-        { label: 'CSV', icon: <FileText className="w-4 h-4" />, onClick: () => onExport(base, 'csv') },
-        { label: 'Excel', icon: <FileSpreadsheet className="w-4 h-4" />, onClick: () => onExport(base, 'excel') },
-        { label: 'JSON', icon: <FileJson className="w-4 h-4" />, onClick: () => onExport(base, 'json') },
+        { label: 'Sereni Base', icon: <img src="/assets/sereni-logo.svg" alt="" className="w-4 h-4 object-contain" />, onClick: () => onExport(base, 'sbase') },
+        { label: 'CSV', icon: <img src="/assets/csv.png" alt="" className="w-4 h-4 object-contain" />, onClick: () => onExport(base, 'csv') },
+        { label: 'Excel', icon: <img src="/assets/docx.png" alt="" className="w-4 h-4 object-contain" />, onClick: () => onExport(base, 'excel') },
+        { label: 'JSON', icon: <img src="/assets/json.png" alt="" className="w-4 h-4 object-contain" />, onClick: () => onExport(base, 'json') },
       ],
     }] : []),
     ...(canDelete ? [{
