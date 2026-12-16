@@ -16,7 +16,7 @@ import { ImportCleanupOptions } from './importer/ImportCleanupOptions';
 import type { ImportCleanupOptionsState } from './importer/ImportCleanupOptions';
 import { buildImportPreview, buildInitialMappings } from './importer/importPreviewBuilder';
 import { buildImportPayload } from './importer/importPayload';
-import { formatFileSizeKb } from './importer/importFileSize';
+import { formatFileSizeKb, IMPORT_MAX_BYTES } from './importer/importFileSize';
 import { useImportData } from '../../hooks/useApi';
 import { useLocation, useNavigate } from 'react-router-dom';
 
@@ -39,37 +39,37 @@ const IMPORT_CONFIG = {
     label: 'CSV',
     accept: '.csv',
     mimeTypes: ['text/csv', 'application/csv'],
-    maxSize: 2 * 1024 * 1024, // 2MB
+    maxSize: IMPORT_MAX_BYTES, // 25MB
   },
   excel: {
     label: 'Excel',
     accept: '.xlsx,.xls',
     mimeTypes: ['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'application/vnd.ms-excel'],
-    maxSize: 2 * 1024 * 1024, // 2MB
+    maxSize: IMPORT_MAX_BYTES, // 25MB
   },
   sql: {
     label: 'SQL',
     accept: '.sql',
     mimeTypes: ['application/sql', 'text/sql'],
-    maxSize: 2 * 1024 * 1024, // 2MB
+    maxSize: IMPORT_MAX_BYTES, // 25MB
   },
   json: {
     label: 'JSON',
     accept: '.json',
     mimeTypes: ['application/json'],
-    maxSize: 2 * 1024 * 1024, // 2MB
+    maxSize: IMPORT_MAX_BYTES, // 25MB
   },
   airtable: {
     label: 'Airtable',
     accept: '.csv,.json',
     mimeTypes: ['text/csv', 'application/json'],
-    maxSize: 2 * 1024 * 1024, // 2MB
+    maxSize: IMPORT_MAX_BYTES, // 25MB
   },
   nocodb: {
     label: 'NocoDB',
     accept: '.csv,.json',
     mimeTypes: ['text/csv', 'application/json'],
-    maxSize: 2 * 1024 * 1024, // 2MB
+    maxSize: IMPORT_MAX_BYTES, // 25MB
   },
 };
 

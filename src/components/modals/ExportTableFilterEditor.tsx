@@ -195,7 +195,7 @@ export const ExportTableFilterEditor: React.FC<ExportTableFilterEditorProps> = (
                 <>
                   <button type="button" className={BUTTON} onClick={() => toggle(index, 'logic')} aria-label="Join with the previous condition">
                     {logic}
-                    <ChevronDown className="h-3 w-3" />
+                    <ChevronDown className={`h-3 w-3 transition-transform ${openMenu?.row === index && openMenu.kind === 'logic' ? 'rotate-180' : ''}`} />
                   </button>
                   {openMenu?.row === index && openMenu.kind === 'logic' && (
                     <div className={LOGIC_MENU} data-export-filter-menu>
@@ -245,7 +245,7 @@ export const ExportTableFilterEditor: React.FC<ExportTableFilterEditorProps> = (
             <div className="relative shrink-0">
               <button type="button" className={BUTTON} onClick={() => toggle(index, 'operator')} aria-label="Operator">
                 {operators.find((op) => op.value === cond.operator)?.label || 'is'}
-                <ChevronDown className="h-3 w-3" />
+                <ChevronDown className={`h-3 w-3 transition-transform ${openMenu?.row === index && openMenu.kind === 'operator' ? 'rotate-180' : ''}`} />
               </button>
               {openMenu?.row === index && openMenu.kind === 'operator' && (
                 <div className={OPERATOR_MENU} data-export-filter-menu>

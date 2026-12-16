@@ -23,28 +23,28 @@ const IMPORT_OPTIONS: ImportOption[] = [
   {
     id: 'sbase',
     label: 'Sereni Base',
-    description: 'Import a .zip exported from Sereni Base',
+    description: 'Import a ZIP file exported from Sereni Base.',
     iconPath: '/assets/sereni-logo.svg',
     bgColor: 'bg-white',
   },
   {
     id: 'csv',
     label: 'CSV',
-    description: 'Import one CSV file, or a .zip of several',
+    description: 'Import a CSV file or a ZIP file containing multiple CSV files.',
     iconPath: '/assets/csv.png',
     bgColor: 'bg-white',
   },
   {
     id: 'xlsxbase',
     label: 'Excel',
-    description: 'Import a .zip of Excel files, or one .xlsx file',
+    description: 'Import an XLSX file or a ZIP file containing multiple Excel files.',
     iconPath: '/assets/docx.png', // Using docx icon as placeholder for Excel
     bgColor: 'bg-white',
   },
   {
     id: 'jsonbase',
     label: 'JSON',
-    description: 'Import a .zip of JSON files, or one .json file',
+    description: 'Import a JSON file or a ZIP file containing multiple JSON files.',
     iconPath: '/assets/json.png',
     bgColor: 'bg-white',
   },

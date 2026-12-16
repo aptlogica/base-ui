@@ -3,7 +3,8 @@
 // Websites: https://www.aptlogica.com | https://www.serenibase.com
 // Support: support@aptlogica.com | support@serenibase.com
 import React from 'react';
-import { X, Download, AlertTriangle, Loader2 } from 'lucide-react';
+import { X, AlertTriangle, Loader2 } from 'lucide-react';
+import { SquareArrowUpExit } from '../common/SquareArrowUpExit';
 
 interface ExportProgressModalProps {
   baseTitle: string;
@@ -41,7 +42,7 @@ export const ExportProgressModal: React.FC<ExportProgressModalProps> = ({ baseTi
         <div className="flex items-center justify-between p-4 border-b shrink-0">
           <div className="flex items-center gap-3 min-w-0">
             <div className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 ${failed ? 'bg-red-100' : 'bg-green-100'}`}>
-              {failed ? <AlertTriangle className="w-5 h-5 text-red-600" /> : <Download className="w-5 h-5 text-green-600" />}
+              {failed ? <AlertTriangle className="w-5 h-5 text-red-600" /> : <SquareArrowUpExit className="w-5 h-5 text-green-600" />}
             </div>
             <div className="min-w-0">
               <h2 className="text-xl font-semibold text-primary truncate">Export Sereni Base of {baseTitle}</h2>

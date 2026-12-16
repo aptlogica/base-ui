@@ -23,6 +23,12 @@ const TABS: { id: JobTab; label: string }[] = [
   { id: 'failed', label: 'Failed' },
 ];
 
+// the selected tab is green, except Failed, which is red
+const selectedTone = (id: JobTab, selected: boolean) => {
+  if (!selected) return 'bg-gray-100 text-gray-600 hover:bg-gray-200';
+  return id === 'failed' ? 'bg-red-100 text-red-800 font-semibold' : 'bg-green-100 text-green-800 font-semibold';
+};
+
 /** The content of the Jobs popover: the exports and imports of the workspace, with tabs, newest first */
 export const JobsPanel: React.FC<JobsPanelProps> = ({ workspaceName, jobs, loading, error, onRetry, ...actions }) => {
   const [tab, setTab] = useState<JobTab>('all');
@@ -46,10 +52,10 @@ export const JobsPanel: React.FC<JobsPanelProps> = ({ workspaceName, jobs, loadi
         {TABS.map((t) => {
           const count = counts[t.id];
           const selected = tab === t.id;
-          // the count shows only when there is something: green for the selected tab and for running jobs, red for failed ones
+          // the count shows only when there is something: green for the selected tab, running and completed jobs, red for failed ones
           let pill = 'bg-gray-300 text-gray-800';
-          if (selected || (t.id === 'running' && count > 0)) pill = 'bg-green-600 text-white';
-          else if (t.id === 'failed' && count > 0) pill = 'bg-red-600 text-white';
+          if (t.id === 'failed' && (selected || count > 0)) pill = 'bg-red-600 text-white';
+          else if (selected || ((t.id === 'running' || t.id === 'completed') && count > 0)) pill = 'bg-green-600 text-white';
           return (
             <button
               key={t.id}
@@ -58,7 +64,7 @@ export const JobsPanel: React.FC<JobsPanelProps> = ({ workspaceName, jobs, loadi
               aria-selected={selected}
               aria-label={count > 0 ? `${t.label} ${count}` : t.label}
               onClick={() => setTab(t.id)}
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-xs rounded-lg cursor-pointer ${selected ? 'bg-green-100 text-green-800 font-semibold' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'}`}
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-xs rounded-lg cursor-pointer ${selectedTone(t.id, selected)}`}
             >
               {t.label}
               {count > 0 && (

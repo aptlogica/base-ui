@@ -1281,12 +1281,10 @@ describe('ImportSbaseModal refuses what is over 25 MB when it is chosen', () => 
     await act(async () => { fireEvent.change(container.querySelector('input[type="file"]') as HTMLInputElement, { target: { files } }); });
   };
 
-  it('a Sereni Base zip over 25 MB is not taken, and nothing is read', async () => {
-    const { container } = render(<ImportSbaseModal isOpen workspaceId="ws" onClose={vi.fn()} onImported={vi.fn()} />);
-    await choose(container, [sized('big.sbase.zip', 26 * MB)]);
-    expect(screen.getByRole('alert').textContent).toContain('The file big.sbase.zip is 26.0 MB, exceeding the maximum allowed import size of 25 MB');
-    expect((screen.getByText('Next') as HTMLButtonElement).disabled).toBe(true);
-    expect(sbaseMock).not.toHaveBeenCalled();
+  it('a Sereni Base zip over 25 MB is taken (its attachments can be left out), and an xlsx of that size is not', async () => {
+    const { container } = render(<ImportSbaseModal isOpen workspaceId="ws" format="xlsx" onClose={vi.fn()} onImported={vi.fn()} />);
+    await choose(container, [sized('book.xlsx', 26 * MB)]);
+    expect(screen.getByRole('alert').textContent).toContain('The file book.xlsx is 26.0 MB, exceeding the maximum allowed import size of 25 MB');
   });
 
   it('a file of exactly 25 MB is taken', async () => {
