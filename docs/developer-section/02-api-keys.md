@@ -15,7 +15,7 @@ Shared pieces: `src/pages/developer/screens/ui.tsx` (Screen, Card, Toggle, Modal
 
 ```
 KeysScreen
-├─ useApiKeys → two cards: Public keys (pk_, full value with copy) and Secret keys (sk_, prefix only)
+├─ useApiKeys → two cards: Public keys (pk_, prefix shown, copy button gives the full value) and Secret keys (sk_, prefix only)
 │  revoked and expired keys are hidden behind "Show N revoked or expired keys"
 ├─ New key / Add → CreateKeyModal {name ≤ 80, kind, expires 0|30|90|365, schema_write (secret only)}
 │  └─ useCreateApiKey → ShowOnceModal {key, secret}

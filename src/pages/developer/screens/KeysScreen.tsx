@@ -179,7 +179,7 @@ const KeyGroup: React.FC<{
                 </td>
                 <td>
                   <span className="inline-flex items-center gap-1">
-                    <code className="rounded-md bg-gray-100 px-2 py-1 text-xs text-gray-800 whitespace-nowrap">{k.value ?? `${k.prefix}…`}</code>
+                    <code className="rounded-md bg-gray-100 px-2 py-1 text-xs text-gray-800 whitespace-nowrap">{`${k.prefix}…`}</code>
                     {k.value && <CopyButton text={k.value} label="Copy key" />}
                   </span>
                 </td>
@@ -304,7 +304,7 @@ const ShowOnceModal: React.FC<{ created: CreatedApiKey; onClose: () => void }> =
         {secret ? (
           <Note>Copy this key now and store it on your server. You won’t see it again.</Note>
         ) : (
-          <p className="text-sm text-secondary">Public keys can be read again on this screen any time.</p>
+          <p className="text-sm text-secondary">Public keys can be copied again from this screen any time.</p>
         )}
         <div className="flex items-center gap-2 rounded-xl border bg-gray-50 p-3">
           <code className="flex-1 break-all text-sm text-gray-900">{created.secret}</code>
