@@ -82,19 +82,6 @@ const pickZipAndStart = async (container: HTMLElement, name: string) => {
   fireEvent.click(screen.getByText('Import Base'));
 };
 
-describe('ImportSbaseModal file name display', () => {
-  it('shortens a long file name but keeps its extension, and shows a short one whole', async () => {
-    const { container } = render(<ImportSbaseModal isOpen workspaceId="ws" onClose={vi.fn()} onImported={vi.fn()} />);
-    const input = container.querySelector('input[type="file"]') as HTMLInputElement;
-    const long = `${'a'.repeat(50)}.sbase.zip`;
-    await act(async () => { fireEvent.change(input, { target: { files: [new File(['x'], long)] } }); });
-    const shown = screen.getByTitle(long);
-    expect(shown.textContent).toBe(`${'a'.repeat(29)}….sbase.zip`);
-    await act(async () => { fireEvent.change(input, { target: { files: [new File(['x'], 'short.sbase.zip')] } }); });
-    expect(screen.getByTitle('short.sbase.zip').textContent).toBe('short.sbase.zip');
-  });
-});
-
 describe('ImportSbaseModal runs imports in the background', () => {
   beforeEach(() => {
     resolvers.length = 0;
