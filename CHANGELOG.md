@@ -18,6 +18,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - API docs page: record ids are described as opaque strings (`rec_…` with the default key, the row key otherwise).
 
 ### Added
+- Developer › Overview: turning on the **Base management API** asks first and says what servers can then do. New key warns that "Can change tables and fields" also allows deleting data.
 - Developer › Overview: **User management API** switch, off by default. Turning it on warns that blocking a user works on every base of the workspace. API keys: "Can manage app users" for secret keys, with the same warning. API reference: the User management endpoints (add with roles, list, set roles, block). The User guide and Developer guide explain them. Needs the matching sereni-base.
 - Developer › App users: adding a user with a password says that a welcome email is sent, and tells you if it could not be.
 - Developer › App users: the side panel shows whether the last email is queued, sent or failed, with "Send again" when it failed. Pending users get the right button: invite again for invited ones, verification again for those who signed up.

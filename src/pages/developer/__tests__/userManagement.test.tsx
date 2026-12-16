@@ -61,6 +61,28 @@ describe('User management API', () => {
     expect(await screen.findByText(/works on every base of Acme/)).toBeInTheDocument();
   });
 
+  it('also asks before Base management is turned on, but not to turn it off', async () => {
+    getApi.mockResolvedValue(api({ base_management: { enabled: false } }));
+    updateSettings.mockImplementation((_id: string, sent: object) => Promise.resolve(api(sent)));
+    show(<OverviewScreen baseId="b1" status={status} />);
+    const toggle = await screen.findByRole('switch', { name: 'Base management API' });
+    await waitFor(() => expect(toggle).toBeEnabled());
+
+    fireEvent.click(toggle);
+    expect(screen.getByText(/Deleting a table or column also deletes its data/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(updateSettings).not.toHaveBeenCalled();
+
+    fireEvent.click(toggle);
+    fireEvent.click(screen.getByRole('button', { name: 'Turn on' }));
+    await waitFor(() => expect(toggle).toBeChecked());
+    expect(updateSettings).toHaveBeenLastCalledWith('b1', { base_management: { enabled: true } });
+
+    await waitFor(() => expect(toggle).toBeEnabled());
+    fireEvent.click(toggle);
+    await waitFor(() => expect(updateSettings).toHaveBeenLastCalledWith('b1', { base_management: { enabled: false } }));
+  });
+
   it('is not shown for a server without the feature', async () => {
     getApi.mockResolvedValue(api({ base_management: { enabled: true } }));
     show(<OverviewScreen baseId="b1" status={status} />);

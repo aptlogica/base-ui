@@ -47,7 +47,7 @@ Base menu › Developer   or   header </> button
    │                ├─ Turn on API          → POST /base/{id}/app-auth (also turns the base API on)
    │                ├─ Turn on base API only → POST /base/{id}/api, then the Developer status is refetched
    │                ├─ Base API card         → GET  /base/{id}/api
-   │                ├─ Base management switch → PATCH /base/{id}/api/settings
+   │                ├─ Base management switch → PATCH /base/{id}/api/settings (turning it on asks first: deletes through the API also delete data)
    │                └─ User management switch (with app login; turning it on asks first: a block works on every base of the workspace)
    ├─ reference  → ApiDocsView(embedded)
    ├─ logs       → LogsScreen          GET  /base/{id}/api/logs, /logs/count

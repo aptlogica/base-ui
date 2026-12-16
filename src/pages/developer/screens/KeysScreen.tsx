@@ -282,7 +282,7 @@ const CreateKeyModal: React.FC<{ baseId: string; baseTitle: string; kind: ApiKey
             <input type="checkbox" className={`${checkboxClass} mt-0.5`} checked={schemaWrite} onChange={(e) => setSchemaWrite(e.target.checked)} />
             <span>
               <span className="block text-sm font-medium text-primary">Can change tables and fields</span>
-              <span className="block mt-0.5 text-xs text-secondary">Lets the key create, rename and delete tables and fields, not only records.</span>
+              <span className="block mt-0.5 text-xs text-secondary">Lets the key create, rename and delete tables and fields, not only records. Works while the Base management API is on in Overview.</span>
             </span>
           </label>
         )}
@@ -297,6 +297,7 @@ const CreateKeyModal: React.FC<{ baseId: string; baseTitle: string; kind: ApiKey
             </span>
           </label>
         )}
+        {kind === 'secret' && schemaWrite && <Note>Deleting a table or field with this key also deletes its data.</Note>}
         {kind === 'secret' && usersManage && (
           <Note>Roles change on this base only, but blocking a user blocks them on every base of the workspace.</Note>
         )}

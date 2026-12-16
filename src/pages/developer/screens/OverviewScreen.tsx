@@ -337,7 +337,7 @@ const BaseApiCard: React.FC<{ baseId: string; status: AppAuthStatus; appLoginOn:
   const managementOn = management?.enabled ?? false;
   const users = api?.settings?.user_management;
   const usersOn = users?.enabled ?? false;
-  const [confirmUsers, setConfirmUsers] = useState(false);
+  const [confirming, setConfirming] = useState<BaseApiFeature | null>(null);
 
   const setFeature = async (feature: BaseApiFeature, name: string, enabled: boolean) => {
     try {
@@ -395,11 +395,14 @@ const BaseApiCard: React.FC<{ baseId: string; status: AppAuthStatus; appLoginOn:
           <div className="flex-1 min-w-0 flex flex-col gap-0.5">
             <span className="text-sm font-medium text-primary">Base management API</span>
             <span className="text-xs leading-snug text-secondary">
-              Create, update and delete tables, columns and constraints through the API.
+              Create, update and delete tables, columns and constraints from your server. Needs a secret key that can change tables and fields.
               {managementOn && management?.enabled_at ? ` On since ${formatDate(management.enabled_at)}.` : ''}
             </span>
+            {managementOn && (
+              <span className="text-xs leading-snug text-amber-700">Deleting a table or column through the API also deletes its data.</span>
+            )}
           </div>
-          <Switch checked={managementOn} onToggle={() => void setFeature('base_management', 'Base management', !managementOn)} label="Base management API" disabled={!api || update.isPending} busy={busy('base_management')} />
+          <Switch checked={managementOn} onToggle={() => (managementOn ? void setFeature('base_management', 'Base management', false) : setConfirming('base_management'))} label="Base management API" disabled={!api || update.isPending} busy={busy('base_management')} />
         </div>
         {/* App users exist only with app login; a server without the feature sends no user_management */}
         {users && (appLoginOn || usersOn) && (
@@ -418,7 +421,7 @@ const BaseApiCard: React.FC<{ baseId: string; status: AppAuthStatus; appLoginOn:
             </div>
             <Switch
               checked={usersOn}
-              onToggle={() => (usersOn ? void setFeature('user_management', 'User management', false) : setConfirmUsers(true))}
+              onToggle={() => (usersOn ? void setFeature('user_management', 'User management', false) : setConfirming('user_management'))}
               label="User management API"
               disabled={update.isPending}
               busy={busy('user_management')}
@@ -427,13 +430,24 @@ const BaseApiCard: React.FC<{ baseId: string; status: AppAuthStatus; appLoginOn:
         )}
       </dl>
       <ConfirmModal
-        isOpen={confirmUsers}
+        isOpen={confirming === 'base_management'}
+        title="Turn on the Base management API?"
+        message={`Servers with a secret key that can change tables and fields will be able to create, change and delete the tables, columns and constraints of ${status.base_title}. Deleting a table or column also deletes its data. Keys that already have this permission work right away, and changes are recorded in your name.`}
+        confirmLabel="Turn on"
+        onClose={() => setConfirming(null)}
+        onConfirm={() => {
+          setConfirming(null);
+          void setFeature('base_management', 'Base management', true);
+        }}
+      />
+      <ConfirmModal
+        isOpen={confirming === 'user_management'}
         title="Turn on the User management API?"
         message={`Servers with a secret key that can manage app users will be able to add and list this base’s app users, change their roles on ${status.base_title} and block them. App users have one account for all of ${status.workspace_title}, so blocking a user here blocks them on every base of the workspace.`}
         confirmLabel="Turn on"
-        onClose={() => setConfirmUsers(false)}
+        onClose={() => setConfirming(null)}
         onConfirm={() => {
-          setConfirmUsers(false);
+          setConfirming(null);
           void setFeature('user_management', 'User management', true);
         }}
       />
