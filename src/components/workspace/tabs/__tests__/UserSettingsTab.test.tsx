@@ -8,6 +8,7 @@ const mockUseGetTenantUsers = vi.fn();
 const mockRemoveTenantUserMutation = vi.fn();
 const mockActivateTenantUserMutation = vi.fn();
 const mockDeactivateTenantUserMutation = vi.fn();
+const mockResendInviteMutation = vi.fn();
 const mockToast = { success: vi.fn(), error: vi.fn(), info: vi.fn(), warning: vi.fn() };
 
 vi.mock('../../../../hooks/useApi', () => ({
@@ -20,6 +21,9 @@ vi.mock('../../../../hooks/useApi', () => ({
   }),
   useDeactivateTenantUser: () => ({
     mutateAsync: mockDeactivateTenantUserMutation,
+  }),
+  useResendInvite: () => ({
+    mutateAsync: mockResendInviteMutation,
   }),
 }));
 
@@ -34,6 +38,7 @@ vi.mock('../../../shared/UserTable', () => ({
     onEditUser,
     onActivateUser,
     onDeactivateUser,
+    onResendInvite,
     headerActions,
   }: {
     users: Array<{ id: string; first_name: string; last_name: string }>;
@@ -41,12 +46,18 @@ vi.mock('../../../shared/UserTable', () => ({
     onEditUser?: (user: { id: string }) => void;
     onActivateUser?: (id: string) => void;
     onDeactivateUser?: (id: string) => void;
+    onResendInvite?: (id: string) => void;
     headerActions?: React.ReactNode;
   }) => (
     <div data-testid="user-table">
       {users.map((u) => (
         <div key={u.id} data-testid={`user-row-${u.id}`}>
           <span>{u.first_name} {u.last_name}</span>
+          {onResendInvite && (
+            <button type="button" onClick={() => onResendInvite(u.id)} data-testid={`resend-${u.id}`}>
+              Resend
+            </button>
+          )}
           {onRemoveUser && (
             <button type="button" onClick={() => onRemoveUser(u.id)} data-testid={`remove-${u.id}`}>
               Remove
@@ -183,6 +194,23 @@ describe('UserSettingsTab', () => {
 
       expect(screen.queryByText('Owner User')).not.toBeInTheDocument();
       expect(screen.getByText('John Doe')).toBeInTheDocument();
+    });
+  });
+
+  describe('Send invite again', () => {
+    it('asks the server for a new invite and says it is queued', async () => {
+      mockResendInviteMutation.mockResolvedValue(undefined);
+      render(<UserSettingsTab workspaceId="workspace-1" />);
+      await userEvent.click(screen.getByTestId('resend-user-1'));
+      expect(mockResendInviteMutation).toHaveBeenCalledWith('user-1');
+      expect(mockToast.success).toHaveBeenCalledWith('Invite queued');
+    });
+
+    it('shows why it failed', async () => {
+      mockResendInviteMutation.mockRejectedValue(new Error('No open invitation'));
+      render(<UserSettingsTab workspaceId="workspace-1" />);
+      await userEvent.click(screen.getByTestId('resend-user-1'));
+      expect(mockToast.error).toHaveBeenCalledWith('No open invitation');
     });
   });
 

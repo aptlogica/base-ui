@@ -44,7 +44,7 @@ type Tab = 'signin' | 'emails' | 'profile' | 'base';
 const TEMPLATE_TITLES: Record<EmailTemplateKind, { title: string; when: string }> = {
   verify_email: { title: 'Verify email', when: 'Sent after sign-up when email verification is on.' },
   reset_password: { title: 'Reset password', when: 'Sent when a user asks to reset their password, or you send a reset.' },
-  welcome: { title: 'Welcome', when: 'Sent once a user’s account is ready.' },
+  welcome: { title: 'Welcome', when: 'Sent once a user confirms their email after sign-up, or when you add a user with a password.' },
   invite: { title: 'Invite', when: 'Sent when you invite a user from App users.' },
 };
 
@@ -76,6 +76,10 @@ const LoginSettingsScreen: React.FC<{ baseId: string; workspaceId: string; statu
       'signup_enabled',
       'require_email_verification',
       'sender_name',
+      'verify_invited_users',
+      'invite_link_days',
+      'verify_link_days',
+      'reset_link_hours',
       'min_password_length',
       'require_letter_and_digit',
       'lockout_failures',
@@ -150,7 +154,7 @@ const LoginSettingsScreen: React.FC<{ baseId: string; workspaceId: string; statu
             <EmailsTab
               ws={ws}
               resets={resets}
-              onSender={(v) => setW('sender_name', v)}
+              set={setW}
               onTemplate={(t) => {
                 setWs((cur) => (cur ? { ...cur, templates: cur.templates.map((x) => (x.kind === t.kind ? t : x)) } : cur));
                 setResets((r) => {
@@ -247,19 +251,37 @@ const SignInTab: React.FC<{ ws: WorkspaceLoginSettings; set: <K extends keyof Wo
 const EmailsTab: React.FC<{
   ws: WorkspaceLoginSettings;
   resets: Set<EmailTemplateKind>;
-  onSender: (v: string) => void;
+  set: <K extends keyof WorkspaceLoginSettings>(k: K, v: WorkspaceLoginSettings[K]) => void;
   onTemplate: (t: EmailTemplate) => void;
   onReset: (k: EmailTemplateKind) => void;
-}> = ({ ws, resets, onSender, onTemplate, onReset }) => {
+}> = ({ ws, resets, set, onTemplate, onReset }) => {
   const [editing, setEditing] = useState<EmailTemplate | null>(null);
   return (
     <>
       <Card>
         <SettingRow bare label="Sender name" hint="Shown as the sender of every email to app users.">
-          <input aria-label="Sender name" className={`${inputClass} w-80!`} value={ws.sender_name} maxLength={100} onChange={(e) => onSender(e.target.value)} />
+          <input aria-label="Sender name" className={`${inputClass} w-80!`} value={ws.sender_name} maxLength={100} onChange={(e) => set('sender_name', e.target.value)} />
         </SettingRow>
       </Card>
-      <Card title="Emails" intro="Use {{link}}, {{first_name}} and {{workspace}} in the subject and text.">
+      <Columns>
+        <Card title="Invites">
+          <SettingRow bare label="Mark invited users as verified" hint="They opened the link in the email, so the address is theirs. Off: they stay “Email not verified” after setting a password.">
+            <Toggle label="Mark invited users as verified" checked={ws.verify_invited_users} onChange={(v) => set('verify_invited_users', v)} />
+          </SettingRow>
+        </Card>
+        <Card rows title="Link lifetimes">
+          <SettingRow label="Invite" hint="1 to 30 days.">
+            <NumberInput label="Invite link days" value={ws.invite_link_days} min={1} max={30} suffix="days" onChange={(v) => set('invite_link_days', v)} />
+          </SettingRow>
+          <SettingRow label="Verify email" hint="1 to 30 days.">
+            <NumberInput label="Verification link days" value={ws.verify_link_days} min={1} max={30} suffix="days" onChange={(v) => set('verify_link_days', v)} />
+          </SettingRow>
+          <SettingRow label="Reset password" hint="1 to 72 hours. Short is safer.">
+            <NumberInput label="Reset link hours" value={ws.reset_link_hours} min={1} max={72} suffix="hours" onChange={(v) => set('reset_link_hours', v)} />
+          </SettingRow>
+        </Card>
+      </Columns>
+      <Card title="Emails" intro="Use {{link}}, {{first_name}}, {{workspace}} and {{expires_in}} (how long the link works) in the text.">
         <ul className="divide-y border-t -mb-4">
           {ws.templates.map((t) => (
             <li key={t.kind} className="flex items-center gap-3 py-4">
@@ -284,6 +306,7 @@ const EmailsTab: React.FC<{
       {editing && (
         <TemplateModal
           template={editing}
+          expiresIn={expiresIn(ws, editing.kind)}
           onClose={() => setEditing(null)}
           onApply={(t) => {
             onTemplate({ ...t, custom: true });
@@ -295,12 +318,20 @@ const EmailsTab: React.FC<{
   );
 };
 
-const TemplateModal: React.FC<{ template: EmailTemplate; onClose: () => void; onApply: (t: EmailTemplate) => void }> = ({ template, onClose, onApply }) => {
+/** What the server puts in {{expires_in}}; empty for an email without a link */
+const expiresIn = (ws: WorkspaceLoginSettings, kind: EmailTemplateKind) => {
+  if (kind === 'welcome') return '';
+  const hours = kind === 'reset_password' ? ws.reset_link_hours : 24 * (kind === 'invite' ? ws.invite_link_days : ws.verify_link_days);
+  const [n, unit] = hours % 24 === 0 ? [hours / 24, 'day'] : [hours, 'hour'];
+  return `${n} ${unit}${n === 1 ? '' : 's'}`;
+};
+
+const TemplateModal: React.FC<{ template: EmailTemplate; expiresIn: string; onClose: () => void; onApply: (t: EmailTemplate) => void }> = ({ template, expiresIn, onClose, onApply }) => {
   const [subject, setSubject] = useState(template.subject);
   const [body, setBody] = useState(template.body_html);
   const needsLink = template.kind !== 'welcome';
   const missingLink = needsLink && !body.includes('{{link}}');
-  const preview = (s: string) => s.replaceAll('{{first_name}}', 'Maya').replaceAll('{{workspace}}', 'Acme').replaceAll('{{link}}', '#');
+  const preview = (s: string) => s.replaceAll('{{first_name}}', 'Maya').replaceAll('{{workspace}}', 'Acme').replaceAll('{{link}}', '#').replaceAll('{{expires_in}}', expiresIn);
   return (
     <Modal
       open

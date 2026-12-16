@@ -118,6 +118,7 @@ export const GUIDE_TOPICS: GuideTopic[] = [
       'Never put a secret key in a website, a mobile app, an email or a chat message.',
       'Use a separate key for each app or server. You can then revoke one without stopping the others.',
       'Only select **Can change tables and fields** for a secret key that really needs it.',
+      'Only select **Can manage app users** if your server must add or list users, change their roles or block them. It works while **User management API** is on in Overview. Blocking a user blocks them on every base of the workspace.',
     ],
     faq: [
       {
@@ -151,7 +152,7 @@ export const GUIDE_TOPICS: GuideTopic[] = [
       head: ['Tab', 'What you set there'],
       rows: [
         ['Sign-in & security', 'Who may sign up, password rules, and how long people stay signed in'],
-        ['Emails', 'The sender name, and the text of the emails users get'],
+        ['Emails', 'The sender name, how long links in emails work, and the text of the emails users get'],
         ['User profile', 'What you ask for, such as a name, phone number or company'],
         ['This base', 'Where links in emails take people, and which websites your app runs on'],
       ],
@@ -262,7 +263,7 @@ export const GUIDE_TOPICS: GuideTopic[] = [
         title: 'Add someone',
         items: [
           'Open **App users** and select **Add user**.',
-          'Choose **Invite by email** to let them choose their own password, or **Set a password** to choose it for them.',
+          'Choose **Invite by email** to let them choose their own password, or **Set a password** to choose it for them. They get a welcome email without the password, so give it to them yourself.',
           'Fill in their email address and choose their roles.',
           'Select **Send invite** or **Add user**.',
         ],
@@ -271,7 +272,7 @@ export const GUIDE_TOPICS: GuideTopic[] = [
         title: 'Help someone who can’t sign in',
         items: [
           'Search for their email address and select their row.',
-          'Look at their status. If it is **Pending**, send the invite again or activate them.',
+          'Look at their status. If it is **Pending**, send the email again or activate them. The panel also tells you if the last email could not be sent.',
           'If they forgot their password, select **Send password reset**.',
         ],
       },
@@ -282,6 +283,16 @@ export const GUIDE_TOPICS: GuideTopic[] = [
       'An account works for **every base in the workspace**. Blocking or deleting someone affects all your apps.',
       'Roles are set per base. A manager here is not automatically a manager in another base.',
       'If you are not sure, block a user instead of deleting them. You can unblock them later.',
+    ],
+    faq: [
+      {
+        q: 'Can my own server add users and give them a role?',
+        a: 'Yes. Turn on **User management API** on Overview, then create a secret key with **Can manage app users**. Your server can then add users with a role, list them, change their roles and block them. The person who builds your app finds the details in API reference.',
+      },
+      {
+        q: 'Can people choose their own role when they sign up?',
+        a: 'No, or anyone could make themselves an admin. New users get the roles marked **New users get it** on **Roles & rules**. If people must choose, for example buyer or seller, your own server checks the choice and adds them with that role.',
+      },
     ],
     screen: 'users',
     needsAppLogin: true,

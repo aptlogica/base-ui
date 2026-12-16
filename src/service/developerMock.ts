@@ -20,6 +20,7 @@ import type {
   AppUser,
   AppUserAction,
   AppUserDetail,
+  AppUserEmail,
   AppUserPage,
   AppUserQuery,
   BaseLoginSettings,
@@ -60,6 +61,10 @@ const state = {
     signup_enabled: true,
     require_email_verification: true,
     sender_name: 'Acme Workspace',
+    verify_invited_users: true,
+    invite_link_days: 7,
+    verify_link_days: 7,
+    reset_link_hours: 1,
     min_password_length: 8,
     require_letter_and_digit: true,
     lockout_failures: 5,
@@ -67,10 +72,10 @@ const state = {
     max_devices: 0,
     access_token_minutes: 15,
     templates: [
-      { kind: 'verify_email', subject: 'Confirm your email for {{workspace}}', body_html: '<p>Hi {{first_name}},</p><p><a href="{{link}}">Confirm your email</a></p>', custom: false },
-      { kind: 'reset_password', subject: 'Reset your {{workspace}} password', body_html: '<p><a href="{{link}}">Choose a new password</a></p>', custom: false },
+      { kind: 'verify_email', subject: 'Confirm your email for {{workspace}}', body_html: '<p>Hi {{first_name}},</p><p><a href="{{link}}">Confirm your email</a></p><p>The link works for {{expires_in}}.</p>', custom: false },
+      { kind: 'reset_password', subject: 'Reset your {{workspace}} password', body_html: '<p><a href="{{link}}">Choose a new password</a></p><p>The link works for {{expires_in}}.</p>', custom: false },
       { kind: 'welcome', subject: 'Welcome to {{workspace}}', body_html: '<p>Hi {{first_name}}, your account is ready.</p>', custom: false },
-      { kind: 'invite', subject: "You're invited to {{workspace}}", body_html: '<p><a href="{{link}}">Set your password</a></p>', custom: false },
+      { kind: 'invite', subject: "You're invited to {{workspace}}", body_html: '<p><a href="{{link}}">Set your password</a></p><p>The link works for {{expires_in}}.</p>', custom: false },
     ],
     user_profile: {
       first_name_required: true,
@@ -98,7 +103,7 @@ const state = {
     editor: { 't-orders': { read: 'all', write: 'all' } },
   } as Record<string, Record<string, RuleCell>>,
   folderCells: {} as Record<string, Record<string, RuleCell>>,
-  users: [] as (AppUser & { base_roles: string[]; sessions: number })[],
+  users: [] as (AppUser & { base_roles: string[]; sessions: number; last_email?: AppUserEmail })[],
   storage: {
     enabled: false,
     allow_upload: true,
@@ -116,6 +121,7 @@ const seedUsers = () => {
     ['li.chen@example.com', 'Li', 'Chen', 'active', []],
     ['sam.okafor@example.com', 'Sam', 'Okafor', 'unverified', []],
     ['priya.n@example.com', 'Priya', 'N', 'pending', []],
+    ['omar.h@example.com', 'Omar', 'H', 'pending', []],
     ['tom.berg@example.com', 'Tom', 'Berg', 'blocked', []],
   ];
   state.users = people.map(([email, first, last, status, roles], i) => ({
@@ -124,6 +130,8 @@ const seedUsers = () => {
     first_name: first,
     last_name: last,
     status,
+    ...(email.startsWith('priya') && { pending_reason: 'invite' as const, last_email: { kind: 'invite' as const, status: 'failed' as const, at: now() } }),
+    ...(email.startsWith('omar') && { pending_reason: 'signup' as const }),
     email_verified: status === 'active' || status === 'blocked',
     attributes: (i === 0 ? { company: ['Acme'] } : {}) as Record<string, string[]>,
     created_at: new Date(Date.now() - (i + 1) * 86_400_000 * 3).toISOString(),
@@ -185,6 +193,7 @@ const makeKey = (req: CreateApiKeyRequest, by = 'you'): CreatedApiKey => {
     prefix: secret.slice(0, 12),
     value: req.kind === 'public' ? secret : undefined,
     schema_write: req.kind === 'secret' && req.schema_write,
+    users_manage: req.kind === 'secret' && req.users_manage,
     status: 'active',
     created_at: now(),
     created_by: by,
@@ -227,16 +236,24 @@ const validRoleName = (name: string) => {
 
 // ---- Users ----
 
-const toUser = ({ base_roles, sessions: _s, ...u }: (typeof state.users)[number]): AppUser => ({ ...u, roles: [...base_roles] });
+const toUser = ({ base_roles, sessions: _s, last_email: _e, ...u }: (typeof state.users)[number]): AppUser => ({ ...u, roles: [...base_roles] });
 const findUser = (id: string) => {
   const u = state.users.find((x) => x.id === id);
   if (!u) throw new MockError('No such app user', 'user_not_found', 404);
   return u;
 };
+/** The server sends in the background: the next read says sent */
+const queueEmail = (u: (typeof state.users)[number], kind: AppUserEmail['kind']) => {
+  u.last_email = { kind, status: 'queued', at: now() };
+  setTimeout(() => {
+    if (u.last_email?.status === 'queued') u.last_email = { kind, status: 'sent', at: now() };
+  }, 2000);
+};
 const detail = (id: string): AppUserDetail => {
   const u = findUser(id);
   return {
     ...toUser(u),
+    last_email: u.last_email,
     sessions: Array.from({ length: u.sessions }, (_, i) => ({
       id: `s-${id}-${i}`,
       ip_address: `203.0.113.${10 + i}`,
@@ -355,7 +372,7 @@ export const developerMock = {
   enable: async (baseId: string) => {
     await delay(1500);
     state.on = true;
-    if (!activeKeys('public').length) makeKey({ name: 'Web app', kind: 'public', expires_in_days: 0, schema_write: false }, 'SereniBase');
+    if (!activeKeys('public').length) makeKey({ name: 'Web app', kind: 'public', expires_in_days: 0, schema_write: false, users_manage: false }, 'SereniBase');
     return status(baseId);
   },
   disable: async (baseId: string) => {
@@ -481,12 +498,13 @@ export const developerMock = {
     if (state.users.some((u) => u.email === email)) throw new MockError('An app user with this email exists', 'user_exists', 409);
     if (req.invite && !state.base.redirect_urls.length)
       throw new MockError('Add a redirect address on Login settings first: the invite link opens it', 'no_redirect_address', 409);
-    const u = {
+    const u: (typeof state.users)[number] = {
       id: `u-${hex(6)}`,
       email,
       first_name: req.first_name,
       last_name: req.last_name,
-      status: (req.invite ? 'pending' : 'active') as AppUser['status'],
+      status: req.invite ? 'pending' : 'active',
+      pending_reason: req.invite ? 'invite' : undefined,
       email_verified: !req.invite,
       attributes: req.attributes ?? {},
       created_at: now(),
@@ -494,7 +512,8 @@ export const developerMock = {
       sessions: 0,
     };
     state.users.unshift(u);
-    return toUser(u);
+    queueEmail(u, req.invite ? 'invite' : 'welcome');
+    return detail(u.id);
   },
   updateUser: async (id: string, req: UpdateAppUserRequest) => {
     await delay();
@@ -517,9 +536,13 @@ export const developerMock = {
     if (action === 'unblock') u.status = u.email_verified ? 'active' : 'unverified';
     if (action === 'activate') {
       u.status = 'active';
+      u.pending_reason = undefined;
       u.email_verified = true;
     }
     if (action === 'sign-out') u.sessions = 0;
+    if (action === 'resend-invite') queueEmail(u, 'invite');
+    if (action === 'resend-verification') queueEmail(u, 'verify_email');
+    if (action === 'password-reset') queueEmail(u, 'reset_password');
     return detail(id);
   },
   setUserRoles: async (id: string, roles: string[]) => {

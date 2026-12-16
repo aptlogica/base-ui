@@ -689,9 +689,20 @@ export interface BaseManagementSettings {
   enabled_at?: string;
 }
 
+// User management: the app user routes of the base API (/users). Off by default.
+export interface UserManagementSettings {
+  enabled: boolean;
+  enabled_by?: string;
+  enabled_at?: string;
+}
+
 export interface BaseApiSettings {
   base_management: BaseManagementSettings;
+  // Missing from servers that don't have the feature yet
+  user_management?: UserManagementSettings;
 }
+
+export type BaseApiFeature = keyof BaseApiSettings;
 
 // The SDK has no methods for the base API endpoints yet, so they go through the base service's HTTP client.
 const baseHttp = () => (client.baseService as unknown as {
@@ -713,7 +724,7 @@ export async function enableBaseApiService(id: string) {
 }
 
 // PATCH /base/:id/api/settings; owner and co-owner only. Only the features sent change.
-export async function updateBaseApiSettingsService(id: string, settings: { base_management?: { enabled: boolean } }) {
+export async function updateBaseApiSettingsService(id: string, settings: Partial<Record<BaseApiFeature, { enabled: boolean }>>) {
   return await makeAuthenticatedCall(() => baseHttp().patch<BaseApiStatus>(`/base/${id}/api/settings`, settings));
 }
 

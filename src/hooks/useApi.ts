@@ -100,6 +100,7 @@ import {
   deleteTableConstraintService,
   type TableConstraintType,
 } from '../service/clientService';
+import { resendMemberInviteService } from '../service/developerService';
 import type { UpdateTableConstraint } from 'serenibase-sdk';
 import { WorkspaceBaseInput } from '../types/interfaces/workspace.interface';
 
@@ -1877,6 +1878,8 @@ export const useActivateTenantUser = () => {
     }
   });
 };
+
+export const useResendInvite = () => useMutation({ mutationFn: resendMemberInviteService });
 
 export const useDeactivateTenantUser = () => {
   const queryClient = useQueryClient();

@@ -49,6 +49,7 @@ const SIGNUP: DocEndpoint = {
   ],
   notes: [
     'With email verification on (the default), the user can\'t log in until they open the link in their email. The link opens the base\'s first redirect address with ?token=…; send that token to Verify an email address.',
+    'You can\'t choose a role here. To add a user with a role, call Add an app user with roles from your server.',
     'Users are shared by the bases of a workspace. Their roles are per base.',
   ],
   examples: [
@@ -252,7 +253,7 @@ export const ACCESS_ERROR_CODES: { code: string; status: number; when: string }[
   { code: 'unauthorized', status: 401, when: 'No API key was sent, or it is not a valid key of this base (wrong, revoked or expired)' },
   { code: 'invalid_token', status: 401, when: 'The user\'s access token is wrong or expired: refresh it, or log in again' },
   { code: 'invalid_credentials', status: 401, when: 'Wrong email or password' },
-  { code: 'forbidden', status: 403, when: 'The roles of the user (or Anonymous) don\'t allow the call, or Base management was called without a secret key that can make schema changes' },
+  { code: 'forbidden', status: 403, when: 'The roles of the user (or Anonymous) don\'t allow the call, or Base management was called without a secret key that can make schema changes, or User management without one that can manage app users' },
   { code: 'signup_disabled', status: 403, when: 'Sign-up is off in Login settings' },
   { code: 'user_exists', status: 409, when: 'Sign-up with an email that already has an account' },
   { code: 'no_redirect_address', status: 409, when: 'An email link is needed, but the base has no redirect address in Login settings' },

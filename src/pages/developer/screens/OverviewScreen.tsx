@@ -10,7 +10,7 @@ import { useToast } from '../../../components/common/Toast';
 import { developerKeys, useDisableAppAuth, useEnableAppAuth, useSyncAppAuth } from '../../../hooks/useDeveloper';
 import { useBaseApi, useEnableBaseApi, useUpdateBaseApiSettings } from '../../../components/platform/useBaseApi';
 import { liveDocsUrls } from '../../../components/platform/LiveDocsLinks';
-import { getApiOrigin } from '../../../service/clientService';
+import { getApiOrigin, type BaseApiFeature } from '../../../service/clientService';
 import { apiErrorMessage } from '../../../utils/apiErrors';
 import type { AppAuthStatus, ChecklistItem, ChecklistKey } from '../../../types/developer';
 import { Badge, Button, Columns, ConfirmModal, CopyButton, Note, Screen, buttonClass, formatDate } from './ui';
@@ -105,7 +105,7 @@ const OverviewScreen: React.FC<Props> = ({ baseId, status }) => {
       {baseApiOn && state !== 'enabling' && (
         <>
           <ApiCard status={status} appLoginOn={appLoginOn} onTurnOff={() => setConfirmOff(true)} turningOff={disable.isPending} />
-          <BaseApiCard baseId={baseId} status={status} />
+          <BaseApiCard baseId={baseId} status={status} appLoginOn={appLoginOn} />
         </>
       )}
 
@@ -321,8 +321,8 @@ const ApiCard: React.FC<{ status: AppAuthStatus; appLoginOn: boolean; onTurnOff:
 };
 
 // The base API (formerly the Base API popup): its address, a request to try, the live docs and the Base
-// management API switch
-const BaseApiCard: React.FC<{ baseId: string; status: AppAuthStatus }> = ({ baseId, status }) => {
+// management and User management API switches
+const BaseApiCard: React.FC<{ baseId: string; status: AppAuthStatus; appLoginOn: boolean }> = ({ baseId, status, appLoginOn }) => {
   const navigate = useNavigate();
   const { workspaceId } = useParams();
   const queryClient = useQueryClient();
@@ -335,16 +335,20 @@ const BaseApiCard: React.FC<{ baseId: string; status: AppAuthStatus }> = ({ base
   const docs = liveDocsUrls(baseUrl);
   const management = api?.settings?.base_management;
   const managementOn = management?.enabled ?? false;
+  const users = api?.settings?.user_management;
+  const usersOn = users?.enabled ?? false;
+  const [confirmUsers, setConfirmUsers] = useState(false);
 
-  const toggleManagement = async () => {
+  const setFeature = async (feature: BaseApiFeature, name: string, enabled: boolean) => {
     try {
-      await update.mutateAsync({ baseId, enabled: !managementOn });
+      await update.mutateAsync({ baseId, feature, enabled });
       void queryClient.invalidateQueries({ queryKey: developerKeys.appAuth(baseId) });
-      toast.success(managementOn ? 'Base management is off.' : 'Base management is on.', { title: 'Base management' });
+      toast.success(`${name} is ${enabled ? 'on' : 'off'}.`, { title: name });
     } catch (err) {
-      toast.error(apiErrorMessage(err, 'Could not change base management. Please try again.'), { title: 'Change failed' });
+      toast.error(apiErrorMessage(err, `Could not change ${name.toLowerCase()}. Please try again.`), { title: 'Change failed' });
     }
   };
+  const busy = (feature: BaseApiFeature) => update.isPending && update.variables?.feature === feature;
 
   const rows: { label: string; value: string; copy: string }[] = [
     { label: 'Base URL', value: baseUrl, copy: 'Copy base URL' },
@@ -395,9 +399,44 @@ const BaseApiCard: React.FC<{ baseId: string; status: AppAuthStatus }> = ({ base
               {managementOn && management?.enabled_at ? ` On since ${formatDate(management.enabled_at)}.` : ''}
             </span>
           </div>
-          <Switch checked={managementOn} onToggle={() => void toggleManagement()} label="Base management API" disabled={!api} busy={update.isPending} />
+          <Switch checked={managementOn} onToggle={() => void setFeature('base_management', 'Base management', !managementOn)} label="Base management API" disabled={!api || update.isPending} busy={busy('base_management')} />
         </div>
+        {/* App users exist only with app login; a server without the feature sends no user_management */}
+        {users && (appLoginOn || usersOn) && (
+          <div className="flex items-center gap-6 py-3 border-t border-primary">
+            <div className="flex-1 min-w-0 flex flex-col gap-0.5">
+              <span className="text-sm font-medium text-primary">User management API</span>
+              <span className="text-xs leading-snug text-secondary">
+                Add and list app users, change their roles and block them from your server. Needs a secret key that can manage app users.
+                {usersOn && users.enabled_at ? ` On since ${formatDate(users.enabled_at)}.` : ''}
+              </span>
+              {usersOn && (
+                <span className="text-xs leading-snug text-amber-700">
+                  Blocking a user works on every base of {status.workspace_title}, not only this one.
+                </span>
+              )}
+            </div>
+            <Switch
+              checked={usersOn}
+              onToggle={() => (usersOn ? void setFeature('user_management', 'User management', false) : setConfirmUsers(true))}
+              label="User management API"
+              disabled={update.isPending}
+              busy={busy('user_management')}
+            />
+          </div>
+        )}
       </dl>
+      <ConfirmModal
+        isOpen={confirmUsers}
+        title="Turn on the User management API?"
+        message={`Servers with a secret key that can manage app users will be able to add and list this base’s app users, change their roles on ${status.base_title} and block them. App users have one account for all of ${status.workspace_title}, so blocking a user here blocks them on every base of the workspace.`}
+        confirmLabel="Turn on"
+        onClose={() => setConfirmUsers(false)}
+        onConfirm={() => {
+          setConfirmUsers(false);
+          void setFeature('user_management', 'User management', true);
+        }}
+      />
     </Card>
   );
 };

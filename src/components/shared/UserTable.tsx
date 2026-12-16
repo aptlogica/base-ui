@@ -4,7 +4,7 @@
 // Support: support@aptlogica.com | support@serenibase.com
 import React, { useState, useMemo, useRef, useEffect } from 'react';
 import ReactDOM from 'react-dom';
-import { MoreVertical, Search, ChevronsUpDown, UserX, UserCheck, Trash2, Edit } from 'lucide-react';
+import { MoreVertical, Search, ChevronsUpDown, Mail, UserX, UserCheck, Trash2, Edit } from 'lucide-react';
 import { useUserRole } from '../../hooks/useUserRole';
 import { useUserRolesAndAccess } from '../../hooks/useApi';
 import { formatCreatedDate, formatRelativeLastActive, getAvatarColor, getRolePillStyle } from './userTableUtils';
@@ -62,6 +62,8 @@ interface UserTableProps {
   onEditUser?: (user: TenantUser) => void;
   onActivateUser?: (userId: string) => void;
   onDeactivateUser?: (userId: string) => void;
+  /** Offered for pending users */
+  onResendInvite?: (userId: string) => void;
   showSearch?: boolean;
   headerActions?: React.ReactNode;
 }
@@ -339,6 +341,7 @@ export const UserTable: React.FC<UserTableProps> = ({
   onEditUser,
   onActivateUser,
   onDeactivateUser,
+  onResendInvite,
   showSearch = true,
   headerActions
 }) => {
@@ -797,6 +800,18 @@ export const UserTable: React.FC<UserTableProps> = ({
             >
               <Edit className="w-5 h-5 text-gray-500" />
               Edit
+            </button>
+          )}
+          {onResendInvite && isAdmin() && paginatedUsers.find(u => u.id === openActionMenu)?.status?.toLowerCase() === 'pending' && (
+            <button
+              onClick={() => {
+                onResendInvite(openActionMenu);
+                setOpenActionMenu(null);
+              }}
+              className="w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-100 rounded-xl flex items-center gap-2"
+            >
+              <Mail className="w-5 h-5" />
+              Send invite again
             </button>
           )}
           {/* Activate/Deactivate user - Admin only, but not for Owner or Co-owner */}

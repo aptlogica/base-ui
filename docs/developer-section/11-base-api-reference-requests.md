@@ -8,7 +8,7 @@ These replace the former **Base API popup** (`BaseApiModal`) from `feat/extended
 |---|---|
 | Overview: "Enable API & app login" card | **Overview** › "Turn on the API". sereni-base `appauth.Enable` also turns the base API on (`baseAPI.Enable`). If SERENI-AUTH is not configured, **Turn on base API only** calls `POST /base/{id}/api` |
 | Overview: base URL, base API ID, "Try it", live docs links, OpenAPI spec | **Overview** › API card (`bs_` ID with copy) and **Base API** card (base URL, Try it, Swagger UI, ReDoc, OpenAPI spec, API reference) |
-| Overview: **Base management API** switch | **Overview** › Base API card, last row |
+| Overview: **Base management API** switch | **Overview** › Base API card, after Docs; **User management API** is the row below it |
 | "API docs" button: `ApiDocsView` | **API reference** (`/developer/reference`). Also linked from **Documentation** and the Base API card |
 | Logs | **Request log** (`/developer/requests`), under Monitor next to **Logs & usage** |
 | API keys, Login settings, App users, Roles & rules, Test as user ("Soon") | These screens already exist on the Developer page |
@@ -47,7 +47,8 @@ Base menu › Developer   or   header </> button
    │                ├─ Turn on API          → POST /base/{id}/app-auth (also turns the base API on)
    │                ├─ Turn on base API only → POST /base/{id}/api, then the Developer status is refetched
    │                ├─ Base API card         → GET  /base/{id}/api
-   │                └─ Base management switch → PATCH /base/{id}/api/settings
+   │                ├─ Base management switch → PATCH /base/{id}/api/settings
+   │                └─ User management switch (with app login; turning it on asks first: a block works on every base of the workspace)
    ├─ reference  → ApiDocsView(embedded)
    ├─ logs       → LogsScreen          GET  /base/{id}/api/logs, /logs/count
    └─ requests   → DeveloperLogs       GET  /base/{id}/api/logs, /logs/count

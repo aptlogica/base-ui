@@ -7,7 +7,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { ChevronLeft, ChevronRight, FlaskConical, Laptop, Mail, Search, UserPen, UserPlus, Users, X } from 'lucide-react';
 import { useToast } from '../../../components/common/Toast';
 import { useAppRules, useAppUser, useAppUserMutations, useAppUsers, useLoginSettings } from '../../../hooks/useDeveloper';
-import type { AppAuthStatus, AppUser, AppUserAction, AppUserDetail, AppUserStatus, UserAttribute } from '../../../types/developer';
+import type { AppAuthStatus, AppUser, AppUserAction, AppUserDetail, AppUserEmail, AppUserStatus, UserAttribute } from '../../../types/developer';
 import {
   Badge,
   Button,
@@ -26,6 +26,7 @@ import {
   formatDate,
   iconButtonClass,
   inputClass,
+  linkClass,
   selectClass,
   timeAgo,
   type Tone,
@@ -38,6 +39,12 @@ const STATUS: Record<AppUserStatus, { label: string; tone: Tone; hint: string }>
   unverified: { label: 'Email not verified', tone: 'amber', hint: 'Can sign in; the email address is not confirmed yet.' },
   pending: { label: 'Pending', tone: 'blue', hint: 'Invited, or signed up and not verified yet. Can’t sign in until they confirm.' },
   blocked: { label: 'Blocked', tone: 'red', hint: 'Can’t sign in. Sessions were ended when blocked.' },
+};
+
+const statusHint = (u: Pick<AppUser, 'status' | 'pending_reason'>) => {
+  if (u.status === 'pending' && u.pending_reason === 'invite') return 'Invited. Can’t sign in until they open the invite and set a password.';
+  if (u.status === 'pending' && u.pending_reason === 'signup') return 'Signed up. Can’t sign in until they confirm their email.';
+  return STATUS[u.status]?.hint;
 };
 
 const fullName = (u: Pick<AppUser, 'first_name' | 'last_name'>) => [u.first_name, u.last_name].filter(Boolean).join(' ');
@@ -178,9 +185,54 @@ const ACTION_DONE: Record<AppUserAction, string> = {
   unblock: 'User unblocked',
   activate: 'User activated',
   'sign-out': 'Signed out on every device',
-  'password-reset': 'Password reset email sent',
-  'resend-invite': 'Invite sent again',
-  'resend-verification': 'Verification email sent again',
+  'password-reset': 'Password reset email queued',
+  'resend-invite': 'Invite queued',
+  'resend-verification': 'Verification email queued',
+};
+
+const EMAIL_NAME: Record<AppUserEmail['kind'], string> = {
+  invite: 'Invite',
+  verify_email: 'Verification email',
+  reset_password: 'Password reset email',
+  welcome: 'Welcome email',
+};
+
+/** The action that sends this email again, when it still makes sense for the user */
+const resendAction = (u: AppUserDetail): AppUserAction | undefined => {
+  const canSignIn = u.status === 'active' || u.status === 'unverified';
+  switch (u.last_email?.kind) {
+    case 'invite':
+      return u.status === 'pending' ? 'resend-invite' : undefined;
+    case 'verify_email':
+      return u.status === 'pending' || u.status === 'unverified' ? 'resend-verification' : undefined;
+    case 'reset_password':
+      return canSignIn ? 'password-reset' : undefined;
+    default:
+      return undefined;
+  }
+};
+
+const LastEmail: React.FC<{ user: AppUserDetail; busy: boolean; onResend: (a: AppUserAction) => void }> = ({ user, busy, onResend }) => {
+  const last = user.last_email;
+  if (!last) return null;
+  const name = EMAIL_NAME[last.kind] ?? 'Email';
+  if (last.status !== 'failed')
+    return (
+      <p className="mt-1.5 text-xs text-secondary">
+        {last.status === 'sent' ? `${name} sent ${timeAgo(last.at).toLowerCase()}` : `${name} is waiting to be sent`}
+      </p>
+    );
+  const again = resendAction(user);
+  return (
+    <div className="mt-2 flex flex-wrap items-center gap-x-3 text-xs text-red-600">
+      {name} could not be sent.
+      {again && (
+        <button type="button" className={linkClass} disabled={busy} onClick={() => onResend(again)}>
+          Send again
+        </button>
+      )}
+    </div>
+  );
 };
 
 // Side panel: profile, roles on this base, devices and actions
@@ -234,7 +286,8 @@ const UserPanel: React.FC<{ baseId: string; workspaceId: string; userId: string;
                     <Badge tone={STATUS[user.status]?.tone}>{STATUS[user.status]?.label ?? user.status}</Badge>
                     <span className="text-xs text-secondary">Joined {formatDate(user.created_at)}</span>
                   </div>
-                  <p className="mt-1.5 text-xs text-secondary">{STATUS[user.status]?.hint}</p>
+                  <p className="mt-1.5 text-xs text-secondary">{statusHint(user)}</p>
+                  <LastEmail user={user} busy={m.action.isPending} onResend={run} />
                 </div>
                 <Button onClick={() => setEditing(true)}>Edit</Button>
               </section>
@@ -314,9 +367,16 @@ const UserPanel: React.FC<{ baseId: string; workspaceId: string; userId: string;
                 <div className="flex flex-wrap gap-2">
                   {user.status === 'pending' && (
                     <>
-                      <Button icon={<Mail className="w-4 h-4" />} busy={m.action.isPending} onClick={() => run('resend-invite')}>
-                        Send invite again
-                      </Button>
+                      {user.pending_reason !== 'signup' && (
+                        <Button icon={<Mail className="w-4 h-4" />} busy={m.action.isPending} onClick={() => run('resend-invite')}>
+                          Send invite again
+                        </Button>
+                      )}
+                      {user.pending_reason !== 'invite' && (
+                        <Button icon={<Mail className="w-4 h-4" />} busy={m.action.isPending} onClick={() => run('resend-verification')}>
+                          Send verification again
+                        </Button>
+                      )}
                       <Button busy={m.action.isPending} onClick={() => run('activate')}>
                         Activate now
                       </Button>
@@ -463,7 +523,9 @@ const AddUserModal: React.FC<{ baseId: string; workspaceId: string; baseTitle: s
       },
       {
         onSuccess: (u) => {
-          toast.success(invite ? `Invite sent to ${u.email}` : `${u.email} added`);
+          if (invite && u.last_email?.status === 'failed') toast.error(`${u.email} was added, but the invite could not be sent. Send it again.`);
+          else if (u.last_email?.status === 'failed') toast.error(`${u.email} was added, but the welcome email could not be sent.`);
+          else toast.success(invite ? `Invite queued for ${u.email}` : `${u.email} added`);
           onAdded(u);
         },
         onError: (e) => toast.error((e as Error).message),
@@ -492,7 +554,7 @@ const AddUserModal: React.FC<{ baseId: string; workspaceId: string; baseTitle: s
           {(
             [
               [true, 'Invite by email', 'They choose their own password from the email.'],
-              [false, 'Set a password', 'You give them the password. Their email is marked verified.'],
+              [false, 'Set a password', 'You give them the password: the welcome email doesn’t contain it. Their email is marked verified.'],
             ] as const
           ).map(([value, label, hint]) => (
             <ChoiceCard key={label} name="mode" label={label} hint={hint} checked={invite === value} onSelect={() => setInvite(value)} />

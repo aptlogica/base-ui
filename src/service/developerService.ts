@@ -97,6 +97,9 @@ const b = (baseId: string) => `/base/${encodeURIComponent(baseId)}`;
 const w = (workspaceId: string) => `/workspace/${encodeURIComponent(workspaceId)}`;
 const u = (userId: string) => encodeURIComponent(userId);
 
+/** POST /user/resend-invite: a new invite for a pending workspace member. Here because the SDK has no method for it. */
+export const resendMemberInviteService = (userId: string): Promise<void> => call('post', '/user/resend-invite', { user_id: userId });
+
 export const developerService = {
   // ---- Screen 1: Overview ----
   /** GET /base/{id}/app-auth: the Overview switch, checklist and warnings */
@@ -145,7 +148,7 @@ export const developerService = {
     MOCK ? mock.listUsers(q) : call('get', `${w(workspaceId)}/app-users`, undefined, { ...q, base_id: baseId }),
   getUser: (workspaceId: string, baseId: string, userId: string): Promise<AppUserDetail> =>
     MOCK ? mock.getUser(userId) : call('get', `${w(workspaceId)}/app-users/${u(userId)}`, undefined, { base_id: baseId }),
-  createUser: (workspaceId: string, req: CreateAppUserRequest): Promise<AppUser> =>
+  createUser: (workspaceId: string, req: CreateAppUserRequest): Promise<AppUserDetail> =>
     MOCK ? mock.createUser(req) : call('post', `${w(workspaceId)}/app-users`, req),
   updateUser: (workspaceId: string, baseId: string, userId: string, req: UpdateAppUserRequest): Promise<AppUser> =>
     MOCK ? mock.updateUser(userId, req) : call('patch', `${w(workspaceId)}/app-users/${u(userId)}`, req, { base_id: baseId }),

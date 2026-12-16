@@ -531,6 +531,21 @@ describe('UserTable', () => {
       expect(onDeactivate).toHaveBeenCalledWith(user.id);
     });
 
+    it('offers Send invite again for pending users only', async () => {
+      const onResend = vi.fn();
+      const pending = createUser({ id: 'p1', status: 'pending', email_verified: false });
+      const { unmount } = renderWithQueryClient(<UserTable users={[pending]} onResendInvite={onResend} onEditUser={vi.fn()} />);
+      await userEvent.click(screen.getByLabelText('More actions'));
+      fireEvent.click(await screen.findByText('Send invite again'));
+      expect(onResend).toHaveBeenCalledWith('p1');
+      unmount();
+
+      renderWithQueryClient(<UserTable users={[createUser({ status: 'active', email_verified: true })]} onResendInvite={onResend} onEditUser={vi.fn()} />);
+      await userEvent.click(screen.getByLabelText('More actions'));
+      expect(await screen.findByText('Edit')).toBeInTheDocument();
+      expect(screen.queryByText('Send invite again')).not.toBeInTheDocument();
+    });
+
     it('shows Activate action for deactivated user', async () => {
       const onActivate = vi.fn();
       const user = createUser({ status: 'deactivated', email_verified: true });

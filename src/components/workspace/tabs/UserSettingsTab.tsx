@@ -5,7 +5,7 @@
 import React, { useState, useMemo } from 'react';
 import { AddUserModal } from './AddUserModal';
 import { useToast } from '../../common/Toast';
-import { useGetTenantUsers, useRemoveTenantUser, useActivateTenantUser, useDeactivateTenantUser } from '../../../hooks/useApi';
+import { useGetTenantUsers, useRemoveTenantUser, useActivateTenantUser, useDeactivateTenantUser, useResendInvite } from '../../../hooks/useApi';
 import { UserTable, TenantUser } from '../../shared/UserTable';
 import { Plus } from 'lucide-react';
 import { Loader } from '../../ui/Loader';
@@ -22,6 +22,7 @@ export const UserSettingsTab: React.FC<UserSettingsTabProps> = () => {
   const removeTenantUserMutation = useRemoveTenantUser();
   const activateTenantUserMutation = useActivateTenantUser();
   const deactivateTenantUserMutation = useDeactivateTenantUser();
+  const resendInviteMutation = useResendInvite();
 
   // Filter out owner users
   const nonOwnerUsers = useMemo(() => {
@@ -65,6 +66,15 @@ export const UserSettingsTab: React.FC<UserSettingsTabProps> = () => {
     }
   };
 
+  const handleResendInvite = async (userId: string) => {
+    try {
+      await resendInviteMutation.mutateAsync(userId);
+      toast.success('Invite queued');
+    } catch (error: any) {
+      toast.error(error?.message || 'Failed to send the invite');
+    }
+  };
+
   if (isLoading) {
     return (
       <div className="flex items-center justify-center py-12">
@@ -93,6 +103,7 @@ export const UserSettingsTab: React.FC<UserSettingsTabProps> = () => {
         onEditUser={handleEditUser}
         onActivateUser={handleActivateUser}
         onDeactivateUser={handleDeactivateUser}
+        onResendInvite={handleResendInvite}
         showSearch={true}
         headerActions={
           <button

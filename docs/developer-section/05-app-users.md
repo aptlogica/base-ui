@@ -10,7 +10,7 @@ Shared pieces: `src/pages/developer/screens/ui.tsx` (Screen, Card, Toggle, Modal
 |---|---|
 | `src/pages/developer/screens/UsersScreen.tsx` | List, side panel, Add user and Edit user dialogs |
 | `useAppUsers(ws, base, {search, status, page, page_size})` | `GET /workspace/{ws}/app-users?base_id=…` (keeps the previous page while loading) |
-| `useAppUser` | `GET /workspace/{ws}/app-users/{uid}?base_id=…` (roles, sessions) |
+| `useAppUser` | `GET /workspace/{ws}/app-users/{uid}?base_id=…` (roles, sessions, last email); refetches while that email is queued |
 | `useAppUserMutations` | create, update, remove, action (`POST …/{uid}/{action}`), roles (`PUT /base/{id}/app-users/{uid}/roles`) |
 
 ## Flow
@@ -24,8 +24,22 @@ UsersScreen
 │  ├─ roles on this base: a checkbox per custom role → PUT roles (full list)
 │  ├─ "Test as this user" → developer/test?user=<id>
 │  ├─ devices (sessions) and "Sign out everywhere"
-│  └─ actions by status: send invite again / activate (pending), send verification again (unverified),
+│  ├─ last email: queued, sent or failed, with "Send again" when it failed
+│  └─ actions by status: send invite again (pending, invited) or verification again (pending, signed up), both when
+│     `pending_reason` is missing, activate (pending), send verification again (unverified),
 │     send password reset, block (confirm) / unblock, delete (confirm)
 └─ Add user → AddUserModal: invite by email (needs a redirect address) or set a password;
    required names and attributes from the user profile; roles preset to the base's default roles
 ```
+
+## From a customer's server
+
+`/api/v1/{bs}/users` does the same from a server: add or invite with roles, list, get, set roles, block, unblock. Not edit or delete.
+
+| Where in the UI | What |
+|---|---|
+| Overview › Base API card › **User management API** | The per-base switch (`user_management` in `PATCH /base/{id}/api/settings`), off by default. Turning it on asks first, because a block works on every base of the workspace. Shown only with app login on (or while the switch is on), and only when the server sends `user_management` |
+| API keys › New key › **Can manage app users** | `users_manage`, secret keys only |
+| API reference › User management | `src/components/platform/docs/apiDocsUsers.ts` |
+
+Sign-up takes no role. The default roles ("New users get it" on Roles & rules) are for new accounts only, not for an existing account's first login to this base.

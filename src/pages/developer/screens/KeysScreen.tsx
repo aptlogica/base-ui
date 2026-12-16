@@ -169,6 +169,7 @@ const KeyGroup: React.FC<{
                   <div className="flex items-center gap-2">
                     <span className="font-medium text-primary">{k.name}</span>
                     {k.schema_write && <Badge tone="amber">Can change tables</Badge>}
+                    {k.users_manage && <Badge tone="amber">Can manage app users</Badge>}
                     {k.status === 'revoked' && <Badge tone="red">Revoked</Badge>}
                     {k.status === 'expired' && <Badge>Expired</Badge>}
                   </div>
@@ -217,12 +218,19 @@ const CreateKeyModal: React.FC<{ baseId: string; baseTitle: string; kind: ApiKey
   const [kind, setKind] = useState<ApiKeyKind>(initialKind);
   const [expires, setExpires] = useState(0);
   const [schemaWrite, setSchemaWrite] = useState(false);
+  const [usersManage, setUsersManage] = useState(false);
 
   const submit = (e?: React.FormEvent) => {
     e?.preventDefault();
     if (!name.trim()) return;
     create.mutate(
-      { name: name.trim(), kind, expires_in_days: expires, schema_write: kind === 'secret' && schemaWrite },
+      {
+        name: name.trim(),
+        kind,
+        expires_in_days: expires,
+        schema_write: kind === 'secret' && schemaWrite,
+        users_manage: kind === 'secret' && usersManage,
+      },
       { onSuccess: onCreated, onError: (err) => toast.error((err as Error).message) },
     );
   };
@@ -277,6 +285,20 @@ const CreateKeyModal: React.FC<{ baseId: string; baseTitle: string; kind: ApiKey
               <span className="block mt-0.5 text-xs text-secondary">Lets the key create, rename and delete tables and fields, not only records.</span>
             </span>
           </label>
+        )}
+        {kind === 'secret' && (
+          <label className="flex items-start gap-3">
+            <input type="checkbox" className={`${checkboxClass} mt-0.5`} checked={usersManage} onChange={(e) => setUsersManage(e.target.checked)} />
+            <span>
+              <span className="block text-sm font-medium text-primary">Can manage app users</span>
+              <span className="block mt-0.5 text-xs text-secondary">
+                Lets the key add and list this base’s app users, change their roles and block them. Works while the User management API is on in Overview.
+              </span>
+            </span>
+          </label>
+        )}
+        {kind === 'secret' && usersManage && (
+          <Note>Roles change on this base only, but blocking a user blocks them on every base of the workspace.</Note>
         )}
       </form>
     </Modal>

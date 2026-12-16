@@ -10,6 +10,7 @@
 
 import { ACCESS_ERROR_CODES, LOGIN_GROUP, LOGIN_SUMMARY } from './apiDocsLogin';
 import { MANAGEMENT_ERROR_CODES, MANAGEMENT_GROUPS, MANAGEMENT_SUMMARY } from './apiDocsManagement';
+import { USERS_GROUP, USERS_SUMMARY } from './apiDocsUsers';
 
 export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE' | 'QUERY';
 
@@ -1545,6 +1546,7 @@ const SCHEMA_READS: Record<string, DocEndpoint[]> = {
 
 export const ENDPOINT_GROUPS: DocGroup[] = [
   LOGIN_GROUP,
+  USERS_GROUP,
   { id: 'records', title: 'Records', endpoints: [LIST_RECORDS, QUERY_RECORDS, QUERY_RECORDS_WITH_QUERY, AGGREGATE_RECORDS, GET_RECORD, CREATE_RECORDS, UPDATE_RECORDS, DELETE_RECORDS] },
   // Base management: read, create, change and delete tables, columns, constraints and the primary key (off by default)
   ...MANAGEMENT_GROUPS.map((group) => ({ ...group, endpoints: [...(SCHEMA_READS[group.id] ?? []), ...group.endpoints] })),
@@ -1554,6 +1556,7 @@ export const ENDPOINT_GROUPS: DocGroup[] = [
 
 export const ENDPOINT_SUMMARY: { method: HttpMethod; path: string; does: string }[] = [
   ...LOGIN_SUMMARY,
+  ...USERS_SUMMARY,
   { method: 'GET', path: '/tables/{table}/records', does: 'List records' },
   { method: 'POST', path: '/tables/{table}/records/query', does: 'Find records with or / not filters' },
   { method: 'QUERY', path: '/tables/{table}/records/query', does: 'The same as POST, with the HTTP QUERY method' },

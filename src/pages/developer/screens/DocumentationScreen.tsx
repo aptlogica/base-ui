@@ -6,7 +6,7 @@ import React, { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { BookOpen, Download, ExternalLink, FileCode2, FileJson, KeyRound } from 'lucide-react';
 import type { AppAuthStatus } from '../../../types/developer';
-import { Button, Card, CopyButton, Screen, Tabs, buttonClass, linkClass, tableClass } from './ui';
+import { Button, Card, CopyButton, Note, Screen, Tabs, buttonClass, linkClass, tableClass } from './ui';
 import UserGuide from './UserGuide';
 
 const API_BASE_URL = (import.meta as any).env?.VITE_API_BASE_URL || window.location.origin;
@@ -207,7 +207,30 @@ curl -X DELETE "${base}/tables/Orders/records/rec_…"`}</Code>
         </p>
       </Section>
 
-      <Section title="5. Errors">
+      <Section title="5. Manage app users from your server">
+        <p>
+          Turn on <b>User management API</b> on Overview and use a secret key with <b>Can manage app users</b>. Never call this from an app.
+          Sign-up takes no role, so add users who need a particular role here.
+        </p>
+        <Code>{`# Add a user with a role, or send "invite": true instead of a password
+curl -X POST "${base}/users" -H "X-Api-Key: sk_live_…" -H "Content-Type: application/json" \\
+  -d '{"email": "asha@example.com", "password": "…", "roles": ["editor"]}'
+
+curl "${base}/users?status=active" -H "X-Api-Key: sk_live_…"
+
+# Set the full list of roles on this base
+curl -X PUT "${base}/users/<user id>/roles" -H "X-Api-Key: sk_live_…" \\
+  -H "Content-Type: application/json" -d '{"roles": ["viewer"]}'
+
+# Block (or /unblock): works on every base of the workspace
+curl -X POST "${base}/users/<user id>/block" -H "X-Api-Key: sk_live_…"`}</Code>
+        <Note>
+          Roles change on this base only. Blocking a user blocks them on every base of the workspace; to take away access to this base only, set their roles
+          to an empty list.
+        </Note>
+      </Section>
+
+      <Section title="6. Errors">
         <p>
           Errors carry <code>error.code</code>, a message for people and, when useful, <code>details</code>. Every answer has an <code>X-Request-Id</code> header equal to{' '}
           <code>meta.request_id</code>; find it on Logs & usage.

@@ -25,7 +25,7 @@ LoginSettingsScreen
 └─ Save → workspace PATCH first (the part the login service may refuse), then the base PATCH
 ```
 
-- Emails: the template dialog keeps `{{link}}` (except Welcome) and previews in a sandboxed iframe (no scripts).
+- Emails: the template dialog keeps `{{link}}` (except Welcome) and previews in a sandboxed iframe (no scripts). `{{expires_in}}` is previewed from the link lifetimes on the same tab (`invite_link_days`, `verify_link_days`, `reset_link_hours`); `verify_invited_users` is a switch there too.
 - User profile (3b): first/last name required toggles; custom attributes (name, required, on the sign-up form, max length,
   values per user, options, pattern) with the server's name rule; at most 50.
 - This base: redirect addresses (http/https) and allowed origins (scheme and host), at most 20 each. Invites need a redirect address.

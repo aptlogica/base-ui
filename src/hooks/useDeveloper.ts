@@ -167,6 +167,12 @@ export const useAppUser = (workspaceId: string, baseId: string, userId: string |
     queryKey: devKeys.user(baseId, userId ?? ''),
     queryFn: () => developerService.getUser(workspaceId, baseId, userId as string),
     enabled: !!userId,
+    // An email is usually sent within seconds; one being retried can take over an hour
+    refetchInterval: (q) => {
+      const last = q.state.data?.last_email;
+      if (last?.status !== 'queued') return false;
+      return Date.now() - new Date(last.at).getTime() < 60_000 ? 3_000 : 30_000;
+    },
   });
 
 export const useAppUserMutations = (workspaceId: string, baseId: string) => {

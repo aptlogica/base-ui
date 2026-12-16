@@ -18,6 +18,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - API docs page: record ids are described as opaque strings (`rec_…` with the default key, the row key otherwise).
 
 ### Added
+- Developer › Overview: **User management API** switch, off by default. Turning it on warns that blocking a user works on every base of the workspace. API keys: "Can manage app users" for secret keys, with the same warning. API reference: the User management endpoints (add with roles, list, set roles, block). The User guide and Developer guide explain them. Needs the matching sereni-base.
+- Developer › App users: adding a user with a password says that a welcome email is sent, and tells you if it could not be.
+- Developer › App users: the side panel shows whether the last email is queued, sent or failed, with "Send again" when it failed. Pending users get the right button: invite again for invited ones, verification again for those who signed up.
+- Developer › Login settings › Emails: "Mark invited users as verified", how long invite, verification and reset links work, and `{{expires_in}}` in templates.
+- Workspace settings › Users: "Send invite again" for pending members (`POST /user/resend-invite`).
 - Developer › Documentation: a User guide tab that explains every Developer feature in plain language, with steps, examples and common questions. The former Guide tab is now Developer guide.
 - API reference: App login (sign up, log in, refresh, log out, userinfo, sign-up fields, password reset, email verification) and how API keys and user tokens work. Every example sends `X-Api-Key`, and the error list has the key, login and access codes.
 - Developer section of a base at `/workspace/:workspaceId/base/:baseId/developer/:screen?`, a full page outside the Layout like Table settings. Owners and co-owners only. Header with breadcrumb, API on/off pill and "Back to <base>"; grouped left menu (Get started, Users & access, Monitor, Files). Every screen except Overview stays locked until the API is on.

@@ -17,7 +17,7 @@ Shared pieces: `src/pages/developer/screens/ui.tsx` (Screen, Card, Toggle, Modal
 KeysScreen
 ├─ useApiKeys → two cards: Public keys (pk_, prefix shown, copy button gives the full value) and Secret keys (sk_, prefix only)
 │  revoked and expired keys are hidden behind "Show N revoked or expired keys"
-├─ New key / Add → CreateKeyModal {name ≤ 80, kind, expires 0|30|90|365, schema_write (secret only)}
+├─ New key / Add → CreateKeyModal {name ≤ 80, kind, expires 0|30|90|365, schema_write, users_manage (secret only)}
 │  └─ useCreateApiKey → ShowOnceModal {key, secret}
 │       secret key: "Done" stays disabled until it is copied or "I've stored the key" is ticked
 └─ Revoke → DeleteConfirmModal → useRevokeApiKey

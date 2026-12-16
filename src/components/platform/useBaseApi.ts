@@ -3,7 +3,7 @@
 // Websites: https://www.aptlogica.com | https://www.serenibase.com
 // Support: support@aptlogica.com | support@serenibase.com
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { enableBaseApiService, getBaseApiService, updateBaseApiSettingsService } from '../../service/clientService';
+import { enableBaseApiService, getBaseApiService, updateBaseApiSettingsService, type BaseApiFeature } from '../../service/clientService';
 
 export const baseApiQueryKey = (baseId: string) => ['base', baseId, 'api'];
 
@@ -29,12 +29,12 @@ export const useEnableBaseApi = () => {
   });
 };
 
-// Turns base management (the schema write APIs) on or off; the response is the new status
+// Turns base management (the schema write APIs) or user management (/users) on or off; the response is the new status
 export const useUpdateBaseApiSettings = () => {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ baseId, enabled }: { baseId: string; enabled: boolean }) =>
-      updateBaseApiSettingsService(baseId, { base_management: { enabled } }),
+    mutationFn: ({ baseId, feature, enabled }: { baseId: string; feature: BaseApiFeature; enabled: boolean }) =>
+      updateBaseApiSettingsService(baseId, { [feature]: { enabled } }),
     onSuccess: (res, { baseId }) => {
       queryClient.setQueryData(baseApiQueryKey(baseId), res);
     },

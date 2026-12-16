@@ -93,6 +93,7 @@ export interface ApiKey {
   /** Full value of a public key; secret keys are never sent again */
   value?: string;
   schema_write: boolean;
+  users_manage: boolean;
   status: 'active' | 'revoked' | 'expired';
   created_at: string;
   created_by?: string;
@@ -108,6 +109,7 @@ export interface CreateApiKeyRequest {
   /** 30, 90, 365, or 0 for never */
   expires_in_days: number;
   schema_write: boolean;
+  users_manage: boolean;
 }
 
 export interface CreatedApiKey {
@@ -148,6 +150,12 @@ export interface WorkspaceLoginSettings {
   signup_enabled: boolean;
   require_email_verification: boolean;
   sender_name: string;
+  /** Opening the invite link also confirms the email address */
+  verify_invited_users: boolean;
+  /** How long links in emails work: 1-30 days, 1-30 days and 1-72 hours */
+  invite_link_days: number;
+  verify_link_days: number;
+  reset_link_hours: number;
   min_password_length: number;
   require_letter_and_digit: boolean;
   /** 0 = off */
@@ -233,7 +241,7 @@ export interface RuleChange {
 
 // ---- Screen 5: App users ----
 
-/** pending: invited, or signed up and not verified yet (the login service can't tell them apart) */
+/** pending: invited, or signed up and not verified yet; AppUser.pending_reason tells which */
 export type AppUserStatus = 'active' | 'unverified' | 'pending' | 'blocked';
 
 export interface AppUser {
@@ -242,6 +250,8 @@ export interface AppUser {
   first_name?: string;
   last_name?: string;
   status: AppUserStatus;
+  /** Only while pending; missing for users added before the login service kept it */
+  pending_reason?: 'invite' | 'signup';
   email_verified: boolean;
   attributes?: Record<string, string[]>;
   created_at?: string;
@@ -264,8 +274,17 @@ export interface AppUserSession {
   this_base: boolean;
 }
 
+export interface AppUserEmail {
+  kind: EmailTemplateKind;
+  /** queued: waiting or being retried; sent: accepted by the mail server, which is not proof of delivery */
+  status: 'queued' | 'sent' | 'failed';
+  at: string;
+}
+
 export interface AppUserDetail extends AppUser {
   sessions: AppUserSession[];
+  /** The newest email to this user; missing when there is none or it is too old */
+  last_email?: AppUserEmail;
 }
 
 export interface AppUserQuery {
