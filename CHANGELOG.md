@@ -8,6 +8,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - Initial open-source hygiene files added.
 
 ### Changed
+- Developer: API keys show the name of the user who created them instead of the user ID, and Overview shows who turned on the Base management and User management APIs. Needs the matching sereni-base.
+- Developer › API keys: a public key is copied when it is created, like a secret key. The copy button in the list is gone.
 - API reference: the Tables group is gone; its three read endpoints are in Manage tables and Manage columns.
 - The "Development only" notes about unchecked API keys are gone: the server now checks every base API request. API keys opens as soon as the base API is on, also without app login, because every request needs a key.
 - The Developer section opens as a large popup over the current page instead of a full page. The breadcrumb, the back buttons and the back arrow in API reference are gone; close it with X or Escape to return to the page behind. URLs are unchanged, and a direct link shows the popup over the workspace's home page.
@@ -18,6 +20,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - API docs page: record ids are described as opaque strings (`rec_…` with the default key, the row key otherwise).
 
 ### Added
+- Developer › Documentation and API reference: **Download .md** saves the User guide, the Developer guide and the whole API reference, with every example, as one Markdown file. It uses this base's address and contains no API key.
 - Developer › Overview: turning on the **Base management API** asks first and says what servers can then do. New key warns that "Can change tables and fields" also allows deleting data.
 - Developer › Overview: **User management API** switch, off by default. Turning it on warns that blocking a user works on every base of the workspace. API keys: "Can manage app users" for secret keys, with the same warning. API reference: the User management endpoints (add with roles, list, set roles, block). The User guide and Developer guide explain them. Needs the matching sereni-base.
 - Developer › App users: adding a user with a password says that a welcome email is sent, and tells you if it could not be.
@@ -29,7 +32,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - Developer section of a base at `/workspace/:workspaceId/base/:baseId/developer/:screen?`, a full page outside the Layout like Table settings. Owners and co-owners only. Header with breadcrumb, API on/off pill and "Back to <base>"; grouped left menu (Get started, Users & access, Monitor, Files). Every screen except Overview stays locked until the API is on.
 - Developer › Overview: turn the base API on with app login (SERENI-AUTH). Shows the off, turning-on, failed ("Try again") and on states; the base's `bs_` ID with copy; Turn off with confirmation; the setup checklist (5 steps, "Sync now" for pending access rules); "Check before going live" warnings; and a "Connect your app" snippet. Calls sereni-base `GET/POST/DELETE /base/{id}/app-auth` and `POST /base/{id}/app-auth/sync`.
 - "Developer" item in the base menu (home page and breadcrumb) for owners and co-owners.
-- Developer › API keys: public keys (readable again, with copy) and secret keys (shown once, with a "stored it" check); name, expiry and "can change tables and fields" for secret keys; revoke with confirmation.
+- Developer › API keys: public and secret keys (copied when created, with a "stored it" check); name, expiry and "can change tables and fields" for secret keys; revoke with confirmation.
 - Developer › Login settings: sign-up, email verification, password policy, lockout, sessions, devices and token lifetime; sender name and the four email templates (edit with a sandboxed preview, or back to built-in); User profile with required names and custom attributes; this base's redirect addresses and allowed origins. One Save sends the workspace part and the base part.
 - Developer › Roles & rules: roles (new, rename, delete, given to new users), "Anonymous rules also apply to signed-in users", and a grid of roles × tables and × storage folders with Read and Write set to None, Own or All; Save sends only the changed cells. Pending and unsupported tables are shown and locked.
 - Developer › App users: search, status filter and paging; add with a password or invite by email; a side panel with profile, roles on this base, devices, and block, unblock, activate, sign out everywhere, password reset, resend invite or verification, and delete.

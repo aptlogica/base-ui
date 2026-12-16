@@ -97,6 +97,8 @@ export interface ApiKey {
   status: 'active' | 'revoked' | 'expired';
   created_at: string;
   created_by?: string;
+  /** The creator's current name; missing when the account is gone */
+  created_by_name?: string;
   last_used_at?: string;
   usage_count: number;
   expires_at?: string;

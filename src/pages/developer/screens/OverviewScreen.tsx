@@ -396,7 +396,7 @@ const BaseApiCard: React.FC<{ baseId: string; status: AppAuthStatus; appLoginOn:
             <span className="text-sm font-medium text-primary">Base management API</span>
             <span className="text-xs leading-snug text-secondary">
               Create, update and delete tables, columns and constraints from your server. Needs a secret key that can change tables and fields.
-              {managementOn && management?.enabled_at ? ` On since ${formatDate(management.enabled_at)}.` : ''}
+              {managementOn && management?.enabled_at ? ` On since ${formatDate(management.enabled_at)}${management.enabled_by_name ? `, turned on by ${management.enabled_by_name}` : ''}.` : ''}
             </span>
             {managementOn && (
               <span className="text-xs leading-snug text-amber-700">Deleting a table or column through the API also deletes its data.</span>
@@ -411,7 +411,7 @@ const BaseApiCard: React.FC<{ baseId: string; status: AppAuthStatus; appLoginOn:
               <span className="text-sm font-medium text-primary">User management API</span>
               <span className="text-xs leading-snug text-secondary">
                 Add and list app users, change their roles and block them from your server. Needs a secret key that can manage app users.
-                {usersOn && users.enabled_at ? ` On since ${formatDate(users.enabled_at)}.` : ''}
+                {usersOn && users.enabled_at ? ` On since ${formatDate(users.enabled_at)}${users.enabled_by_name ? `, turned on by ${users.enabled_by_name}` : ''}.` : ''}
               </span>
               {usersOn && (
                 <span className="text-xs leading-snug text-amber-700">

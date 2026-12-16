@@ -175,14 +175,11 @@ const KeyGroup: React.FC<{
                   </div>
                   <div className="mt-0.5 text-xs text-secondary whitespace-nowrap">
                     Created {formatDate(k.created_at)}
-                    {k.created_by ? ` by ${k.created_by}` : ''}
+                    {k.created_by_name ? ` by ${k.created_by_name}` : ''}
                   </div>
                 </td>
                 <td>
-                  <span className="inline-flex items-center gap-1">
-                    <code className="rounded-md bg-gray-100 px-2 py-1 text-xs text-gray-800 whitespace-nowrap">{`${k.prefix}…`}</code>
-                    {k.value && <CopyButton text={k.value} label="Copy key" />}
-                  </span>
+                  <code className="rounded-md bg-gray-100 px-2 py-1 text-xs text-gray-800 whitespace-nowrap">{`${k.prefix}…`}</code>
                 </td>
                 <td className="text-secondary whitespace-nowrap">
                   {timeAgo(k.last_used_at)}
@@ -306,7 +303,7 @@ const CreateKeyModal: React.FC<{ baseId: string; baseTitle: string; kind: ApiKey
   );
 };
 
-// The full key, once: it is stored as a hash and can't be shown again
+// The full key, once: the list shows only its first characters
 const ShowOnceModal: React.FC<{ created: CreatedApiKey; onClose: () => void }> = ({ created, onClose }) => {
   const [copied, setCopied] = useState(false);
   const secret = created.key.kind === 'secret';
@@ -316,31 +313,25 @@ const ShowOnceModal: React.FC<{ created: CreatedApiKey; onClose: () => void }> =
       title={`${created.key.name} is ready`}
       subtitle={secret ? 'Secret key for your server.' : 'Public key for your app.'}
       icon={<KeyRound />}
-      onClose={() => (!secret || copied ? onClose() : undefined)}
+      onClose={() => (copied ? onClose() : undefined)}
       footer={
-        <Button variant="primary" disabled={secret && !copied} onClick={onClose}>
+        <Button variant="primary" disabled={!copied} onClick={onClose}>
           Done
         </Button>
       }
     >
       <div className="flex flex-col gap-5">
-        {secret ? (
-          <Note>Copy this key now and store it on your server. You won’t see it again.</Note>
-        ) : (
-          <p className="text-sm text-secondary">Public keys can be copied again from this screen any time.</p>
-        )}
+        <Note>Copy this key now and {secret ? 'store it on your server' : 'put it in your app'}. It can’t be copied from this screen later.</Note>
         <div className="flex items-center gap-2 rounded-xl border bg-gray-50 p-3">
           <code className="flex-1 break-all text-sm text-gray-900">{created.secret}</code>
           <span onClickCapture={() => setCopied(true)}>
             <CopyButton text={created.secret} label="Copy" withText />
           </span>
         </div>
-        {secret && (
-          <label className="flex items-center gap-2.5 text-sm text-primary">
-            <input type="checkbox" className={checkboxClass} checked={copied} onChange={(e) => setCopied(e.target.checked)} />
-            I’ve stored the key somewhere safe
-          </label>
-        )}
+        <label className="flex items-center gap-2.5 text-sm text-primary">
+          <input type="checkbox" className={checkboxClass} checked={copied} onChange={(e) => setCopied(e.target.checked)} />
+          I’ve stored the key somewhere safe
+        </label>
       </div>
     </Modal>
   );

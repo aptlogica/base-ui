@@ -197,6 +197,7 @@ const makeKey = (req: CreateApiKeyRequest, by = 'you'): CreatedApiKey => {
     status: 'active',
     created_at: now(),
     created_by: by,
+    created_by_name: by,
     usage_count: 0,
     expires_at: req.expires_in_days ? new Date(Date.now() + req.expires_in_days * 86_400_000).toISOString() : undefined,
   };

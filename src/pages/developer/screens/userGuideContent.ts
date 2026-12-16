@@ -58,7 +58,7 @@ export const GUIDE_TOPICS: GuideTopic[] = [
           'On **Roles & rules**, choose who may read and write each table.',
           'On **Login settings**, choose how people sign up and sign in. Skip this if your app has no login.',
           'On **Test as user**, check that each kind of user sees only what they should.',
-          'On **API keys**, copy the public key and give it to the person who builds your app.',
+          'On **Overview**, copy the snippet under **Connect your app**, which has the public key in it, and give it to the person who builds your app.',
         ],
       },
     ],
@@ -70,6 +70,10 @@ export const GUIDE_TOPICS: GuideTopic[] = [
       {
         q: 'Can I turn the API off again?',
         a: 'Yes, on Overview, when app login is on too. Your apps stop working with this base until you turn it on again. Your data, keys, rules and app users are kept.',
+      },
+      {
+        q: 'Can I send these guides to the person who builds my app?',
+        a: 'Yes. Select **Download .md** on Documentation or API reference. The file has this guide, the Developer guide and the API reference, with the address of this base but no API key.',
       },
       { q: 'Who can open the Developer section?', a: 'Only owners and co-owners.' },
       {
@@ -89,7 +93,7 @@ export const GUIDE_TOPICS: GuideTopic[] = [
         ['Use it in', 'A website or mobile app', 'Your own server only'],
         ['What it can do', 'Only what Roles & rules allow', 'Read and change every record; the rules don’t apply'],
         ['Can others see it?', 'Yes, that is fine', 'No, never. Treat it like a master password'],
-        ['Can you see it again?', 'Yes, on the API keys screen', 'No, it is shown once, when you create it'],
+        ['Can you see it again?', 'Copy it when you create it. Overview also shows one public key under Connect your app', 'No, it is shown once, when you create it'],
         ['Does a user have to log in?', 'Only for data that Anonymous may not see', 'No'],
       ],
     },
@@ -101,7 +105,7 @@ export const GUIDE_TOPICS: GuideTopic[] = [
           'Give it a name that says where it is used, such as “Web app” or “Billing server”.',
           'Choose **Public key** or **Secret key**. If you are not sure, choose public.',
           'Choose when it expires, then select **Create key**.',
-          'For a secret key, copy it now and store it somewhere safe, such as a password manager. You won’t see it again.',
+          'Copy the key now: the list shows only its first characters. Store a secret key somewhere safe, such as a password manager.',
         ],
       },
       {

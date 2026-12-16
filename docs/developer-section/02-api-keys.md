@@ -15,12 +15,13 @@ Shared pieces: `src/pages/developer/screens/ui.tsx` (Screen, Card, Toggle, Modal
 
 ```
 KeysScreen
-├─ useApiKeys → two cards: Public keys (pk_, prefix shown, copy button gives the full value) and Secret keys (sk_, prefix only)
+├─ useApiKeys → two cards: Public keys (pk_) and Secret keys (sk_), both by prefix only, without a copy button
 │  revoked and expired keys are hidden behind "Show N revoked or expired keys"
 ├─ New key / Add → CreateKeyModal {name ≤ 80, kind, expires 0|30|90|365, schema_write, users_manage (secret only)}
 │  └─ useCreateApiKey → ShowOnceModal {key, secret}
-│       secret key: "Done" stays disabled until it is copied or "I've stored the key" is ticked
+│       both kinds: "Done" stays disabled until it is copied or "I've stored the key" is ticked
 └─ Revoke → DeleteConfirmModal → useRevokeApiKey
+   ("Created … by" shows `created_by_name`, which the server looks up; the user ID is never shown)
 ```
 
 Creating or revoking a key marks the Overview status stale, so "Keys made" and the Connect snippet (`status.public_key`) update.

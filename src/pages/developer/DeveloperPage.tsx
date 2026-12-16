@@ -38,6 +38,7 @@ import LogsScreen from './screens/LogsScreen';
 import StorageScreen from './screens/StorageScreen';
 import DocumentationScreen from './screens/DocumentationScreen';
 import { Button } from './screens/ui';
+import DownloadDocsButton from './DownloadDocsButton';
 import ApiDocsView from '../../components/platform/docs/ApiDocsView';
 import DeveloperLogs from '../../components/platform/DeveloperLogs';
 
@@ -285,7 +286,7 @@ const ScreenFor: React.FC<{ screen: DeveloperScreen; baseId: string; workspaceId
   switch (screen) {
     // The base API's own docs: every endpoint, with request and response examples
     case 'reference':
-      return <ApiDocsView baseId={baseId} embedded />;
+      return <ApiDocsView baseId={baseId} embedded actions={<DownloadDocsButton status={status} />} />;
     // Every request to the base API, with filters and the full request and response
     case 'requests':
       return <DeveloperLogs baseId={baseId} />;

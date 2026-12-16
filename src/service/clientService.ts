@@ -686,6 +686,8 @@ export interface BaseManagementSettings {
   enabled: boolean;
   // The user who turned it on; schema writes through the API are made in this user's name
   enabled_by?: string;
+  // That user's current name; missing when the account is gone
+  enabled_by_name?: string;
   enabled_at?: string;
 }
 
@@ -693,6 +695,8 @@ export interface BaseManagementSettings {
 export interface UserManagementSettings {
   enabled: boolean;
   enabled_by?: string;
+  // That user's current name; missing when the account is gone
+  enabled_by_name?: string;
   enabled_at?: string;
 }
 
