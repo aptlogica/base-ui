@@ -8,18 +8,22 @@ Shared pieces: `src/pages/developer/screens/ui.tsx` (Screen, Card, Toggle, Modal
 
 | File | Role |
 |---|---|
-| `src/pages/developer/screens/RulesScreen.tsx` | Roles card, Tables / Storage folders tabs with `RuleGrid`, the role dialog. Exports `RuleGrid`, `cellIn`, `changesOf` (also used by Table settings › API access) |
+| `src/pages/developer/screens/RulesScreen.tsx` | `RoleList` on the left; the chosen role's header, switch, Tables / Storage folders tabs and rules (`RoleRules`) on the right; the role dialogs. Exports `cellIn`, `changesOf` (also used by Table settings › API access) |
 | `useAppRules`, `useSaveRules` | `GET/PUT /base/{id}/app-rules` |
 | `useRoleMutations` | create, rename/describe, delete roles; `settings` saves default roles and `anonymous_for_signed_in` |
+| `useRoleMembers` | Users per role and users without one, from `GET /workspace/{id}/app-users` (first 500; beyond that counts show `+` and "Also give to …" is hidden) |
+| `useGiveRole` | Gives a role to the users without one: reads each user's roles again, then `PUT /base/{id}/app-users/{uid}/roles` |
 
 ## Flow
 
 ```
 RulesScreen (?tab=folder opens Storage folders)
-├─ Roles card: built-in roles first; custom roles with "New users get it" (default_roles), edit, delete
-│  toggle "Anonymous rules also apply to signed-in users"
+├─ RoleList: search; built-in and custom roles with their users and tables. Opens on the role new users get
+├─ chosen role: Rename, ⋯ (edit description, delete); "New users get this role" (default_roles) with
+│  "Also give to N users without a role"; on Anonymous: "Anonymous rules also apply to signed-in users"
 ├─ pending tables or folders → amber note with "Sync now" (POST app-auth/sync)
-├─ RuleGrid: rows = tables or folders, columns = roles, each cell Read + Write select (None/Own/All;
+├─ RoleRules: rows = tables or folders, each with a Read + Write select, search, "Only with access";
+│  ticked rows are set together (None/Own/All;
 │  Anonymous has no Own); unsupported or pending rows are disabled; changed cells are tinted
 ├─ draft {"kind|role|target": cell} → changesOf(rules, draft) → [{role, kind, target, read, write}]
 └─ sticky bar "N unsaved rules … Discard | Save rules" → PUT app-rules → the new grid into the cache

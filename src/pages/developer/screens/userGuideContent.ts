@@ -208,7 +208,7 @@ export const GUIDE_TOPICS: GuideTopic[] = [
       {
         title: 'Set who may use a table',
         items: [
-          'Open **Roles & rules** and find the table’s row and the role’s column.',
+          'Open **Roles & rules**, pick the role on the left and find the table’s row.',
           'In the first box, choose what the role may **read**. In the second, what it may **write**: add, change and delete.',
           'Choose **None** for no access, or **All** for every record.',
           'Select **Save rules**, then check the result on **Test as user**.',
@@ -218,8 +218,8 @@ export const GUIDE_TOPICS: GuideTopic[] = [
         title: 'Make your own role',
         items: [
           'Select **New role** and name it, for example “manager”.',
-          'Set its rules in the new column and save.',
-          'Give it to people on **App users**. To give it to everyone who signs up, select **New users get it**.',
+          'Set its rules and save. To set many tables at once, tick them first.',
+          'Give it to people on **App users**. To give it to everyone who signs up, turn on **New users get this role**.',
         ],
       },
     ],
@@ -295,7 +295,7 @@ export const GUIDE_TOPICS: GuideTopic[] = [
       },
       {
         q: 'Can people choose their own role when they sign up?',
-        a: 'No, or anyone could make themselves an admin. New users get the roles marked **New users get it** on **Roles & rules**. If people must choose, for example buyer or seller, your own server checks the choice and adds them with that role.',
+        a: 'No, or anyone could make themselves an admin. New users get the roles you choose on **Roles & rules** with **New users get this role**. If people must choose, for example buyer or seller, your own server checks the choice and adds them with that role.',
       },
     ],
     screen: 'users',

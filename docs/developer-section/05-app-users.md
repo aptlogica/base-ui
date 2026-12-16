@@ -42,4 +42,4 @@ UsersScreen
 | API keys › New key › **Can manage app users** | `users_manage`, secret keys only |
 | API reference › User management | `src/components/platform/docs/apiDocsUsers.ts` |
 
-Sign-up takes no role. The default roles ("New users get it" on Roles & rules) are for new accounts only, not for an existing account's first login to this base.
+Sign-up takes no role. The default roles ("New users get this role" on Roles & rules) are for new accounts only, not for an existing account's first login to this base.

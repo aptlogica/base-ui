@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - Initial open-source hygiene files added.
 
 ### Changed
+- Developer › Roles & rules: pick a role on the left and set its rules on the right, instead of one wide grid. Roles show how many users and tables they have; "New users get this role" is a switch, and the role can also be given to users who have none yet. Tables can be searched, filtered to those with access, and ticked to set several at once.
 - Developer: API keys show the name of the user who created them instead of the user ID, and Overview shows who turned on the Base management and User management APIs. Needs the matching sereni-base.
 - Developer › API keys: a public key is copied when it is created, like a secret key. The copy button in the list is gone.
 - API reference: the Tables group is gone; its three read endpoints are in Manage tables and Manage columns.

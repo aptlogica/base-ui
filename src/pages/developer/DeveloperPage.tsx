@@ -142,11 +142,11 @@ const DeveloperPage: React.FC<{ onClose: () => void }> = ({ onClose }) => {
 
   useEffect(() => popupRef.current?.focus(), []);
 
-  // Escape closes the popup, unless a dialog inside it is open or a field has the focus
+  // Escape closes the popup, unless a dialog or menu inside it is open or a field has the focus
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || e.defaultPrevented) return;
-      if (popupRef.current?.querySelector('[role="dialog"], .bg-modal-backdrop')) return;
+      if (popupRef.current?.querySelector('[role="dialog"], [role="menu"], .bg-modal-backdrop')) return;
       if (e.target instanceof Element && e.target.closest('input, textarea, select, [contenteditable="true"]')) return;
       onClose();
     };

@@ -12,6 +12,8 @@ import type {
   AccessTestRequest,
   ApiLogFilter,
   AppAuthStatus,
+  AppRules,
+  AppUser,
   AppUserAction,
   AppUserQuery,
   CreateApiKeyRequest,
@@ -130,9 +132,68 @@ export const useSaveRules = (baseId: string) => {
   });
 };
 
+export interface RoleMembers {
+  /** role → its users on this base */
+  byRole: Record<string, AppUser[]>;
+  /** Users with no custom role on this base */
+  without: AppUser[];
+  /** false: there are more app users than were read, so the lists are a part */
+  complete: boolean;
+}
+
+const MEMBER_PAGES = 5; // of 100 users: the server asks the login service for each user's roles
+
+/** Who has which role. The login service can't filter users by role, so the first 500 app users are read. */
+export const useRoleMembers = (workspaceId: string, baseId: string) =>
+  useQuery({
+    queryKey: [...devKeys.users(baseId), 'by-role'],
+    queryFn: async () => {
+      const out: RoleMembers = { byRole: {}, without: [], complete: false };
+      for (let page = 1; page <= MEMBER_PAGES && !out.complete; page++) {
+        const res = await developerService.listUsers(workspaceId, baseId, { page, page_size: 100 });
+        for (const user of res.items) {
+          if (!user.roles?.length) out.without.push(user);
+          for (const role of user.roles ?? []) (out.byRole[role] ??= []).push(user);
+        }
+        out.complete = !res.has_more;
+      }
+      return out;
+    },
+    enabled: !!workspaceId && !!baseId,
+    staleTime: 60_000,
+  });
+
+/** Gives a role to users who have none on this base, one after the other */
+export const useGiveRole = (workspaceId: string, baseId: string) => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ role, userIds }: { role: string; userIds: string[] }) => {
+      let given = 0;
+      let failed = 0;
+      for (const id of userIds) {
+        try {
+          // The list leaves roles out when they couldn't be read, and saving replaces them all: ask again first
+          const { roles } = await developerService.getUser(workspaceId, baseId, id);
+          if (roles?.length) continue;
+          await developerService.setUserRoles(baseId, id, [role]);
+          given++;
+        } catch {
+          failed++;
+        }
+      }
+      return { given, failed };
+    },
+    onSettled: () => void qc.invalidateQueries({ queryKey: devKeys.users(baseId) }),
+  });
+};
+
 export const useRoleMutations = (baseId: string) => {
+  const qc = useQueryClient();
   const stale = useStale(baseId);
-  const done = () => stale(devKeys.rules(baseId), devKeys.login(baseId), devKeys.users(baseId));
+  const done = (rules: AppRules) => {
+    qc.setQueryData(devKeys.rules(baseId), rules);
+    stale(devKeys.login(baseId), devKeys.users(baseId));
+  };
   return {
     create: useMutation({
       mutationFn: ({ name, description }: { name: string; description?: string }) => developerService.createRole(baseId, name, description),
@@ -147,7 +208,7 @@ export const useRoleMutations = (baseId: string) => {
     /** Default roles and "Anonymous rules also apply to signed-in users" are base login settings */
     settings: useMutation({
       mutationFn: (req: UpdateBaseLoginSettings) => developerService.updateBaseLoginSettings(baseId, req),
-      onSuccess: done,
+      onSuccess: () => stale(devKeys.rules(baseId), devKeys.login(baseId)),
     }),
   };
 };

@@ -2,16 +2,15 @@
 // SPDX-License-Identifier: MIT
 // Websites: https://www.aptlogica.com | https://www.serenibase.com
 // Support: support@aptlogica.com | support@serenibase.com
-import React, { useMemo, useState } from 'react';
-import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { FolderOpen, Lock, Pencil, Plus, ShieldCheck, Table2, Trash2 } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { ArrowRight, Check, ChevronDown, FolderOpen, Lock, MoreHorizontal, Pencil, Plus, Search, ShieldCheck, Table2, Trash2, UserRound, UserRoundCheck } from 'lucide-react';
 import { useToast } from '../../../components/common/Toast';
-import { useAppRules, useRoleMutations, useSaveRules, useSyncAppAuth } from '../../../hooks/useDeveloper';
-import type { AppAuthStatus, AppRole, AppRules, RuleCell, RuleChange, RuleTarget, Scope } from '../../../types/developer';
+import { useAppRules, useGiveRole, useRoleMembers, useRoleMutations, useSaveRules, useSyncAppAuth, type RoleMembers } from '../../../hooks/useDeveloper';
+import type { AppAuthStatus, AppRole, AppRules, AppUser, RuleCell, RuleChange, RuleTarget, Scope } from '../../../types/developer';
 import {
   Badge,
   Button,
-  Card,
   ConfirmModal,
   Empty,
   ErrorNote,
@@ -21,12 +20,11 @@ import {
   Note,
   SaveBar,
   Screen,
-  SettingRow,
   Tabs,
   Toggle,
   checkboxClass,
-  iconButtonClass,
   inputClass,
+  linkClass,
   roleLabel,
 } from './ui';
 
@@ -48,31 +46,44 @@ export const changesOf = (rules: AppRules, draft: Draft): RuleChange[] =>
     return [{ role, kind, target, read: cell.read, write: cell.write }];
   });
 
-// Developer › Roles & rules: who may read and write each table (Tables) and each storage folder (Storage)
-const RulesScreen: React.FC<{ baseId: string; status: AppAuthStatus }> = ({ baseId, status }) => {
+const isCustom = (r: AppRole) => !r.builtin;
+const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
+const hasAccess = (c: RuleCell) => c.read !== 'none' || c.write !== 'none';
+const personName = (u: AppUser) => [u.first_name, u.last_name].filter(Boolean).join(' ') || u.email;
+
+/** The role open first: the one new users get, else the first custom role, else the first built-in one */
+const firstRole = (roles: AppRole[]) => roles.find((r) => r.default) ?? roles.find(isCustom) ?? roles[0];
+
+// Developer › Roles & rules: pick a role on the left, set what it may do with each table and storage folder on the right
+const RulesScreen: React.FC<{ baseId: string; workspaceId: string; status: AppAuthStatus }> = ({ baseId, workspaceId, status }) => {
   const { data: rules, isLoading, error, refetch } = useAppRules(baseId);
+  const { data: members } = useRoleMembers(workspaceId, baseId);
   const save = useSaveRules(baseId);
   const roles = useRoleMutations(baseId);
   const sync = useSyncAppAuth(baseId);
   const toast = useToast();
   const navigate = useNavigate();
-  const { workspaceId } = useParams();
   const [params] = useSearchParams();
   const [tab, setTab] = useState<Kind>(params.get('tab') === 'folder' ? 'folder' : 'table');
+  const [picked, setPicked] = useState<string | null>(null);
   const [draft, setDraft] = useState<Draft>({});
   const [roleModal, setRoleModal] = useState<{ role?: AppRole } | null>(null);
   const [deleting, setDeleting] = useState<AppRole | null>(null);
+  const [giving, setGiving] = useState<AppRole | null>(null);
 
   const changes = useMemo(() => (rules ? changesOf(rules, draft) : []), [rules, draft]);
+  const role = rules && (rules.roles.find((r) => r.name === picked) ?? firstRole(rules.roles));
+  const developer = `/workspace/${workspaceId}/base/${baseId}/developer`;
 
-  const setCell = (kind: Kind, role: string, target: string, cell: RuleCell) => setDraft((d) => ({ ...d, [draftKey(kind, role, target)]: cell }));
-  const cell = (kind: Kind, role: string, target: string) => draft[draftKey(kind, role, target)] ?? (rules ? cellIn(rules, kind, role, target) : NONE);
+  const cell = (kind: Kind, roleName: string, target: string) => draft[draftKey(kind, roleName, target)] ?? (rules ? cellIn(rules, kind, roleName, target) : NONE);
+  const setCells = (kind: Kind, roleName: string, targets: string[], part: Partial<RuleCell>) =>
+    setDraft((d) => ({ ...d, ...Object.fromEntries(targets.map((t) => [draftKey(kind, roleName, t), { ...cell(kind, roleName, t), ...part }])) }));
 
   const onSave = () =>
     save.mutate(changes, {
       onSuccess: () => {
         setDraft({});
-        toast.success(`${changes.length} rule${changes.length === 1 ? '' : 's'} saved`);
+        toast.success(`${plural(changes.length, 'rule')} saved`);
       },
       onError: (e) => toast.error((e as Error).message),
     });
@@ -80,14 +91,34 @@ const RulesScreen: React.FC<{ baseId: string; status: AppAuthStatus }> = ({ base
   const setSetting = (req: Parameters<typeof roles.settings.mutate>[0], ok: string) =>
     roles.settings.mutate(req, { onSuccess: () => toast.success(ok), onError: (e) => toast.error((e as Error).message) });
 
+  const setDefault = (name: string, on: boolean) => {
+    const current = rules?.settings.default_roles ?? [];
+    setSetting({ default_roles: on ? [...current, name] : current.filter((r) => r !== name) }, on ? `New users get ${name}` : `New users no longer get ${name}`);
+  };
+
+  // A new or renamed role opens; unsaved rules follow a renamed one
+  const onRoleSaved = (name: string, before?: string) => {
+    setPicked(name);
+    if (!before || before === name) return;
+    setDraft((d) =>
+      Object.fromEntries(
+        Object.entries(d).map(([key, c]) => {
+          const [kind, r, target] = key.split('|') as [Kind, string, string];
+          return [draftKey(kind, r === before ? name : r, target), c];
+        }),
+      ),
+    );
+  };
+
   const confirmDelete = () => {
-    const role = deleting;
+    const gone = deleting;
     setDeleting(null);
-    if (!role) return;
-    roles.remove.mutate(role.name, {
+    if (!gone) return;
+    roles.remove.mutate(gone.name, {
       onSuccess: () => {
-        setDraft((d) => Object.fromEntries(Object.entries(d).filter(([k]) => k.split('|')[1] !== role.name)));
-        toast.success(`Role ${role.name} deleted`);
+        setPicked(null);
+        setDraft((d) => Object.fromEntries(Object.entries(d).filter(([k]) => k.split('|')[1] !== gone.name)));
+        toast.success(`Role ${gone.name} deleted`);
       },
       onError: (e) => toast.error((e as Error).message),
     });
@@ -98,7 +129,7 @@ const RulesScreen: React.FC<{ baseId: string; status: AppAuthStatus }> = ({ base
   return (
     <Screen
       title="Roles & rules"
-      intro="Give roles access to tables and storage folders. A table no role may read stays locked for app users; secret keys are not limited by rules."
+      intro="Pick a role to set what it can reach. A table no role may read stays locked for app users; secret keys are not limited by rules."
       actions={
         <Button variant="primary" icon={<Plus className="w-4 h-4" />} onClick={() => setRoleModal({})}>
           New role
@@ -106,28 +137,10 @@ const RulesScreen: React.FC<{ baseId: string; status: AppAuthStatus }> = ({ base
       }
     >
       {error && <ErrorNote error={error} onRetry={() => void refetch()} />}
-      {isLoading || !rules ? (
+      {isLoading || !rules || !role ? (
         !error && <Loading />
       ) : (
         <>
-          <RolesCard
-            rules={rules}
-            busy={roles.settings.isPending}
-            onEdit={(role) => setRoleModal({ role })}
-            onDelete={setDeleting}
-            onDefault={(role, on) => {
-              const next = on ? [...rules.settings.default_roles, role] : rules.settings.default_roles.filter((r) => r !== role);
-              setSetting({ default_roles: next }, on ? `New users get ${role}` : `New users no longer get ${role}`);
-            }}
-            onAnonymous={(on) =>
-              setSetting(
-                { anonymous_for_signed_in: on },
-                on ? 'Signed-in users also get Anonymous’ rules' : 'Signed-in users get only their own roles’ rules',
-              )
-            }
-            onUsers={() => navigate(`/workspace/${workspaceId}/base/${baseId}/developer/users`)}
-          />
-
           {pending.length > 0 && (
             <Note
               action={
@@ -148,41 +161,90 @@ const RulesScreen: React.FC<{ baseId: string; status: AppAuthStatus }> = ({ base
             </Note>
           )}
 
-          <Card>
-            <Tabs<Kind>
-              tabs={[
-                { key: 'table', label: `Tables (${rules.tables.length})` },
-                { key: 'folder', label: `Storage folders (${rules.folders.length})` },
-              ]}
-              value={tab}
-              onChange={setTab}
+          <section className="grid grid-cols-1 lg:grid-cols-[23rem_minmax(0,1fr)] lg:min-h-[max(30rem,calc(94vh-19rem))] rounded-xl border border-primary bg-card shadow-xs overflow-hidden">
+            <RoleList
+              roles={rules.roles}
+              selected={role.name}
+              members={members}
+              tables={(r) => rules.tables.filter((t) => hasAccess(cell('table', r, t.id))).length}
+              onSelect={setPicked}
             />
-            <div className="mt-4">
-              {tab === 'folder' && rules.folders.length === 0 ? (
-                <Empty icon={<FolderOpen className="w-5 h-5" />} title="No storage folders">
-                  Add folders on{' '}
-                  <button type="button" className="font-medium text-green-700 hover:text-green-800" onClick={() => navigate(`/workspace/${workspaceId}/base/${baseId}/developer/storage`)}>
-                    Storage API
-                  </button>
-                  , then set who may download and upload files here.
-                </Empty>
-              ) : (
-                <RuleGrid
-                  kind={tab}
-                  roles={rules.roles}
-                  targets={tab === 'table' ? rules.tables : rules.folders}
-                  cell={(role, target) => cell(tab, role, target)}
-                  changed={(role, target) => !!draft[draftKey(tab, role, target)] && changes.some((c) => c.kind === tab && c.role === role && c.target === target)}
-                  onCell={(role, target, c) => setCell(tab, role, target, c)}
+            <div className="flex flex-col min-w-0 p-6">
+              <RoleHeader role={role} members={members} onEdit={() => setRoleModal({ role })} onDelete={() => setDeleting(role)} />
+              {role.name === 'anonymous' && (
+                <SwitchBanner
+                  label="Anonymous rules also apply to signed-in users"
+                  hint="On: a signed-in user can do everything Anonymous can, plus what their roles give. Off: only their roles count."
+                  checked={rules.settings.anonymous_for_signed_in}
+                  disabled={roles.settings.isPending}
+                  onChange={(on) =>
+                    setSetting({ anonymous_for_signed_in: on }, on ? 'Signed-in users also get Anonymous’ rules' : 'Signed-in users get only their own roles’ rules')
+                  }
                 />
               )}
+              {isCustom(role) && (
+                <SwitchBanner
+                  label="New users get this role"
+                  hint={
+                    role.default
+                      ? `Everyone who signs up from now on gets ${role.name} automatically. Users who already have an account keep their current roles.`
+                      : `Turn on to give ${role.name} to everyone who signs up from then on.`
+                  }
+                  checked={role.default}
+                  disabled={roles.settings.isPending}
+                  onChange={(on) => setDefault(role.name, on)}
+                  action={
+                    role.default && members?.complete && members.without.length > 0 ? (
+                      <Button className="h-9!" onClick={() => setGiving(role)}>
+                        Also give to {plural(members.without.length, 'user')} without a role
+                      </Button>
+                    ) : undefined
+                  }
+                />
+              )}
+
+              <div className="mt-5 pt-3 border-t">
+                <Tabs<Kind>
+                  tabs={[
+                    { key: 'table', label: `Tables (${rules.tables.length})` },
+                    { key: 'folder', label: `Storage folders (${rules.folders.length})` },
+                  ]}
+                  value={tab}
+                  onChange={setTab}
+                />
+              </div>
+              <div className="mt-4 mb-6">
+                {tab === 'folder' && rules.folders.length === 0 ? (
+                  <Empty icon={<FolderOpen className="w-5 h-5" />} title="No storage folders">
+                    Add folders on{' '}
+                    <button type="button" className={linkClass} onClick={() => navigate(`${developer}/storage`)}>
+                      Storage API
+                    </button>
+                    , then set who may download and upload files here.
+                  </Empty>
+                ) : (
+                  <RoleRules
+                    key={`${tab}|${role.name}`}
+                    kind={tab}
+                    role={role.name}
+                    targets={tab === 'table' ? rules.tables : rules.folders}
+                    cell={(target) => cell(tab, role.name, target)}
+                    changed={(target) => changes.some((c) => c.kind === tab && c.role === role.name && c.target === target)}
+                    onCells={(targets, part) => setCells(tab, role.name, targets, part)}
+                  />
+                )}
+              </div>
+
+              <div className="mt-auto flex flex-wrap items-center gap-x-6 gap-y-3 border-t pt-4">
+                <Legend kind={tab} anonymous={role.name === 'anonymous'} />
+                {isCustom(role) && members && <AssignedUsers users={members.byRole[role.name] ?? []} complete={members.complete} onOpen={() => navigate(`${developer}/users`)} />}
+              </div>
             </div>
-            <Legend kind={tab} />
-          </Card>
+          </section>
 
           {changes.length > 0 && (
             <SaveBar
-              text={`${changes.length} unsaved rule${changes.length === 1 ? '' : 's'}. Saved rules apply to the next request of every app user of ${status.base_title}.`}
+              text={`${plural(changes.length, 'unsaved rule')}. Saved rules apply to the next request of every app user of ${status.base_title}.`}
               saveLabel="Save rules"
               busy={save.isPending}
               onSave={onSave}
@@ -192,7 +254,10 @@ const RulesScreen: React.FC<{ baseId: string; status: AppAuthStatus }> = ({ base
         </>
       )}
 
-      {roleModal && <RoleModal baseId={baseId} role={roleModal.role} onClose={() => setRoleModal(null)} />}
+      {roleModal && <RoleModal baseId={baseId} role={roleModal.role} onClose={() => setRoleModal(null)} onSaved={onRoleSaved} />}
+      {giving && members && (
+        <GiveRoleModal baseId={baseId} workspaceId={workspaceId} status={status} role={giving.name} users={members.without} onClose={() => setGiving(null)} />
+      )}
       <ConfirmModal
         isOpen={!!deleting}
         title={`Delete role ${deleting?.name ?? ''}?`}
@@ -205,190 +270,455 @@ const RulesScreen: React.FC<{ baseId: string; status: AppAuthStatus }> = ({ base
   );
 };
 
-const RolesCard: React.FC<{
-  rules: AppRules;
-  busy: boolean;
-  onEdit: (r: AppRole) => void;
-  onDelete: (r: AppRole) => void;
-  onDefault: (role: string, on: boolean) => void;
-  onAnonymous: (on: boolean) => void;
-  onUsers: () => void;
-}> = ({ rules, busy, onEdit, onDelete, onDefault, onAnonymous, onUsers }) => (
-  <Card
-    title="Roles"
-    intro={
-      <>
-        Anonymous is anyone with the public key who isn’t signed in. Authenticated is every signed-in user. Give custom roles to users on{' '}
-        <button type="button" className="font-medium text-green-700 hover:text-green-800" onClick={onUsers}>
-          App users
-        </button>
-        .
-      </>
-    }
-  >
-    <ul className="divide-y border-t">
-      {rules.roles.map((r) => (
-        <li key={r.name} className="flex items-center gap-3 py-3">
-          <ShieldCheck className={`w-4 h-4 shrink-0 ${r.builtin ? 'text-gray-500' : 'text-green-600'}`} />
-          <div className="flex-1 min-w-0">
-            <div className="flex items-center gap-2">
-              <span className="text-sm font-medium text-primary">{roleLabel(r.name)}</span>
-              {r.builtin && <Badge>Built-in</Badge>}
-              {r.default && <Badge tone="green">Given to new users</Badge>}
-            </div>
-            <div className="mt-0.5 text-xs text-secondary truncate">
-              {r.description || (r.builtin ? '' : 'No description')}
-              {r.description || !r.builtin ? ' · ' : ''}
-              {r.rules} rule{r.rules === 1 ? '' : 's'}
-            </div>
-          </div>
-          {!r.builtin && (
-            <>
-              <label className="flex items-center gap-2.5 text-sm text-secondary mr-1" title="Every user who signs up on this base gets this role">
-                <input type="checkbox" className={checkboxClass} disabled={busy} checked={r.default} onChange={(e) => onDefault(r.name, e.target.checked)} />
-                New users get it
-              </label>
-              <button type="button" aria-label={`Edit ${r.name}`} className={iconButtonClass} onClick={() => onEdit(r)}>
-                <Pencil className="w-4 h-4" />
-              </button>
-              <button type="button" aria-label={`Delete ${r.name}`} className={`${iconButtonClass} -mr-2 hover:bg-red-50 hover:text-red-600`} onClick={() => onDelete(r)}>
-                <Trash2 className="w-4 h-4" />
-              </button>
-            </>
-          )}
-        </li>
-      ))}
-    </ul>
-    <div className="border-t">
-      <SettingRow
-        label="Anonymous rules also apply to signed-in users"
-        hint="On: a signed-in user can do everything Anonymous can, plus what their roles give. Off: only their roles count."
-      >
-        <Toggle label="Anonymous rules also apply to signed-in users" disabled={busy} checked={rules.settings.anonymous_for_signed_in} onChange={onAnonymous} />
-      </SettingRow>
+/** "24 users", or "24+ users" when there are more app users than were read */
+const userCount = (members: RoleMembers, role: string) => {
+  const n = members.byRole[role]?.length ?? 0;
+  return members.complete ? plural(n, 'user') : `${n}+ users`;
+};
+
+const SearchInput: React.FC<{ label: string; value: string; onChange: (v: string) => void }> = ({ label, value, onChange }) => (
+  <div className="relative flex-1 min-w-48">
+    <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+    <input aria-label={label} placeholder={label} className={`${inputClass} pl-9`} value={value} onChange={(e) => onChange(e.target.value)} />
+  </div>
+);
+
+const RoleList: React.FC<{
+  roles: AppRole[];
+  selected: string;
+  members?: RoleMembers;
+  tables: (role: string) => number;
+  onSelect: (role: string) => void;
+}> = ({ roles, selected, members, tables, onSelect }) => {
+  const [search, setSearch] = useState('');
+  const q = search.trim().toLowerCase();
+  const shown = roles.filter((r) => roleLabel(r.name).toLowerCase().includes(q));
+  const who = (r: AppRole) => {
+    if (r.name === 'anonymous') return 'Not signed in';
+    if (r.builtin) return 'Every signed-in user';
+    return members && userCount(members, r.name);
+  };
+  const group = (title: string, items: AppRole[], empty?: string) =>
+    (items.length > 0 || empty) && (
+      <div className="flex flex-col gap-1">
+        <h2 className="px-1 pb-1 text-xs font-semibold uppercase tracking-wide text-gray-500">{title}</h2>
+        {items.length === 0 && <p className="px-1 text-sm text-secondary">{empty}</p>}
+        {items.map((r) => {
+          const active = r.name === selected;
+          return (
+            <button
+              key={r.name}
+              type="button"
+              aria-pressed={active}
+              onClick={() => onSelect(r.name)}
+              className={`relative flex items-start gap-3 rounded-lg border py-2.5 pl-3 pr-2 text-left overflow-hidden transition-colors ${
+                active ? 'border-brand-300 bg-card' : 'border-transparent hover:bg-gray-100'
+              }`}
+            >
+              {active && <span className="absolute left-0 inset-y-0 w-1 bg-green-600" />}
+              <span
+                aria-hidden
+                className={`w-7 h-7 shrink-0 rounded-md flex items-center justify-center text-xs font-medium uppercase ${
+                  active ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-600'
+                }`}
+              >
+                {r.name === 'anonymous' ? <UserRound className="w-4 h-4" /> : r.builtin ? <UserRoundCheck className="w-4 h-4" /> : r.name.charAt(0)}
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                  <span className="text-sm font-medium text-primary break-words min-w-0">{roleLabel(r.name)}</span>
+                  {r.builtin && <Badge>Built-in</Badge>}
+                  {r.default && <Badge tone="green">Given to new users</Badge>}
+                </span>
+                <span className="block mt-0.5 text-xs text-secondary">{[who(r), plural(tables(r.name), 'table')].filter(Boolean).join(' · ')}</span>
+              </span>
+            </button>
+          );
+        })}
+      </div>
+    );
+  return (
+    <div className="flex flex-col gap-5 p-4 bg-gray-50 border-b lg:border-b-0 lg:border-r">
+      <div className="flex">
+        <SearchInput label="Search roles" value={search} onChange={setSearch} />
+      </div>
+      {q && shown.length === 0 ? (
+        <p className="px-1 text-sm text-secondary">No roles match.</p>
+      ) : (
+        <>
+          {group('Built-in', shown.filter((r) => r.builtin))}
+          {group('Custom', shown.filter(isCustom), q ? undefined : 'None yet. Add one with New role.')}
+        </>
+      )}
     </div>
-  </Card>
+  );
+};
+
+const RoleHeader: React.FC<{ role: AppRole; members?: RoleMembers; onEdit: () => void; onDelete: () => void }> = ({ role, members, onEdit, onDelete }) => {
+  const about =
+    role.name === 'anonymous'
+      ? 'Built-in role · anyone with the public key who isn’t signed in'
+      : role.builtin
+        ? 'Built-in role · every signed-in user'
+        : ['Custom role', members && `assigned to ${userCount(members, role.name)}`].filter(Boolean).join(' · ');
+  return (
+    <div className="flex items-center gap-3">
+      <div className="flex-1 min-w-0">
+        <h2 className="text-lg! font-semibold text-primary truncate">{roleLabel(role.name)}</h2>
+        <p className="text-sm text-secondary">{about}</p>
+        {isCustom(role) && role.description && <p className="mt-0.5 text-sm text-secondary break-words">{role.description}</p>}
+      </div>
+      {isCustom(role) && (
+        <>
+          <Button className="h-9!" onClick={onEdit}>
+            Rename
+          </Button>
+          <RoleMenu key={role.name} onEdit={onEdit} onDelete={onDelete} />
+        </>
+      )}
+    </div>
+  );
+};
+
+const RoleMenu: React.FC<{ onEdit: () => void; onDelete: () => void }> = ({ onEdit, onDelete }) => {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
+    const onDown = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && setOpen(false);
+    window.addEventListener('keydown', onKey);
+    window.addEventListener('mousedown', onDown);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('mousedown', onDown);
+    };
+  }, [open]);
+  const item = (label: string, icon: React.ReactNode, run: () => void, look: string) => (
+    <button
+      type="button"
+      role="menuitem"
+      onClick={() => {
+        setOpen(false);
+        run();
+      }}
+      className={`flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm ${look}`}
+    >
+      {icon}
+      {label}
+    </button>
+  );
+  return (
+    <div ref={ref} className="relative">
+      <Button className="h-9! px-3!" aria-label="More actions" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+        <MoreHorizontal className="w-4 h-4" />
+      </Button>
+      {open && (
+        <div role="menu" className="absolute right-0 top-full z-20 mt-1 w-48 rounded-xl border bg-card p-1 shadow-lg">
+          {item('Edit description', <Pencil className="w-4 h-4" />, onEdit, 'text-primary hover:bg-gray-100')}
+          {item('Delete role', <Trash2 className="w-4 h-4" />, onDelete, 'text-red-600 hover:bg-red-50')}
+        </div>
+      )}
+    </div>
+  );
+};
+
+const SwitchBanner: React.FC<{
+  label: string;
+  hint: string;
+  checked: boolean;
+  disabled?: boolean;
+  onChange: (on: boolean) => void;
+  action?: React.ReactNode;
+}> = ({ label, hint, checked, disabled, onChange, action }) => (
+  <div className={`mt-4 flex flex-wrap items-center gap-x-4 gap-y-3 rounded-xl border px-4 py-3 ${checked ? 'border-brand-300 bg-brand-50' : 'bg-gray-50'}`}>
+    <Toggle label={label} checked={checked} disabled={disabled} onChange={onChange} />
+    <div className="flex-1 min-w-60">
+      <div className={`text-sm font-medium ${checked ? 'text-green-800' : 'text-primary'}`}>{label}</div>
+      <div className={`mt-0.5 text-xs leading-snug ${checked ? 'text-green-700' : 'text-secondary'}`}>{hint}</div>
+    </div>
+    {action}
+  </div>
 );
 
 const SCOPE_LOOK: Record<Scope, string> = {
   all: 'bg-brand-50 text-green-800 border-brand-300',
   own: 'bg-blue-50 text-blue-800 border-blue-200',
-  none: 'bg-card text-gray-700',
+  none: 'bg-card text-gray-700 border-gray-300',
 };
+const SCOPE_NAME: Record<Scope, string> = { none: 'None', own: 'Own', all: 'All' };
 
-const ScopeSelect: React.FC<{ value: Scope; onChange: (v: Scope) => void; anonymous: boolean; disabled?: boolean; label: string }> = ({
+/** value '' shows the placeholder: the rows being set together differ */
+const ScopeSelect: React.FC<{ value: Scope | ''; placeholder?: string; onChange: (v: Scope) => void; anonymous: boolean; disabled?: boolean; label: string }> = ({
   value,
+  placeholder,
   onChange,
   anonymous,
   disabled,
   label,
 }) => (
-  <select
-    aria-label={label}
-    disabled={disabled}
-    value={value}
-    onChange={(e) => onChange(e.target.value as Scope)}
-    className={`h-8 w-[68px] rounded-lg border px-2 text-xs font-medium disabled:opacity-50 ${SCOPE_LOOK[value]}`}
-  >
-    <option value="none">None</option>
-    {!anonymous && <option value="own">Own</option>}
-    <option value="all">All</option>
-  </select>
+  <span className={`relative inline-block w-28 ${disabled ? 'opacity-50' : ''}`}>
+    <select
+      aria-label={label}
+      disabled={disabled}
+      value={value}
+      onChange={(e) => onChange(e.target.value as Scope)}
+      className={`h-8 w-full appearance-none rounded-lg border pl-3 pr-8 text-sm ${SCOPE_LOOK[value || 'none']}`}
+    >
+      {placeholder && (
+        <option value="" disabled>
+          {placeholder}
+        </option>
+      )}
+      {(['none', 'own', 'all'] as const)
+        .filter((s) => !(anonymous && s === 'own'))
+        .map((s) => (
+          <option key={s} value={s}>
+            {SCOPE_NAME[s]}
+          </option>
+        ))}
+    </select>
+    <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-gray-500" />
+  </span>
 );
 
-/** Rows: tables or folders; columns: roles; each cell a Read and a Write scope */
-export const RuleGrid: React.FC<{
+/** One role's rules: a row per table or folder with a Read and a Write scope; ticked rows can be set together */
+const RoleRules: React.FC<{
   kind: Kind;
-  roles: AppRole[];
+  role: string;
   targets: RuleTarget[];
-  cell: (role: string, target: string) => RuleCell;
-  changed: (role: string, target: string) => boolean;
-  onCell: (role: string, target: string, c: RuleCell) => void;
-}> = ({ kind, roles, targets, cell, changed, onCell }) => {
+  cell: (target: string) => RuleCell;
+  changed: (target: string) => boolean;
+  onCells: (targets: string[], part: Partial<RuleCell>) => void;
+}> = ({ kind, role, targets, cell, changed, onCells }) => {
+  const [search, setSearch] = useState('');
+  const [onlyAccess, setOnlyAccess] = useState(false);
+  const [ticked, setTicked] = useState<string[]>([]);
   const [read, write] = kind === 'table' ? ['Read', 'Write'] : ['Download', 'Upload'];
+  const noun = kind === 'table' ? 'table' : 'folder';
+  const anonymous = role === 'anonymous';
+  const q = search.trim().toLowerCase();
+  // A row just set to None stays until it is saved, so it doesn't vanish under the pointer
+  const shown = targets.filter((t) => t.title.toLowerCase().includes(q) && (!onlyAccess || hasAccess(cell(t.id)) || changed(t.id)));
+  const open = shown.filter((t) => t.supported && !t.pending).map((t) => t.id);
+  // Only rows on screen are set: a hidden one can't be changed by surprise
+  const chosen = open.filter((id) => ticked.includes(id));
+  const common = (part: keyof RuleCell) => {
+    const values = new Set(chosen.map((id) => cell(id)[part]));
+    return values.size === 1 ? [...values][0] : '';
+  };
+
   return (
-    <div className="overflow-x-auto">
-      <table className="w-full text-sm border-separate border-spacing-0">
-        <thead>
-          <tr>
-            <th className="sticky left-0 bg-card text-left pr-3 py-2.5 text-xs uppercase tracking-wide text-gray-500 font-semibold min-w-[180px]">
-              {kind === 'table' ? 'Table' : 'Folder'}
-            </th>
-            {roles.map((r) => (
-              <th key={r.name} className="px-3 py-2.5 text-left text-xs font-semibold text-primary whitespace-nowrap">
-                {roleLabel(r.name)}
-                <div className="font-normal text-secondary">
-                  {read} · {write}
-                </div>
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {targets.map((t) => {
-            const locked = !t.supported || t.pending;
-            return (
-              <tr key={t.id}>
-                <td className="sticky left-0 bg-card border-t pr-3 py-2.5">
-                  <div className="flex items-center gap-2">
-                    {kind === 'table' ? <Table2 className="w-4 h-4 text-gray-400" /> : <FolderOpen className="w-4 h-4 text-gray-400" />}
-                    <span className="font-medium text-primary truncate">{kind === 'folder' ? `${t.title}/` : t.title}</span>
-                    {!t.supported && (
-                      <span title="Its database name can’t carry access rules. Rename the table to letters, digits and _.">
-                        <Badge tone="red">
-                          <Lock className="w-3 h-3 mr-1" />
-                          Unsupported name
-                        </Badge>
-                      </span>
-                    )}
-                    {t.pending && <Badge tone="amber">Pending</Badge>}
-                  </div>
-                </td>
-                {roles.map((r) => {
-                  const c = cell(r.name, t.id);
-                  const anonymous = r.name === 'anonymous';
-                  return (
-                    <td key={r.name} className="border-t px-3 py-2.5 whitespace-nowrap">
-                      <span
-                        title={changed(r.name, t.id) ? 'Not saved yet' : undefined}
-                        className={`inline-flex items-center gap-1 rounded-lg ${changed(r.name, t.id) ? 'bg-amber-100 ring-4 ring-amber-100' : ''}`}
-                      >
-                        <ScopeSelect
-                          label={`${read} for ${r.name} on ${t.title}`}
-                          value={c.read}
-                          anonymous={anonymous}
-                          disabled={locked}
-                          onChange={(v) => onCell(r.name, t.id, { ...c, read: v })}
-                        />
-                        <ScopeSelect
-                          label={`${write} for ${r.name} on ${t.title}`}
-                          value={c.write}
-                          anonymous={anonymous}
-                          disabled={locked}
-                          onChange={(v) => onCell(r.name, t.id, { ...c, write: v })}
-                        />
-                      </span>
-                    </td>
-                  );
-                })}
+    <>
+      <div className="flex flex-wrap items-center gap-3">
+        <SearchInput label={`Search ${noun}s`} value={search} onChange={setSearch} />
+        <button
+          type="button"
+          aria-pressed={onlyAccess}
+          onClick={() => setOnlyAccess((v) => !v)}
+          className={`inline-flex h-10 items-center gap-1.5 rounded-lg border px-3 text-sm whitespace-nowrap transition-colors ${
+            onlyAccess ? 'border-brand-300 bg-brand-50 text-green-700' : 'border-gray-300 bg-card text-primary hover:bg-gray-50'
+          }`}
+        >
+          {onlyAccess && <Check className="w-4 h-4" />}
+          Only with access
+        </button>
+        <span className="text-sm text-secondary whitespace-nowrap" title={`A new ${noun} gives this role no access until you set it here`}>
+          New {noun}s: None
+        </span>
+      </div>
+
+      {chosen.length > 0 && (
+        <div className="mt-3 flex flex-wrap items-center gap-3 rounded-lg border bg-gray-50 px-3 py-2 text-sm text-primary">
+          <span className="flex-1">{plural(chosen.length, noun)} selected</span>
+          {(
+            [
+              ['read', read],
+              ['write', write],
+            ] as const
+          ).map(([part, label]) => (
+            <span key={part} className="inline-flex items-center gap-2">
+              {label}
+              <ScopeSelect label={`${label} for selected ${noun}s`} value={common(part)} placeholder="Mixed" anonymous={anonymous} onChange={(v) => onCells(chosen, { [part]: v })} />
+            </span>
+          ))}
+          <button type="button" className={linkClass} onClick={() => setTicked([])}>
+            Clear
+          </button>
+        </div>
+      )}
+
+      {shown.length === 0 ? (
+        <div className="mt-4">
+          <Empty title={targets.length === 0 ? `No ${noun}s yet` : q ? `No ${noun}s match` : `${roleLabel(role)} has no access yet`}>
+            {targets.length > 0 && onlyAccess && (
+              <button type="button" className={linkClass} onClick={() => setOnlyAccess(false)}>
+                Show all {noun}s
+              </button>
+            )}
+          </Empty>
+        </div>
+      ) : (
+        <div className="mt-2 overflow-x-auto">
+          <table className="w-full text-sm [&_th]:py-2.5 [&_th]:px-2 [&_th]:text-left [&_th]:text-xs [&_th]:font-semibold [&_th]:uppercase [&_th]:tracking-wide [&_th]:text-gray-500 [&_td]:border-t [&_td]:px-2 [&_td]:py-2.5">
+            <thead>
+              <tr>
+                <th className="w-9">
+                  <input
+                    type="checkbox"
+                    aria-label={`Select all ${noun}s`}
+                    className={checkboxClass}
+                    disabled={open.length === 0}
+                    checked={open.length > 0 && chosen.length === open.length}
+                    onChange={(e) => setTicked(e.target.checked ? open : [])}
+                  />
+                </th>
+                <th>{noun}</th>
+                <th className="w-36">{read}</th>
+                <th className="w-36">{write}</th>
               </tr>
-            );
-          })}
-        </tbody>
-      </table>
-    </div>
+            </thead>
+            <tbody className="[&_tr:last-child_td]:border-b">
+              {shown.map((t) => {
+                const c = cell(t.id);
+                const locked = !t.supported || t.pending;
+                return (
+                  <tr key={t.id}>
+                    <td>
+                      <input
+                        type="checkbox"
+                        aria-label={`Select ${t.title}`}
+                        className={checkboxClass}
+                        disabled={locked}
+                        checked={chosen.includes(t.id)}
+                        onChange={(e) => setTicked((l) => (e.target.checked ? [...l, t.id] : l.filter((x) => x !== t.id)))}
+                      />
+                    </td>
+                    <td>
+                      <div className="flex items-center gap-2">
+                        {kind === 'table' ? <Table2 className="w-4 h-4 shrink-0 text-gray-400" /> : <FolderOpen className="w-4 h-4 shrink-0 text-gray-400" />}
+                        <span className="text-primary break-words min-w-0">{t.title}</span>
+                        {changed(t.id) && <span role="img" aria-label="Not saved yet" title="Not saved yet" className="w-1.5 h-1.5 shrink-0 rounded-full bg-amber-500" />}
+                        {!t.supported && (
+                          <span title="Its database name can’t carry access rules. Rename the table to letters, digits and _.">
+                            <Badge tone="red">
+                              <Lock className="w-3 h-3 mr-1" />
+                              Unsupported name
+                            </Badge>
+                          </span>
+                        )}
+                        {t.pending && <Badge tone="amber">Pending</Badge>}
+                      </div>
+                    </td>
+                    <td>
+                      <ScopeSelect label={`${read} for ${role} on ${t.title}`} value={c.read} anonymous={anonymous} disabled={locked} onChange={(v) => onCells([t.id], { read: v })} />
+                    </td>
+                    <td>
+                      <ScopeSelect label={`${write} for ${role} on ${t.title}`} value={c.write} anonymous={anonymous} disabled={locked} onChange={(v) => onCells([t.id], { write: v })} />
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </>
   );
 };
 
-const Legend: React.FC<{ kind: Kind }> = ({ kind }) => (
-  <p className="mt-4 text-xs text-secondary">
-    <b>All</b>: every {kind === 'table' ? 'record' : 'file'}. <b>Own</b>: only {kind === 'table' ? 'records' : 'files'} the user created
-    {kind === 'table' ? ' (write: create, and change or delete their own)' : ''}. <b>None</b>: no access. Anonymous has no own{' '}
-    {kind === 'table' ? 'records' : 'files'}.
-  </p>
+const Legend: React.FC<{ kind: Kind; anonymous: boolean }> = ({ kind, anonymous }) => {
+  const noun = kind === 'table' ? 'record' : 'file';
+  return (
+    <p className="flex-1 min-w-60 text-xs text-secondary">
+      <b className="font-medium text-primary">All</b>: every {noun}.{' '}
+      {!anonymous && (
+        <>
+          <b className="font-medium text-primary">Own</b>: only {noun}s the user created.{' '}
+        </>
+      )}
+      <b className="font-medium text-primary">None</b>: no access.
+      {anonymous && ` Anonymous has no own ${noun}s.`}
+    </p>
+  );
+};
+
+const AVATAR_LOOK = ['bg-green-600', 'bg-sky-600', 'bg-purple-600'];
+const initials = (u: AppUser) => (u.first_name && u.last_name ? u.first_name.charAt(0) + u.last_name.charAt(0) : personName(u).slice(0, 2)).toUpperCase();
+
+const AssignedUsers: React.FC<{ users: AppUser[]; complete: boolean; onOpen: () => void }> = ({ users, complete, onOpen }) => (
+  <div className="flex items-center gap-3">
+    <span className="flex -space-x-1">
+      {users.slice(0, 3).map((u, i) => (
+        <span key={u.id} title={personName(u)} className={`w-7 h-7 rounded-full ring-2 ring-white flex items-center justify-center text-[10px] font-semibold text-white ${AVATAR_LOOK[i]}`}>
+          {initials(u)}
+        </span>
+      ))}
+    </span>
+    <button type="button" className={`inline-flex items-center gap-1 ${linkClass}`} onClick={onOpen}>
+      {complete ? plural(users.length, 'assigned user') : `${users.length}+ assigned users`}
+      <ArrowRight className="w-3.5 h-3.5" />
+    </button>
+  </div>
 );
 
-const RoleModal: React.FC<{ baseId: string; role?: AppRole; onClose: () => void }> = ({ baseId, role, onClose }) => {
+// Accounts are shared by the workspace, so the users without a role here can be people of another base's app:
+// say who they are before giving them access
+const GiveRoleModal: React.FC<{ baseId: string; workspaceId: string; status: AppAuthStatus; role: string; users: AppUser[]; onClose: () => void }> = ({
+  baseId,
+  workspaceId,
+  status,
+  role,
+  users: current,
+  onClose,
+}) => {
+  const give = useGiveRole(workspaceId, baseId);
+  const toast = useToast();
+  const [users] = useState(current); // the list confirmed is the list changed
+  const submit = () =>
+    give.mutate(
+      { role, userIds: users.map((u) => u.id) },
+      {
+        onSuccess: ({ given, failed }) => {
+          if (failed) toast.error(`${plural(given, 'user')} got ${role}; ${failed} could not be changed. Try again.`);
+          else toast.success(`${plural(given, 'user')} got ${role}`);
+          onClose();
+        },
+        onError: (e) => toast.error((e as Error).message),
+      },
+    );
+  return (
+    <Modal
+      open
+      title={`Give ${role} to ${plural(users.length, 'user')}?`}
+      subtitle={`They have no custom role on ${status.base_title}.`}
+      icon={<ShieldCheck />}
+      onClose={onClose}
+      footer={
+        <>
+          <Button onClick={onClose}>Cancel</Button>
+          <Button variant="primary" busy={give.isPending} onClick={submit}>
+            Give role
+          </Button>
+        </>
+      }
+    >
+      <p className="text-sm text-secondary">
+        App accounts are shared by every base in {status.workspace_title}, so this can include people who only use another base’s app. They get the access {role} gives on their next request.
+      </p>
+      <ul className="mt-4 max-h-64 overflow-y-auto rounded-xl border divide-y">
+        {users.map((u) => (
+          <li key={u.id} className="px-4 py-2.5 text-sm">
+            <span className="text-primary">{personName(u)}</span>
+            {personName(u) !== u.email && <span className="ml-2 text-secondary">{u.email}</span>}
+          </li>
+        ))}
+      </ul>
+    </Modal>
+  );
+};
+
+const RoleModal: React.FC<{ baseId: string; role?: AppRole; onClose: () => void; onSaved: (name: string, before?: string) => void }> = ({ baseId, role, onClose, onSaved }) => {
   const { create, update } = useRoleMutations(baseId);
   const toast = useToast();
   const [name, setName] = useState(role?.name ?? '');
@@ -401,12 +731,13 @@ const RoleModal: React.FC<{ baseId: string; role?: AppRole; onClose: () => void 
   const submit = () => {
     const opts = {
       onSuccess: () => {
-        toast.success(role ? 'Role saved' : `Role ${name} added`);
+        toast.success(role ? 'Role saved' : `Role ${name.trim()} added`);
+        onSaved(name.trim(), role?.name);
         onClose();
       },
       onError: (e: unknown) => toast.error((e as Error).message),
     };
-    if (role) update.mutate({ role: role.name, name: name !== role.name ? name : undefined, description }, opts);
+    if (role) update.mutate({ role: role.name, name: name.trim() !== role.name ? name.trim() : undefined, description }, opts);
     else create.mutate({ name: name.trim(), description: description.trim() || undefined }, opts);
   };
   return (
