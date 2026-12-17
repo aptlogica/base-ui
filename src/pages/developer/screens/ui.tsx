@@ -7,14 +7,16 @@
 import React, { useEffect, useState } from 'react';
 import { AlertTriangle, Check, Code2, Copy, Loader2, X } from 'lucide-react';
 
-export const Screen: React.FC<{ title: string; intro?: React.ReactNode; actions?: React.ReactNode; children: React.ReactNode }> = ({
+// fill: on a wide popup the screen is as high as the popup and its lists scroll, not the page
+export const Screen: React.FC<{ title: string; intro?: React.ReactNode; actions?: React.ReactNode; fill?: boolean; children: React.ReactNode }> = ({
   title,
   intro,
   actions,
+  fill,
   children,
 }) => (
-  <div className="px-6 lg:px-10 pt-8 pb-10 flex flex-col gap-5">
-    <div className="flex items-center gap-6 mb-1">
+  <div className={`px-6 lg:px-10 pt-8 flex flex-col gap-5 ${fill ? 'pb-6 lg:h-full lg:min-h-[56rem]' : 'pb-10'}`}>
+    <div className="flex items-center gap-6 mb-1 shrink-0">
       <div className="flex-1 min-w-0">
         <h1 className="text-2xl font-semibold text-primary">{title}</h1>
         {intro && <p className="mt-1 text-sm text-secondary">{intro}</p>}
@@ -111,6 +113,9 @@ const TABLE =
 export const tableClass = `${TABLE} [&_th]:px-2 [&_td]:px-2 [&_th:first-child]:pl-0 [&_td:first-child]:pl-0 [&_th:last-child]:pr-0 [&_td:last-child]:pr-0`;
 export const bleedTableClass = `${TABLE} [&_thead]:bg-gray-50 [&_th]:px-3 [&_td]:px-3 [&_th:first-child]:pl-6 [&_td:first-child]:pl-6 [&_th:last-child]:pr-6 [&_td:last-child]:pr-6`;
 
+/** A list that scrolls inside a screen: a scrollbar that is easier to see than the app's 2px one */
+export const scrollbarClass =
+  '[scrollbar-width:auto] [scrollbar-color:auto] [&::-webkit-scrollbar]:w-2 [&::-webkit-scrollbar]:bg-transparent [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-gray-300 [&::-webkit-scrollbar-thumb:hover]:bg-gray-400';
 export const iconButtonClass = 'w-8 h-8 shrink-0 inline-flex items-center justify-center rounded-lg text-gray-500 transition-colors hover:bg-gray-100 disabled:opacity-40';
 export const linkClass = 'text-sm font-medium text-green-700 hover:text-green-800';
 

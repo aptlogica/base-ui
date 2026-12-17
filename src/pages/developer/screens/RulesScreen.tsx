@@ -26,6 +26,7 @@ import {
   inputClass,
   linkClass,
   roleLabel,
+  scrollbarClass,
 } from './ui';
 
 type Kind = 'table' | 'folder';
@@ -128,6 +129,7 @@ const RulesScreen: React.FC<{ baseId: string; workspaceId: string; status: AppAu
 
   return (
     <Screen
+      fill
       title="Roles & rules"
       intro="Pick a role to set what it can reach. A table no role may read stays locked for app users; secret keys are not limited by rules."
       actions={
@@ -161,7 +163,7 @@ const RulesScreen: React.FC<{ baseId: string; workspaceId: string; status: AppAu
             </Note>
           )}
 
-          <section className="grid grid-cols-1 lg:grid-cols-[23rem_minmax(0,1fr)] lg:min-h-[max(30rem,calc(94vh-19rem))] rounded-xl border border-primary bg-card shadow-xs overflow-hidden">
+          <section className="grid grid-cols-1 lg:grid-cols-[23rem_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)] lg:flex-1 lg:min-h-0 rounded-xl border border-primary bg-card shadow-xs overflow-hidden">
             <RoleList
               roles={rules.roles}
               selected={role.name}
@@ -169,7 +171,7 @@ const RulesScreen: React.FC<{ baseId: string; workspaceId: string; status: AppAu
               tables={(r) => rules.tables.filter((t) => hasAccess(cell('table', r, t.id))).length}
               onSelect={setPicked}
             />
-            <div className="flex flex-col min-w-0 p-6">
+            <div className="flex flex-col min-w-0 lg:min-h-0 p-6 pb-4">
               <RoleHeader role={role} members={members} onEdit={() => setRoleModal({ role })} onDelete={() => setDeleting(role)} />
               {role.name === 'anonymous' && (
                 <SwitchBanner
@@ -213,7 +215,7 @@ const RulesScreen: React.FC<{ baseId: string; workspaceId: string; status: AppAu
                   onChange={setTab}
                 />
               </div>
-              <div className="mt-4 mb-6">
+              <div className="mt-4 mb-4 flex flex-col lg:flex-1 lg:min-h-0">
                 {tab === 'folder' && rules.folders.length === 0 ? (
                   <Empty icon={<FolderOpen className="w-5 h-5" />} title="No storage folders">
                     Add folders on{' '}
@@ -235,7 +237,7 @@ const RulesScreen: React.FC<{ baseId: string; workspaceId: string; status: AppAu
                 )}
               </div>
 
-              <div className="mt-auto flex flex-wrap items-center gap-x-6 gap-y-3 border-t pt-4">
+              <div className="shrink-0 flex flex-wrap items-center gap-x-6 gap-y-3 border-t pt-4">
                 <Legend kind={tab} anonymous={role.name === 'anonymous'} />
                 {isCustom(role) && members && <AssignedUsers users={members.byRole[role.name] ?? []} complete={members.complete} onOpen={() => navigate(`${developer}/users`)} />}
               </div>
@@ -291,6 +293,9 @@ const RoleList: React.FC<{
   onSelect: (role: string) => void;
 }> = ({ roles, selected, members, tables, onSelect }) => {
   const [search, setSearch] = useState('');
+  const selectedRef = useRef<HTMLButtonElement>(null);
+  // A role just added or renamed can be below the fold
+  useEffect(() => selectedRef.current?.scrollIntoView?.({ block: 'nearest' }), [selected]);
   const q = search.trim().toLowerCase();
   const shown = roles.filter((r) => roleLabel(r.name).toLowerCase().includes(q));
   const who = (r: AppRole) => {
@@ -298,20 +303,24 @@ const RoleList: React.FC<{
     if (r.builtin) return 'Every signed-in user';
     return members && userCount(members, r.name);
   };
-  const group = (title: string, items: AppRole[], empty?: string) =>
-    (items.length > 0 || empty) && (
-      <div className="flex flex-col gap-1">
-        <h2 className="px-1 pb-1 text-xs font-semibold uppercase tracking-wide text-gray-500">{title}</h2>
-        {items.length === 0 && <p className="px-1 text-sm text-secondary">{empty}</p>}
+  const group = (title: string, items: AppRole[]) => (
+    <>
+      <h2 className="flex shrink-0 items-center justify-between px-1 pb-2 text-xs font-semibold uppercase tracking-wide text-gray-500">
+        {title}
+        {title === 'Custom' && items.length > 0 && <span className="font-normal">{items.length}</span>}
+      </h2>
+      <div className={`flex flex-col gap-1 ${title === 'Custom' ? `lg:min-h-0 lg:overflow-y-auto lg:-mr-3 lg:pr-1 lg:[scrollbar-gutter:stable] ${scrollbarClass}` : ''}`}>
+        {items.length === 0 && <p className="px-1 text-sm text-secondary">None yet. Add one with New role.</p>}
         {items.map((r) => {
           const active = r.name === selected;
           return (
             <button
               key={r.name}
+              ref={active ? selectedRef : undefined}
               type="button"
               aria-pressed={active}
               onClick={() => onSelect(r.name)}
-              className={`relative flex items-start gap-3 rounded-lg border py-2.5 pl-3 pr-2 text-left overflow-hidden transition-colors ${
+              className={`relative flex shrink-0 items-start gap-3 rounded-lg border py-2.5 pl-3 pr-2 text-left overflow-hidden transition-colors ${
                 active ? 'border-brand-300 bg-card' : 'border-transparent hover:bg-gray-100'
               }`}
             >
@@ -336,18 +345,21 @@ const RoleList: React.FC<{
           );
         })}
       </div>
-    );
+    </>
+  );
+  const builtin = shown.filter((r) => r.builtin);
+  const custom = shown.filter(isCustom);
   return (
-    <div className="flex flex-col gap-5 p-4 bg-gray-50 border-b lg:border-b-0 lg:border-r">
-      <div className="flex">
+    <div className="flex flex-col gap-5 p-4 bg-gray-50 border-b lg:min-h-0 lg:border-b-0 lg:border-r">
+      <div className="flex shrink-0">
         <SearchInput label="Search roles" value={search} onChange={setSearch} />
       </div>
       {q && shown.length === 0 ? (
         <p className="px-1 text-sm text-secondary">No roles match.</p>
       ) : (
         <>
-          {group('Built-in', shown.filter((r) => r.builtin))}
-          {group('Custom', shown.filter(isCustom), q ? undefined : 'None yet. Add one with New role.')}
+          {builtin.length > 0 && <div className="flex flex-col shrink-0">{group('Built-in', builtin)}</div>}
+          {(custom.length > 0 || !q) && <div className="flex flex-col lg:min-h-0">{group('Custom', custom)}</div>}
         </>
       )}
     </div>
@@ -364,7 +376,7 @@ const RoleHeader: React.FC<{ role: AppRole; members?: RoleMembers; onEdit: () =>
   return (
     <div className="flex items-center gap-3">
       <div className="flex-1 min-w-0">
-        <h2 className="text-lg! font-semibold text-primary truncate">{roleLabel(role.name)}</h2>
+        <h2 className="text-[16px] font-semibold text-primary truncate">{roleLabel(role.name)}</h2>
         <p className="text-sm text-secondary">{about}</p>
         {isCustom(role) && role.description && <p className="mt-0.5 text-sm text-secondary break-words">{role.description}</p>}
       </div>
@@ -510,7 +522,7 @@ const RoleRules: React.FC<{
 
   return (
     <>
-      <div className="flex flex-wrap items-center gap-3">
+      <div className="flex shrink-0 flex-wrap items-center gap-3">
         <SearchInput label={`Search ${noun}s`} value={search} onChange={setSearch} />
         <button
           type="button"
@@ -529,7 +541,7 @@ const RoleRules: React.FC<{
       </div>
 
       {chosen.length > 0 && (
-        <div className="mt-3 flex flex-wrap items-center gap-3 rounded-lg border bg-gray-50 px-3 py-2 text-sm text-primary">
+        <div className="mt-3 flex shrink-0 flex-wrap items-center gap-3 rounded-lg border bg-gray-50 px-3 py-2 text-sm text-primary">
           <span className="flex-1">{plural(chosen.length, noun)} selected</span>
           {(
             [
@@ -559,11 +571,11 @@ const RoleRules: React.FC<{
           </Empty>
         </div>
       ) : (
-        <div className="mt-2 overflow-x-auto">
-          <table className="w-full text-sm [&_th]:py-2.5 [&_th]:px-2 [&_th]:text-left [&_th]:text-xs [&_th]:font-semibold [&_th]:uppercase [&_th]:tracking-wide [&_th]:text-gray-500 [&_td]:border-t [&_td]:px-2 [&_td]:py-2.5">
+        <div className={`mt-3 overflow-auto rounded-lg border lg:min-h-0 ${scrollbarClass}`}>
+          <table className="w-full border-separate border-spacing-0 text-sm [&_th]:sticky [&_th]:top-0 [&_th]:z-1 [&_th]:border-b [&_th]:bg-gray-50 [&_th]:py-2.5 [&_th]:px-2 [&_th:first-child]:pl-4 [&_td:first-child]:pl-4 [&_th]:text-left [&_th]:text-xs [&_th]:font-semibold [&_th]:uppercase [&_th]:tracking-wide [&_th]:text-gray-500 [&_tr+tr_td]:border-t [&_td]:px-2 [&_td]:py-2.5">
             <thead>
               <tr>
-                <th className="w-9">
+                <th className="w-11">
                   <input
                     type="checkbox"
                     aria-label={`Select all ${noun}s`}
@@ -578,7 +590,7 @@ const RoleRules: React.FC<{
                 <th className="w-36">{write}</th>
               </tr>
             </thead>
-            <tbody className="[&_tr:last-child_td]:border-b">
+            <tbody>
               {shown.map((t) => {
                 const c = cell(t.id);
                 const locked = !t.supported || t.pending;

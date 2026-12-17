@@ -17,7 +17,7 @@ Shared pieces: `src/pages/developer/screens/ui.tsx` (Screen, Card, Toggle, Modal
 ## Flow
 
 ```
-RulesScreen (?tab=folder opens Storage folders)
+RulesScreen (?tab=folder opens Storage folders; fills the popup: on a wide one only the custom roles and the rows scroll)
 ├─ RoleList: search; built-in and custom roles with their users and tables. Opens on the role new users get
 ├─ chosen role: Rename, ⋯ (edit description, delete); "New users get this role" (default_roles) with
 │  "Also give to N users without a role"; on Anonymous: "Anonymous rules also apply to signed-in users"
