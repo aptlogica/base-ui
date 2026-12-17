@@ -8,6 +8,7 @@ import { useNavigate, Link } from "react-router-dom";
 import { useAuth } from '../auth/AuthContext';
 import { isAuthenticated, login as apiLogin, resendOtp } from '../service/clientService';
 import { useToast } from "../components/common/Toast";
+import { takeReturnPath } from "../utils/returnPath";
 
 declare global {
   interface ImportMeta {
@@ -92,7 +93,7 @@ const LogIn: React.FC = () => {
         if (alreadyAuthed) {
           hasRedirectedRef.current = true;
           toast.info('You are already signed in. Redirecting...');
-          navigate('/', { replace: true });
+          navigate(takeReturnPath(), { replace: true });
           return;
         }
 
@@ -211,7 +212,7 @@ const LogIn: React.FC = () => {
       await login(userInfo);
 
       // NavigationResolver will handle navigation to saved view or first workspace
-      navigate('/', { replace: true });
+      navigate(takeReturnPath(), { replace: true });
     } catch (err: any) {
       setError(err?.message || "Login failed");
     }

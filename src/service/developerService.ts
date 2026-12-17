@@ -182,6 +182,9 @@ export const developerService = {
     MOCK ? mock.updateStorage(req) : call('patch', `${b(baseId)}/app-storage`, req),
   createFolder: (baseId: string, name: string): Promise<StorageSettings> =>
     MOCK ? mock.createFolder(name) : call('post', `${b(baseId)}/app-storage/folders`, { name }),
-  deleteFolder: (baseId: string, name: string): Promise<StorageSettings> =>
-    MOCK ? mock.deleteFolder(name) : call('delete', `${b(baseId)}/app-storage/folders/${encodeURIComponent(name)}`),
+  /** A folder with files is refused (409 folder_not_empty) unless force is set, which deletes the files too */
+  deleteFolder: (baseId: string, name: string, force = false): Promise<StorageSettings> =>
+    MOCK
+      ? mock.deleteFolder(name, force)
+      : call('delete', `${b(baseId)}/app-storage/folders/${encodeURIComponent(name)}`, undefined, force ? { force: true } : undefined),
 };

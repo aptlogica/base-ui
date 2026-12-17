@@ -168,7 +168,7 @@ describe('AttachmentPreviewModal', () => {
     render(<AttachmentPreviewModal {...baseProps} />);
     const firstCard = screen.getAllByText('A Image')[0].closest('.cursor-pointer') as HTMLElement;
     fireEvent.mouseEnter(firstCard);
-    fireEvent.click(screen.getAllByTitle('Copy URL')[0]);
+    fireEvent.click(screen.getAllByTitle(/^Copy link/)[0]);
 
     await waitFor(() => {
       expect(navigator.clipboard.writeText).toHaveBeenCalledWith('http://example.com/a.jpg');
@@ -218,7 +218,7 @@ describe('AttachmentPreviewModal', () => {
     render(<AttachmentPreviewModal {...baseProps} />);
     const firstCard = screen.getAllByText('A Image')[0].closest('.cursor-pointer') as HTMLElement;
     fireEvent.mouseEnter(firstCard);
-    fireEvent.click(screen.getAllByTitle('Copy URL')[0]);
+    fireEvent.click(screen.getAllByTitle(/^Copy link/)[0]);
 
     await waitFor(() => {
       expect(errorSpy).toHaveBeenCalled();

@@ -220,18 +220,18 @@ export const ImageCarousel: React.FC<ImageCarouselProps> = ({
         </div>
 
         <div className="flex  gap-2 px-2 py-2 bg-transparent">
-          {images.map((img) => (
+          {images.map((img, index) => (
             <button
-              key={img.url}
+              key={img.id ?? img.url}
               onClick={(e) => {
                 e.stopPropagation();
-                setCurrentIndex(images.findIndex(i => i.url === img.url));
+                setCurrentIndex(index);
               }}
-              className={`w-14 h-14 rounded-xl overflow-hidden border ${img.url === currentImage?.url
+              className={`w-14 h-14 rounded-xl overflow-hidden border ${index === currentIndex
                   ? "border-(--color-bg-brand-primary) shadow-sm"
                   : "border-gray-300 opacity-70 hover:opacity-100"
                 } transition`}
-              aria-label={`Show image ${images.findIndex(i => i.url === img.url) + 1}`}
+              aria-label={`Show image ${index + 1}`}
             >
               {isImage(img) ? (
                 <img

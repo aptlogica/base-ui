@@ -9,10 +9,11 @@ Shared pieces: `src/pages/developer/screens/ui.tsx` (Screen, Card, Toggle, Modal
 ```
 StorageScreen (src/pages/developer/screens/StorageScreen.tsx)
 ├─ useStorageSettings → GET /base/{id}/app-storage
-├─ draft of the settings: on/off, upload, download, delete, largest file (1–1024 MB), allowed MIME types
+├─ draft of the settings: on/off, upload, download, delete, largest file (1–32 MB), allowed MIME types
 │  sticky bar → useStorageMutations.update → PATCH app-storage
 ├─ Folders: list, Add folder (lower-case, digits, - _, ≤ 40) → POST app-storage/folders,
-│  delete (confirm) → DELETE app-storage/folders/{name}; "Folder rules" → Roles & rules ?tab=folder
+│  delete (confirm) → DELETE app-storage/folders/{name}; 409 folder_not_empty → asks again with the number of
+│  files → same call with ?force=true, which deletes them; "Folder rules" → Roles & rules ?tab=folder
 │  a folder change refreshes the data; unsaved settings are kept and only the folder list is taken
 └─ Endpoints: the four file URLs of the base API, with copy
 ```

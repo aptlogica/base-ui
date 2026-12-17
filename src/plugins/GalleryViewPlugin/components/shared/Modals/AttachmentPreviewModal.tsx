@@ -291,8 +291,8 @@ export const AttachmentPreviewModal: React.FC<AttachmentPreviewModalProps> = ({
                                         handleCopyUrl(file, index, e);
                                       }}
                                       className="p-1 text-gray-600 hover:text-gray-900 transition-colors"
-                                      title="Copy URL"
-                                      aria-label="Copy URL"
+                                      title="Copy link (works for 1 to 2 hours)"
+                                      aria-label="Copy link (works for 1 to 2 hours)"
                                     >
                                       {copiedIndex === index ? (
                                         <Check size={10} className="text-green-600" />

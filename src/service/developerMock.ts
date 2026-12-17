@@ -586,11 +586,14 @@ export const developerMock = {
     if (!/^[a-z0-9][a-z0-9_-]{0,39}$/.test(n))
       throw new MockError('Use lower-case letters, digits, - and _ (up to 40), starting with a letter or digit', 'invalid_folder', 400);
     if (state.storage.folders.some((f) => f.name === n)) throw new MockError(`A folder named ${n} exists`, 'folder_exists', 409);
-    state.storage.folders.push({ name: n, created_at: now(), pending: false });
+    state.storage.folders.push({ name: n, created_at: now(), file_count: n === 'full' ? 3 : 0, pending: false });
     return clone(state.storage);
   },
-  deleteFolder: async (name: string) => {
+  // A folder named "full" has files
+  deleteFolder: async (name: string, force = false) => {
     await delay(300);
+    const files = state.storage.folders.find((f) => f.name === name)?.file_count ?? 0;
+    if (files > 0 && !force) throw new MockError(`This folder has ${files} files.`, 'folder_not_empty', 409);
     state.storage.folders = state.storage.folders.filter((f) => f.name !== name);
     Object.values(state.folderCells).forEach((m) => delete m[name]);
     return clone(state.storage);

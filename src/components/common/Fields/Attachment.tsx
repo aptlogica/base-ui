@@ -287,7 +287,7 @@ export const Attachment: React.FC<AttachmentProps> = ({
             return (
               <div
                 className="w-8 h-8 rounded-lg bg-card border flex items-center justify-center overflow-hidden cursor-pointer transition-all hover:border-brand-600 focus:outline-none shrink-0"
-                key={`${file.url}-${file.title}-${idx}`}
+                key={file.id ?? `${file.url}-${idx}`}
                 title={file.title || file.name}
                 aria-label={`Preview ${file.title || file.name}`}
                 // onClick for preview removed as previewFile state is unused
@@ -382,7 +382,8 @@ export const Attachment: React.FC<AttachmentProps> = ({
       // Calculate files to add and remove
       const currentFiles = value || [];
       const filesToAdd = newFiles.filter(newFile =>
-        !currentFiles.some(currentFile => currentFile.url === newFile.url)
+        // By id: the link of a stored file changes. Files not uploaded yet have no id
+        !currentFiles.some(currentFile => (newFile.id ? currentFile.id === newFile.id : currentFile.url === newFile.url))
       );
       const filesToRemove = currentFiles.filter(currentFile =>
         !newFiles.some(newFile => newFile.id === currentFile.id)

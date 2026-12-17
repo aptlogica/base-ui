@@ -34,6 +34,7 @@ import { Loader } from './components/ui/Loader';
 import AdministratorPage from './pages/AdministratorPage';
 import NotFoundPage from './pages/NotFoundPage';
 import TableSettingsPage from './pages/TableSettingsPage';
+import ExportDownloadPage from './pages/ExportDownloadPage';
 import DeveloperPage from './pages/developer/DeveloperPage';
 import { DEVELOPER_ROUTE, useDeveloperPopup } from './hooks/useDeveloperPopup';
 import ApiDocsPage from './pages/ApiDocsPage';
@@ -378,6 +379,8 @@ const AppRoutes = () => {
           path="/workspace/:workspaceId/base/:baseId/table/:tableId/settings/:section?"
           element={<PrivateRoute><TableSettingsPage /></PrivateRoute>}
         />
+        {/* Download of an export; the "export ready" email links here */}
+        <Route path="/exports/:jobId" element={<ExportDownloadPage />} />
         {/* Base API docs on a page of their own, for direct links; also Developer › API reference */}
         <Route path="/base/:baseId/developer/api-docs" element={<PrivateRoute><ApiDocsPage /></PrivateRoute>} />
         <Route element={<PrivateRoute><Layout /></PrivateRoute>}>

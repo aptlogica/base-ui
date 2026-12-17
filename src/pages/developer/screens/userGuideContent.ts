@@ -362,7 +362,7 @@ export const GUIDE_TOPICS: GuideTopic[] = [
   {
     key: 'storage',
     title: 'Storage API',
-    what: 'Prepare how your apps will upload and download files, such as photos or invoices. Files are kept in folders, and each folder has its own rules.',
+    what: 'Let your apps upload and download files, such as photos or invoices. Files are kept in folders, and each folder has its own rules.',
     steps: [
       {
         title: 'Prepare a folder',
@@ -376,7 +376,9 @@ export const GUIDE_TOPICS: GuideTopic[] = [
       },
     ],
     careful: [
-      '**Apps can’t upload or download files yet.** You can prepare the settings and rules now, for when file requests become available.',
+      'A file can be up to 32 MB. Every file is checked for viruses before it is stored.',
+      'With a rule for **Own** files, a user sees and changes only the files they uploaded.',
+      'Deleting a folder that has files asks a second time, and then deletes the files for good.',
       'Folder names use lower-case letters, digits, - and _.',
     ],
     screen: 'storage',

@@ -694,7 +694,7 @@ export const NavigationResolver: React.FC = () => {
   useEffect(() => {
     const isPublicRoute = isPublicRoutePath(location.pathname);
 
-    const excludedRoutes = ['/workspace', '/reset-password'];
+    const excludedRoutes = ['/workspace', '/reset-password', '/exports'];
     const currentPath = location.pathname;
     const currentExcluded = isExcludedWorkspaceRoute(currentPath, excludedRoutes);
 
@@ -851,7 +851,7 @@ export const NavigationResolver: React.FC = () => {
     const currentPath = location.pathname;
 
     // Skip validation on excluded routes (settings, etc.)
-    const excludedRoutes = ['/workspace', '/projects', '/settings', '/administrator'];
+    const excludedRoutes = ['/workspace', '/projects', '/settings', '/administrator', '/exports/'];
     const isExcluded = excludedRoutes.some(route => currentPath.includes(route));
     if (isExcluded) return;
 

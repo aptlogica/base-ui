@@ -406,6 +406,7 @@ export interface ApiLogFilter {
 export interface StorageFolder {
   name: string;
   created_at: string;
+  file_count: number;
   pending: boolean;
 }
 

@@ -29,6 +29,8 @@ import {
 } from './ui';
 
 const API_BASE_URL = (import.meta as any).env?.VITE_API_BASE_URL || window.location.origin;
+/** What the server accepts (the virus scan takes no larger files) */
+const MAX_FILE_MB = 32;
 const FOLDER_NAME = /^[a-z0-9][a-z0-9_-]{0,39}$/;
 
 // Developer › Storage API: let apps upload and download files in folders, each folder with its own rules
@@ -42,6 +44,8 @@ const StorageScreen: React.FC<{ baseId: string; status: AppAuthStatus }> = ({ ba
   const [newFolder, setNewFolder] = useState('');
   const [newType, setNewType] = useState('');
   const [deleting, setDeleting] = useState<string | null>(null);
+  // A folder the server refused to delete because it has files: asked again before they are deleted
+  const [notEmpty, setNotEmpty] = useState<string | null>(null);
 
   // A folder change refreshes the data: keep unsaved settings, take the new folder list
   useEffect(() => {
@@ -60,6 +64,26 @@ const StorageScreen: React.FC<{ baseId: string; status: AppAuthStatus }> = ({ ba
 
   const set = <K extends keyof StorageSettings>(k: K, v: StorageSettings[K]) => setDraft((d) => (d ? { ...d, [k]: v } : d));
   const folderError = newFolder && !FOLDER_NAME.test(newFolder) ? 'Lower-case letters, digits, - and _, up to 40.' : undefined;
+
+  const deleteFolder = (name: string, force = false) =>
+    m.removeFolder.mutate(
+      { name, force },
+      {
+        onSuccess: () => toast.success(`Folder ${name}/ deleted`),
+        onError: (e) => {
+          if (!force && (e as { code?: string }).code === 'folder_not_empty') {
+            void refetch(); // for the number of files
+            setNotEmpty(name);
+          } else toast.error((e as Error).message);
+        },
+      },
+    );
+
+  const filesOf = (name: string | null) => {
+    const n = data?.folders.find((f) => f.name === name)?.file_count ?? 0;
+    if (n === 0) return 'files';
+    return n === 1 ? '1 file' : `${n} files`;
+  };
 
   const addFolder = (e: React.FormEvent) => {
     e.preventDefault();
@@ -112,11 +136,11 @@ const StorageScreen: React.FC<{ baseId: string; status: AppAuthStatus }> = ({ ba
                     type="number"
                     aria-label="Largest file in MB"
                     min={1}
-                    max={1024}
+                    max={MAX_FILE_MB}
                     disabled={!draft.enabled}
                     className={`${inputClass} w-20!`}
                     value={draft.max_file_mb}
-                    onChange={(e) => set('max_file_mb', Math.max(1, Math.min(1024, Number(e.target.value) || 1)))}
+                    onChange={(e) => set('max_file_mb', Math.max(1, Math.min(MAX_FILE_MB, Number(e.target.value) || 1)))}
                   />
                   <span className="w-[68px] text-sm text-secondary">MB</span>
                 </span>
@@ -143,7 +167,9 @@ const StorageScreen: React.FC<{ baseId: string; status: AppAuthStatus }> = ({ ba
                       <FolderOpen className="w-4 h-4 text-gray-400" />
                       <span className="flex-1 font-mono text-sm text-primary">{f.name}/</span>
                       {f.pending && <Badge tone="amber">Rules pending</Badge>}
-                      <span className="text-xs text-secondary">Added {formatDate(f.created_at)}</span>
+                      <span className="text-xs text-secondary">
+                        {f.file_count > 0 && `${filesOf(f.name)} · `}Added {formatDate(f.created_at)}
+                      </span>
                       <button type="button" aria-label={`Delete ${f.name}`} className={`${iconButtonClass} -mr-2 hover:bg-red-50 hover:text-red-600`} onClick={() => setDeleting(f.name)}>
                         <Trash2 className="w-4 h-4" />
                       </button>
@@ -269,17 +295,25 @@ const StorageScreen: React.FC<{ baseId: string; status: AppAuthStatus }> = ({ ba
       <ConfirmModal
         isOpen={!!deleting}
         title={`Delete folder ${deleting ?? ''}/?`}
-        message="Apps can no longer reach its files, and its rules are deleted. Files already stored are not deleted."
+        message="Its rules are deleted, and apps can no longer use it."
         confirmLabel="Delete folder"
         onClose={() => setDeleting(null)}
         onConfirm={() => {
           const name = deleting;
           setDeleting(null);
-          if (name)
-            m.removeFolder.mutate(name, {
-              onSuccess: () => toast.success(`Folder ${name}/ deleted`),
-              onError: (e) => toast.error((e as Error).message),
-            });
+          if (name) deleteFolder(name);
+        }}
+      />
+      <ConfirmModal
+        isOpen={!!notEmpty}
+        title={`${notEmpty ?? ''}/ is not empty`}
+        message={`This folder has ${filesOf(notEmpty)}. Deleting it also deletes them for good.`}
+        confirmLabel="Delete folder and files"
+        onClose={() => setNotEmpty(null)}
+        onConfirm={() => {
+          const name = notEmpty;
+          setNotEmpty(null);
+          if (name) deleteFolder(name, true);
         }}
       />
     </Screen>

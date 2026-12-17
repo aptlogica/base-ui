@@ -8,6 +8,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - Initial open-source hygiene files added.
 
 ### Changed
+- Stored files are private, and their links now expire after 1 to 2 hours. Files are compared by `id`, not `url`, and "Copy link" in the attachment preview says how long the link works. Needs the matching sereni-base.
+- Developer › Storage API: the largest file is 32 MB (it was 1024). Folders show how many files they have. Deleting a folder that has files asks a second time, then deletes them too. The User guide no longer says that file requests are not available.
 - Developer › Roles & rules: pick a role on the left and set its rules on the right, instead of one wide grid. Roles show how many users and tables they have; "New users get this role" is a switch, and the role can also be given to users who have none yet. Tables can be searched, filtered to those with access, and ticked to set several at once.
 - Developer: API keys show the name of the user who created them instead of the user ID, and Overview shows who turned on the Base management and User management APIs. Needs the matching sereni-base.
 - Developer › API keys: a public key is copied when it is created, like a secret key. The copy button in the list is gone.
@@ -21,6 +23,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - API docs page: record ids are described as opaque strings (`rec_…` with the default key, the row key otherwise).
 
 ### Added
+- `/exports/:jobId`: the page the "export ready" email links to. It asks to log in when needed, then downloads the export.
 - Developer › Documentation and API reference: **Download .md** saves the User guide, the Developer guide and the whole API reference, with every example, as one Markdown file. It uses this base's address and contains no API key.
 - Developer › Overview: turning on the **Base management API** asks first and says what servers can then do. New key warns that "Can change tables and fields" also allows deleting data.
 - Developer › Overview: **User management API** switch, off by default. Turning it on warns that blocking a user works on every base of the workspace. API keys: "Can manage app users" for secret keys, with the same warning. API reference: the User management endpoints (add with roles, list, set roles, block). The User guide and Developer guide explain them. Needs the matching sereni-base.

@@ -326,6 +326,9 @@ export const useStorageMutations = (baseId: string) => {
   return {
     update: useMutation({ mutationFn: (req: UpdateStorageRequest) => developerService.updateStorage(baseId, req), onSuccess: done }),
     addFolder: useMutation({ mutationFn: (name: string) => developerService.createFolder(baseId, name), onSuccess: done }),
-    removeFolder: useMutation({ mutationFn: (name: string) => developerService.deleteFolder(baseId, name), onSuccess: done }),
+    removeFolder: useMutation({
+      mutationFn: ({ name, force }: { name: string; force?: boolean }) => developerService.deleteFolder(baseId, name, force),
+      onSuccess: done,
+    }),
   };
 };
