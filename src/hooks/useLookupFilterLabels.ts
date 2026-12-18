@@ -23,6 +23,35 @@ const parseMeta = (meta: unknown): Record<string, any> => {
   return meta && typeof meta === 'object' ? (meta as Record<string, any>) : {};
 };
 
+const isUserType = (type: string | null) => type === 'user' || type === 'createdBy' || type === 'lastModifiedBy';
+
+// The texts the lookup cell shows, so a filter compares what the user sees. undefined when the stored values are compared.
+const buildResolver = (type: string | null, source: Record<string, any>, userNames: Record<string, string>) => {
+  const decimals = getDisplayDecimals({ ...source, type: normalizeFieldType(String(source.uidt || source.type || 'text')) });
+  if (decimals !== null) {
+    return (cell: unknown) =>
+      lookupLabels(cell).map(text => {
+        const n = Number(text);
+        return text.trim() === '' || Number.isNaN(n) ? text : n.toFixed(decimals);
+      });
+  }
+  if (type === 'date' || type === 'datetime') {
+    return (cell: unknown) => lookupLabels(cell).map(text => formatDate(text, source));
+  }
+  if (type === 'percent') {
+    return (cell: unknown) =>
+      lookupLabels(cell).map(text => {
+        const n = Number.parseFloat(text);
+        return Number.isNaN(n) ? text : `${n}%`;
+      });
+  }
+  if (isUserType(type)) {
+    return (cell: unknown) =>
+      lookupLabels(cell).flatMap(text => text.split(',').map(part => part.trim()).filter(Boolean).map(id => userNames[id] || id));
+  }
+  return undefined;
+};
+
 /**
  * What a table view's filter needs to compare a lookup of a decimal or currency column: the numbers as the lookup
  * shows them (73.09 in a one-decimal column is "73.1"). The precision lives on the source column of the lookup, so it
@@ -58,7 +87,7 @@ export const useLookupFilterLabels = (columns: any[], filters: Array<{ column?: 
     const source = r.data as Record<string, any> | null | undefined;
     return source ? normalizeFieldType(String(source.uidt || source.type || 'text')) : null;
   });
-  const needsUsers = sourceTypes.some(t => t === 'user' || t === 'createdBy' || t === 'lastModifiedBy');
+  const needsUsers = sourceTypes.some(isUserType);
   const { data: tenantUsers } = useGetTenantUsers({ enabled: needsUsers, staleTime: 5 * 60 * 1000, refetchOnMount: false });
   const userNames = useMemo(() => {
     const names: Record<string, string> = {};
@@ -78,26 +107,8 @@ export const useLookupFilterLabels = (columns: any[], filters: Array<{ column?: 
       if (!source) return;
       const type = sourceTypes[index];
       const key = String(column.key || column.column_name);
-      const decimals = getDisplayDecimals({ ...source, type: normalizeFieldType(String(source.uidt || source.type || 'text')) });
-      // The texts the lookup cell shows, so a filter compares what the user sees
-      if (decimals !== null) {
-        out[key] = (cell: unknown) =>
-          lookupLabels(cell).map(text => {
-            const n = Number(text);
-            return text.trim() === '' || Number.isNaN(n) ? text : n.toFixed(decimals);
-          });
-      } else if (type === 'date' || type === 'datetime') {
-        out[key] = (cell: unknown) => lookupLabels(cell).map(text => formatDate(text, source));
-      } else if (type === 'percent') {
-        out[key] = (cell: unknown) =>
-          lookupLabels(cell).map(text => {
-            const n = Number.parseFloat(text);
-            return Number.isNaN(n) ? text : `${n}%`;
-          });
-      } else if (type === 'user' || type === 'createdBy' || type === 'lastModifiedBy') {
-        out[key] = (cell: unknown) =>
-          lookupLabels(cell).flatMap(text => text.split(',').map(part => part.trim()).filter(Boolean).map(id => userNames[id] || id));
-      }
+      const resolver = buildResolver(type, source, userNames);
+      if (resolver) out[key] = resolver;
     });
     return out;
     // eslint-disable-next-line react-hooks/exhaustive-deps

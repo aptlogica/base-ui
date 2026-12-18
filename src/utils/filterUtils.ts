@@ -158,8 +158,15 @@ const toDate = (v: any): number | null => {
   return Number.isNaN(t) ? null : t;
 };
 
+// A value as text: an object (a record or a list) is written as JSON, anything else as its own text
+const valueToText = (value: unknown): string => {
+  if (value === null || value === undefined) return '';
+  if (typeof value === 'object') return JSON.stringify(value);
+  return String(value as string | number | boolean);
+};
+
 const evaluateStringComparison = (raw: any, op: string, val: any): boolean => {
-  const s = raw == null ? '' : (typeof raw === 'object' ? JSON.stringify(raw) : String(raw));
+  const s = valueToText(raw);
   if (op === 'is equal') return s === String(val);
   if (op === 'is not equal') return s !== String(val);
   if (op === 'contains') return s.toLowerCase().includes(String(val).toLowerCase());
@@ -193,7 +200,7 @@ export const lookupLabels = (cell: unknown): string[] => {
   const items = Array.isArray(cell) ? cell : [cell];
   return items
     .filter(item => item !== null && item !== undefined && item !== '')
-    .map(item => (typeof item === 'object' ? JSON.stringify(item) : String(item)));
+    .map(valueToText);
 };
 
 // The calendar day (yyyy-MM-dd) of a date or date time text: a date alone is kept as it is, a date time is the day it falls
@@ -228,7 +235,7 @@ const evaluateLinkComparison = (labels: string[], op: string, val: any): boolean
 const flattenLookup = (cell: unknown): string[] => {
   if (Array.isArray(cell)) return cell.flatMap(flattenLookup);
   if (cell === null || cell === undefined || cell === '') return [];
-  return [typeof cell === 'object' ? JSON.stringify(cell) : String(cell)];
+  return [valueToText(cell)];
 };
 
 // A condition with these operators holds when NO value matches; the others hold when ANY value matches
