@@ -755,5 +755,39 @@ describe('FilterPopover', () => {
         logic: 'AND',
       });
     });
+
+    it('keeps the type of a lookup field on the filter it adds', async () => {
+      render(
+        <FilterPopover
+          columns={[{ id: 'col-l', title: 'Lk', column_name: 'lk', uidt: 'percent', lookupType: 'percent', config: {} }]}
+          filters={[]}
+          onAddFilter={mockOnAddFilter}
+          onRemoveFilter={mockOnRemoveFilter}
+          onUpdateFilter={mockOnUpdateFilter}
+        />
+      );
+
+      await userEvent.click(screen.getByRole('button', { name: /Filter/i }));
+      await userEvent.click(screen.getByRole('button', { name: /Select field/i }));
+      await userEvent.click(within(screen.getByTestId('filter-new-field-options')).getByText('Lk'));
+      await userEvent.click(document.querySelector('button[title="Apply filter"]') as HTMLButtonElement);
+
+      expect(mockOnAddFilter).toHaveBeenCalledWith(expect.objectContaining({ column: 'lk', lookupType: 'percent' }));
+    });
+
+    it('disables the value input until a field is chosen', async () => {
+      render(
+        <FilterPopover
+          columns={defaultColumns}
+          filters={[]}
+          onAddFilter={mockOnAddFilter}
+          onRemoveFilter={mockOnRemoveFilter}
+          onUpdateFilter={mockOnUpdateFilter}
+        />
+      );
+      await userEvent.click(screen.getByRole('button', { name: /Filter/i }));
+      const input = screen.queryByPlaceholderText('Enter a value');
+      if (input) expect(input).toBeDisabled();
+    });
   });
 });
