@@ -67,6 +67,21 @@ export function FilterPopover({ columns, filters, onAddFilter, onRemoveFilter, o
   const [operatorDropdownOpen, setOperatorDropdownOpen] = useState<number | null>(null);
   const [logicDropdownOpen, setLogicDropdownOpen] = useState<number | null>(null);
   const [hasUserInteracted, setHasUserInteracted] = useState(false);
+  const anyMenuOpen = fieldDropdownOpen !== null || operatorDropdownOpen !== null || logicDropdownOpen !== null;
+
+  // an open field / condition / AND-OR menu closes when the user clicks anywhere else (the panel stops the click from
+  // reaching the page, so this listens first)
+  useEffect(() => {
+    if (!anyMenuOpen) return;
+    const close = (e: MouseEvent) => {
+      if ((e.target as HTMLElement | null)?.closest?.('[data-filter-menu]')) return;
+      setFieldDropdownOpen(null);
+      setOperatorDropdownOpen(null);
+      setLogicDropdownOpen(null);
+    };
+    document.addEventListener('mousedown', close, true);
+    return () => document.removeEventListener('mousedown', close, true);
+  }, [anyMenuOpen]);
   const [inputValue, setInputValue] = useState<string>('');
   const [showNewFilterRow, setShowNewFilterRow] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -238,14 +253,14 @@ export function FilterPopover({ columns, filters, onAddFilter, onRemoveFilter, o
       );
     }
     return (
-      <>
+      <div className="contents" data-filter-menu>
         <button
           type="button"
           className="px-3 py-1.5 text-sm text-primary bg-background border rounded-xl hover:bg-gray-50 flex items-center gap-1"
           onClick={onLogicToggle}
         >
           {currentLogic}
-          <ChevronDown className="h-3 w-3" />
+          <ChevronDown className={`h-3 w-3 transition-transform ${logicDropdownOpen === rowKey ? 'rotate-180' : ''}`} />
         </button>
         {logicDropdownOpen === rowKey && (
           <div //NOSONAR
@@ -268,7 +283,7 @@ export function FilterPopover({ columns, filters, onAddFilter, onRemoveFilter, o
             ))}
           </div>
         )}
-      </>
+      </div>
     );
   };
 
@@ -281,6 +296,7 @@ export function FilterPopover({ columns, filters, onAddFilter, onRemoveFilter, o
   ) => {
     const { menuTestId, menuClassName, optionClassName, labelClassName } = menu;
     return (
+      <div className="contents" data-filter-menu>
       <FieldSelectDropdown
         options={buildDropdownOptions(currentFieldKey, isOrRow)}
         selectedKey={currentFieldKey}
@@ -298,6 +314,7 @@ export function FilterPopover({ columns, filters, onAddFilter, onRemoveFilter, o
         optionClassName={optionClassName}
         labelClassName={labelClassName}
       />
+      </div>
     );
   };
 
@@ -311,7 +328,7 @@ export function FilterPopover({ columns, filters, onAddFilter, onRemoveFilter, o
     labelClassName?: (op: { value: string; label: string }) => string
   ) => {
     return (
-      <>
+      <div className="contents" data-filter-menu>
         <button
           type="button"
           className="px-3 py-1.5 text-sm text-primary bg-background border border-gray-200 rounded-xl hover:bg-gray-50 flex items-center gap-1"
@@ -322,7 +339,7 @@ export function FilterPopover({ columns, filters, onAddFilter, onRemoveFilter, o
           }}
         >
           {operatorOptions.find(op => op.value === operatorValue)?.label || 'is'}
-          <ChevronDown className="h-3 w-3" />
+          <ChevronDown className={`h-3 w-3 transition-transform ${operatorDropdownOpen === rowKey ? 'rotate-180' : ''}`} />
         </button>
         {operatorDropdownOpen === rowKey && (
           <div className={menuClassName}>
@@ -342,7 +359,7 @@ export function FilterPopover({ columns, filters, onAddFilter, onRemoveFilter, o
             ))}
           </div>
         )}
-      </>
+      </div>
     );
   };
 
