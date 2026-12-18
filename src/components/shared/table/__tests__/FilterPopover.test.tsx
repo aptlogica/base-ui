@@ -75,6 +75,10 @@ vi.mock('../LinkFilterValue', () => ({
   ),
 }));
 
+vi.mock('../../../../hooks/useLookupFilterColumns', () => ({
+  useLookupFilterColumns: (columns: unknown[]) => columns,
+}));
+
 vi.mock('../../../../hooks/useApi', () => ({
   useGetTenantUsers: vi.fn(() => ({
     data: [

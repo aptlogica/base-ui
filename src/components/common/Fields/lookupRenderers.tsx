@@ -24,7 +24,7 @@ const stripHTML = (html: string): string => {
 /**
  * Format date string to human-readable format
  */
-const formatDate = (dateString: string, sourceColumn?: any): string => {
+export const formatDate = (dateString: string, sourceColumn?: any): string => {
   try {
     const meta = sourceColumn?.meta || sourceColumn?.config || {};
     const tz = meta.timeZoneLabel || meta.timeZone || Intl.DateTimeFormat().resolvedOptions().timeZone;

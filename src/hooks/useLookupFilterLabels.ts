@@ -7,6 +7,8 @@ import { useQueries } from '@tanstack/react-query';
 import { fetchLookupSourceColumn } from './useLookupSourceColumn';
 import { normalizeFieldType } from '../utils/fieldType';
 import { getDisplayDecimals, lookupLabels } from '../utils/filterUtils';
+import { formatDate } from '../components/common/Fields/lookupRenderers';
+import { useGetTenantUsers } from './useApi';
 import type { LinkLabelResolvers } from '../utils/filterUtils';
 
 const parseMeta = (meta: unknown): Record<string, any> => {
@@ -50,19 +52,54 @@ export const useLookupFilterLabels = (columns: any[], filters: Array<{ column?: 
   });
 
   const signature = results.map(r => r.dataUpdatedAt).join('|');
+
+  // the field type each used lookup shows
+  const sourceTypes = results.map(r => {
+    const source = r.data as Record<string, any> | null | undefined;
+    return source ? normalizeFieldType(String(source.uidt || source.type || 'text')) : null;
+  });
+  const needsUsers = sourceTypes.some(t => t === 'user' || t === 'createdBy' || t === 'lastModifiedBy');
+  const { data: tenantUsers } = useGetTenantUsers({ enabled: needsUsers, staleTime: 5 * 60 * 1000, refetchOnMount: false });
+  const userNames = useMemo(() => {
+    const names: Record<string, string> = {};
+    if (!Array.isArray(tenantUsers)) return names;
+    for (const user of tenantUsers as any[]) {
+      const id = user?.id ? String(user.id) : '';
+      if (!id) continue;
+      names[id] = user.display_name || `${user.first_name || ''} ${user.last_name || ''}`.trim() || user.email || id;
+    }
+    return names;
+  }, [tenantUsers]);
+
   return useMemo(() => {
     const out: LinkLabelResolvers = {};
     used.forEach(({ column }, index) => {
       const source = results[index]?.data as Record<string, any> | null | undefined;
-      const decimals = source ? getDisplayDecimals({ ...source, type: normalizeFieldType(String(source.uidt || source.type || 'text')) }) : null;
-      if (decimals === null) return;
-      out[String(column.key || column.column_name)] = (cell: unknown) =>
-        lookupLabels(cell).map(text => {
-          const n = Number(text);
-          return text.trim() === '' || Number.isNaN(n) ? text : n.toFixed(decimals);
-        });
+      if (!source) return;
+      const type = sourceTypes[index];
+      const key = String(column.key || column.column_name);
+      const decimals = getDisplayDecimals({ ...source, type: normalizeFieldType(String(source.uidt || source.type || 'text')) });
+      // The texts the lookup cell shows, so a filter compares what the user sees
+      if (decimals !== null) {
+        out[key] = (cell: unknown) =>
+          lookupLabels(cell).map(text => {
+            const n = Number(text);
+            return text.trim() === '' || Number.isNaN(n) ? text : n.toFixed(decimals);
+          });
+      } else if (type === 'date' || type === 'datetime') {
+        out[key] = (cell: unknown) => lookupLabels(cell).map(text => formatDate(text, source));
+      } else if (type === 'percent') {
+        out[key] = (cell: unknown) =>
+          lookupLabels(cell).map(text => {
+            const n = Number.parseFloat(text);
+            return Number.isNaN(n) ? text : `${n}%`;
+          });
+      } else if (type === 'user' || type === 'createdBy' || type === 'lastModifiedBy') {
+        out[key] = (cell: unknown) =>
+          lookupLabels(cell).flatMap(text => text.split(',').map(part => part.trim()).filter(Boolean).map(id => userNames[id] || id));
+      }
     });
     return out;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [used, signature]);
+  }, [used, signature, userNames]);
 };

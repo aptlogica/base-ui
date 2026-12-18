@@ -522,13 +522,13 @@ export const ImportModal: React.FC<ImportModalProps> = ({
             ) : (
               <>
                 {/* File Upload Area */}
-                <div className="flex flex-col gap-y-1">
+                <div className="flex flex-col gap-y-1 w-full min-w-0">
                   <label htmlFor="file-upload-input" className="block text-sm font-medium text-primary mb-1">
                     Select File <span className="text-brand-600">*</span>
                   </label>
                   <div //NOSONAR
                     id="file-upload-input"
-                    className={`border-2 border-dashed rounded-xl p-8 min-w-0 overflow-hidden ${compact ? 'min-h-[200px]' : 'min-w-[40vw] min-h-[40vh]'} flex items-center justify-center text-center transition-colors cursor-pointer ${fileUploadStateClass}`}
+                    className={`border-2 border-dashed rounded-xl p-8 w-full min-w-0 overflow-hidden ${compact ? 'min-h-[200px]' : 'min-h-[40vh]'} flex items-center justify-center text-center transition-colors cursor-pointer ${fileUploadStateClass}`}
                     onDrop={handleDrop}
                     onDragOver={handleDragOver}
                     onDragLeave={handleDragLeave}

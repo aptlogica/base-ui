@@ -26,6 +26,7 @@ import { useGetTenantUsers } from '../../../hooks/useApi';
 import { fieldsToExcludeInViewFilter } from '../../../types/constants';
 import { FieldSelectDropdown, FieldSelectOption } from './FieldSelectDropdown';
 import { LinkFilterValue } from './LinkFilterValue';
+import { useLookupFilterColumns } from '../../../hooks/useLookupFilterColumns';
 
 const OPERATORS = [
   { value: 'is equal', label: 'is equal' },
@@ -150,9 +151,11 @@ export function FilterPopover({ columns, filters, onAddFilter, onRemoveFilter, o
 
   const handleAdd = () => {
     if (isFilterComplete(newFilter, inputValue)) {
-      const filterToAdd = {
+      const filterToAdd: FilterCondition = {
         ...newFilter,
-        value: normalizeFilterValue(newFilter, inputValue)
+        value: normalizeFilterValue(newFilter, inputValue),
+        // a lookup keeps the type of the field it shows, so its rows are matched like that field's
+        ...(newFilterSelectedColumn?.lookupType ? { lookupType: newFilterSelectedColumn.lookupType } : {}),
       };
       onAddFilter(filterToAdd);
       setNewFilter({ column: '', operator: 'is equal', value: '', logic: 'AND' });
@@ -166,7 +169,9 @@ export function FilterPopover({ columns, filters, onAddFilter, onRemoveFilter, o
   };
 
   // Get visible columns using utility function
-  const visibleColumns = getVisibleColumns(columns, fieldsToExcludeInViewFilter);
+  // a lookup is filtered with the control of the field it shows (date picker, options, users...)
+  const filterColumns = useLookupFilterColumns(columns);
+  const visibleColumns = getVisibleColumns(filterColumns, fieldsToExcludeInViewFilter);
   const getColumnKey = (col: ColumnConfig) => String(col.column_name || col.key || '').trim();
 
   const usedColumnsByFilters = useMemo(() => {

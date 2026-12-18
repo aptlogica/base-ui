@@ -159,7 +159,7 @@ const toDate = (v: any): number | null => {
 };
 
 const evaluateStringComparison = (raw: any, op: string, val: any): boolean => {
-  const s = raw == null ? '' : String(raw);
+  const s = raw == null ? '' : (typeof raw === 'object' ? JSON.stringify(raw) : String(raw));
   if (op === 'is equal') return s === String(val);
   if (op === 'is not equal') return s !== String(val);
   if (op === 'contains') return s.toLowerCase().includes(String(val).toLowerCase());
@@ -196,6 +196,17 @@ export const lookupLabels = (cell: unknown): string[] => {
     .map(item => (typeof item === 'object' ? JSON.stringify(item) : String(item)));
 };
 
+// The calendar day (yyyy-MM-dd) of a date or date time text: a date alone is kept as it is, a date time is the day it falls
+// on in the browser's time zone (as the lookup cell shows it). null when the text is not a date.
+const dayOf = (text: string): string | null => {
+  if (/^\d{4}-\d{2}-\d{2}$/.test(text.trim())) return text.trim();
+  const t = Date.parse(text);
+  if (Number.isNaN(t)) return null;
+  const d = new Date(t);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+};
+
 const evaluateLinkComparison = (labels: string[], op: string, val: any): boolean => {
   if (op === 'is empty') return labels.length === 0;
   if (op === 'is not empty') return labels.length > 0;
@@ -213,6 +224,41 @@ const evaluateLinkComparison = (labels: string[], op: string, val: any): boolean
   return true;
 };
 
+// Every value a lookup cell holds, as text (a value that is a list, as a multi-select is, is spread)
+const flattenLookup = (cell: unknown): string[] => {
+  if (Array.isArray(cell)) return cell.flatMap(flattenLookup);
+  if (cell === null || cell === undefined || cell === '') return [];
+  return [typeof cell === 'object' ? JSON.stringify(cell) : String(cell)];
+};
+
+// A condition with these operators holds when NO value matches; the others hold when ANY value matches
+const NEGATIVE_OPERATORS = new Set(['is not equal', 'does not contain', 'does not contain any of', 'does not contains any of']);
+
+// Matches the values of a lookup cell with the condition of the field type the lookup shows
+const matchesLookupValues = (raw: unknown, f: any): boolean => {
+  const values = flattenLookup(raw);
+  const op = f.operator;
+  if (op === 'is empty') return values.length === 0;
+  if (op === 'is not empty') return values.length > 0;
+
+  const ids = (text: any) => String(text ?? '').split(',').map(part => part.trim()).filter(Boolean);
+  if (f.lookupType === 'user') {
+    const wanted = new Set(ids(f.value));
+    if (wanted.size === 0) return true;
+    const found = values.flatMap(ids).some(id => wanted.has(id));
+    return op === 'is not equal' ? !found : found;
+  }
+  if (f.lookupType === 'multiSelect') {
+    // all the options the lookup shows, as one multi-select value
+    return matchesFilter({ data: { __lookup: values } }, { ...f, column: '__lookup', lookupType: undefined }, [{ key: '__lookup', type: 'multiSelect' }]);
+  }
+  // percent (numbers) and json (text): each value is compared as a cell of that type
+  const one = (value: string) =>
+    matchesFilter({ data: { __lookup: value } }, { ...f, column: '__lookup', lookupType: undefined }, [{ key: '__lookup', type: f.lookupType }]);
+  if (values.length === 0) return NEGATIVE_OPERATORS.has(op);
+  return NEGATIVE_OPERATORS.has(op) ? values.every(one) : values.some(one);
+};
+
 export const matchesFilter = (card: any, f: any, columns: any, linkLabels?: LinkLabelResolvers): boolean => {
   const findColumnByKey = (key: string) =>
     columns.find((c: any) => c.key === key || c.id === key || c.title === key || c.column_name === key);
@@ -228,6 +274,20 @@ export const matchesFilter = (card: any, f: any, columns: any, linkLabels?: Link
 
   if (type === 'links') {
     return evaluateLinkComparison((linkLabels?.[String(dataKey)] ?? defaultLinkLabels)(raw), op, val);
+  }
+  // A lookup of a date or date time field is filtered by a date range: a row matches when one of its dates is in it
+  if (type === 'lookup' && op === 'range') {
+    const range = parseDateRangeValue(val);
+    if (!range.from) return true;
+    const to = range.to || range.from;
+    return lookupLabels(raw).some(item => {
+      const day = dayOf(item);
+      return day !== null && day >= range.from.slice(0, 10) && day <= to.slice(0, 10);
+    });
+  }
+  // A lookup of a percent, multi-select, user or JSON field is filtered as that field is, on the values it holds
+  if (type === 'lookup' && f.lookupType) {
+    return matchesLookupValues(raw, f);
   }
   // A lookup is compared the same way as a link, by the texts of the values it shows
   if (type === 'lookup') {
@@ -372,6 +432,8 @@ export interface FilterCondition {
   operator: string;
   value: string;
   logic?: 'AND' | 'OR';
+  // a lookup condition: the type of the field the lookup shows (date, percent, multiSelect, user, json)
+  lookupType?: string;
 }
 
 /**
