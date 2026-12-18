@@ -595,6 +595,24 @@ describe('EditItemModal', () => {
       });
     });
 
+    it('asks to remove the image only when the preview was cleared', async () => {
+      const user = userEvent.setup();
+      const onSave = vi.fn();
+      render(<EditItemModal {...baseProps} onSave={onSave} initialName="Test Base" initialImage="https://example.com/image.png" />);
+      await user.click(screen.getAllByRole('button').find(b => b.className.includes('bg-red-500'))!);
+      await user.click(screen.getByRole('button', { name: /save|update/i }));
+      await waitFor(() => expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ removeImage: true })));
+    });
+
+    it('does not ask to remove the image when it was left alone', async () => {
+      const user = userEvent.setup();
+      const onSave = vi.fn();
+      render(<EditItemModal {...baseProps} onSave={onSave} initialName="Test Base" initialImage="https://example.com/image.png" />);
+      await user.click(screen.getByRole('button', { name: /save|update/i }));
+      await waitFor(() => expect(onSave).toHaveBeenCalled());
+      expect(onSave.mock.calls[0][0].removeImage).toBeUndefined();
+    });
+
     it('has hidden file input with correct accept attribute', () => {
       render(<EditItemModal {...baseProps} initialName="Test Base" />);
 

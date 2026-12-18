@@ -26,6 +26,7 @@ import { useGetTenantUsers } from '../../../hooks/useApi';
 import { fieldsToExcludeInViewFilter } from '../../../types/constants';
 import { FieldSelectDropdown, FieldSelectOption } from './FieldSelectDropdown';
 import { LinkFilterValue } from './LinkFilterValue';
+import { useLookupFilterColumns } from '../../../hooks/useLookupFilterColumns';
 
 const OPERATORS = [
   { value: 'is equal', label: 'is equal' },
@@ -67,6 +68,21 @@ export function FilterPopover({ columns, filters, onAddFilter, onRemoveFilter, o
   const [operatorDropdownOpen, setOperatorDropdownOpen] = useState<number | null>(null);
   const [logicDropdownOpen, setLogicDropdownOpen] = useState<number | null>(null);
   const [hasUserInteracted, setHasUserInteracted] = useState(false);
+  const anyMenuOpen = fieldDropdownOpen !== null || operatorDropdownOpen !== null || logicDropdownOpen !== null;
+
+  // an open field / condition / AND-OR menu closes when the user clicks anywhere else (the panel stops the click from
+  // reaching the page, so this listens first)
+  useEffect(() => {
+    if (!anyMenuOpen) return;
+    const close = (e: MouseEvent) => {
+      if ((e.target as HTMLElement | null)?.closest?.('[data-filter-menu]')) return;
+      setFieldDropdownOpen(null);
+      setOperatorDropdownOpen(null);
+      setLogicDropdownOpen(null);
+    };
+    document.addEventListener('mousedown', close, true);
+    return () => document.removeEventListener('mousedown', close, true);
+  }, [anyMenuOpen]);
   const [inputValue, setInputValue] = useState<string>('');
   const [showNewFilterRow, setShowNewFilterRow] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -135,9 +151,11 @@ export function FilterPopover({ columns, filters, onAddFilter, onRemoveFilter, o
 
   const handleAdd = () => {
     if (isFilterComplete(newFilter, inputValue)) {
-      const filterToAdd = {
+      const filterToAdd: FilterCondition = {
         ...newFilter,
-        value: normalizeFilterValue(newFilter, inputValue)
+        value: normalizeFilterValue(newFilter, inputValue),
+        // a lookup keeps the type of the field it shows, so its rows are matched like that field's
+        ...(newFilterSelectedColumn?.lookupType ? { lookupType: newFilterSelectedColumn.lookupType } : {}),
       };
       onAddFilter(filterToAdd);
       setNewFilter({ column: '', operator: 'is equal', value: '', logic: 'AND' });
@@ -151,7 +169,9 @@ export function FilterPopover({ columns, filters, onAddFilter, onRemoveFilter, o
   };
 
   // Get visible columns using utility function
-  const visibleColumns = getVisibleColumns(columns, fieldsToExcludeInViewFilter);
+  // a lookup is filtered with the control of the field it shows (date picker, options, users...)
+  const filterColumns = useLookupFilterColumns(columns);
+  const visibleColumns = getVisibleColumns(filterColumns, fieldsToExcludeInViewFilter);
   const getColumnKey = (col: ColumnConfig) => String(col.column_name || col.key || '').trim();
 
   const usedColumnsByFilters = useMemo(() => {
@@ -238,14 +258,14 @@ export function FilterPopover({ columns, filters, onAddFilter, onRemoveFilter, o
       );
     }
     return (
-      <>
+      <div className="contents" data-filter-menu>
         <button
           type="button"
           className="px-3 py-1.5 text-sm text-primary bg-background border rounded-xl hover:bg-gray-50 flex items-center gap-1"
           onClick={onLogicToggle}
         >
           {currentLogic}
-          <ChevronDown className="h-3 w-3" />
+          <ChevronDown className={`h-3 w-3 transition-transform ${logicDropdownOpen === rowKey ? 'rotate-180' : ''}`} />
         </button>
         {logicDropdownOpen === rowKey && (
           <div //NOSONAR
@@ -268,7 +288,7 @@ export function FilterPopover({ columns, filters, onAddFilter, onRemoveFilter, o
             ))}
           </div>
         )}
-      </>
+      </div>
     );
   };
 
@@ -281,6 +301,7 @@ export function FilterPopover({ columns, filters, onAddFilter, onRemoveFilter, o
   ) => {
     const { menuTestId, menuClassName, optionClassName, labelClassName } = menu;
     return (
+      <div className="contents" data-filter-menu>
       <FieldSelectDropdown
         options={buildDropdownOptions(currentFieldKey, isOrRow)}
         selectedKey={currentFieldKey}
@@ -298,6 +319,7 @@ export function FilterPopover({ columns, filters, onAddFilter, onRemoveFilter, o
         optionClassName={optionClassName}
         labelClassName={labelClassName}
       />
+      </div>
     );
   };
 
@@ -311,7 +333,7 @@ export function FilterPopover({ columns, filters, onAddFilter, onRemoveFilter, o
     labelClassName?: (op: { value: string; label: string }) => string
   ) => {
     return (
-      <>
+      <div className="contents" data-filter-menu>
         <button
           type="button"
           className="px-3 py-1.5 text-sm text-primary bg-background border border-gray-200 rounded-xl hover:bg-gray-50 flex items-center gap-1"
@@ -322,7 +344,7 @@ export function FilterPopover({ columns, filters, onAddFilter, onRemoveFilter, o
           }}
         >
           {operatorOptions.find(op => op.value === operatorValue)?.label || 'is'}
-          <ChevronDown className="h-3 w-3" />
+          <ChevronDown className={`h-3 w-3 transition-transform ${operatorDropdownOpen === rowKey ? 'rotate-180' : ''}`} />
         </button>
         {operatorDropdownOpen === rowKey && (
           <div className={menuClassName}>
@@ -342,7 +364,7 @@ export function FilterPopover({ columns, filters, onAddFilter, onRemoveFilter, o
             ))}
           </div>
         )}
-      </>
+      </div>
     );
   };
 
@@ -363,9 +385,10 @@ export function FilterPopover({ columns, filters, onAddFilter, onRemoveFilter, o
       }
       return (
         <input
-          className="flex-1 min-w-0 px-3 py-1.5 text-sm border rounded-xl bg-background text-primary placeholder-gray-400 focus:outline-none focus:border-brand-600"
+          className="flex-1 min-w-0 px-3 py-1.5 text-sm border rounded-xl bg-background text-primary placeholder-gray-400 focus:outline-none focus:border-brand-600 disabled:opacity-50 disabled:cursor-not-allowed"
           placeholder="Enter a value"
           value={currentValue}
+          disabled={isNewFilter && !(filter.column || '').trim()}
           onChange={e => {
             const val = e.target.value;
             if (isNewFilter) {

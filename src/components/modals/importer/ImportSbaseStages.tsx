@@ -122,7 +122,7 @@ const DropZone: React.FC<{ dragging: boolean; onActivate: () => void; onDragging
       onDragging(false);
       onDropFiles(Array.from(e.dataTransfer.files || []));
     }}
-    className={`w-full border-2 border-dashed rounded-xl p-8 flex flex-col items-center gap-2 cursor-pointer transition-colors ${dragging ? 'bg-green-50 border-green-400' : 'hover:bg-gray-50'}`}
+    className={`w-full min-w-0 overflow-hidden border-2 border-dashed rounded-xl p-8 flex flex-col items-center gap-2 cursor-pointer transition-colors ${dragging ? 'bg-green-50 border-green-400' : 'hover:bg-gray-50'}`}
   >
     {children}
   </button>
@@ -352,7 +352,7 @@ const LooseDropContent: React.FC<{ looseLabel: string }> = ({ looseLabel }) => (
 
 const FileDropContent: React.FC<{ file: File | null }> = ({ file }) => (
   <>
-    <span className="text-sm text-gray-700 font-medium">{file?.name}</span>
+    <span className="block w-full min-w-0 text-sm text-gray-700 font-medium truncate text-center px-4" title={file?.name}>{file?.name}</span>
     <span className="text-xs text-gray-500">{file ? formatFileSizeKb(file.size) : null}</span>
   </>
 );

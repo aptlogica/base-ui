@@ -37,7 +37,7 @@ const IMPORT_OPTIONS: ImportOption[] = [
   {
     id: 'xlsxbase',
     label: 'Excel',
-    description: 'Import an XLSX file or a ZIP file containing multiple Excel files.',
+    description: 'Import an XLSX file or a ZIP file containing one Excel file.',
     iconPath: '/assets/docx.png', // Using docx icon as placeholder for Excel
     bgColor: 'bg-white',
   },

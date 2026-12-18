@@ -49,6 +49,9 @@ export function useTableViewConfig({
     sorts: [],
     columnWidths: {},
   });
+  // Always holds the latest config so handlers can persist it synchronously
+  const viewConfigStateRef = useRef(viewConfigState);
+  viewConfigStateRef.current = viewConfigState;
 
   // Search state
   const defaultSearchField = searchableColumns.length > 0 ? {
@@ -211,12 +214,10 @@ export function useTableViewConfig({
   // Remove a filter at given index and persist view config (only if not read-only)
   const handleRemoveFilter = useCallback(async (idx: number) => {
     // Use functional update to avoid stale closure issues
-    let newConfig: any;
-    setViewConfigState(prev => {
-      const newFilters = prev.filters.filter((_, i) => i !== idx);
-      newConfig = { ...prev, filters: newFilters };
-      return newConfig;
-    });
+    const prev = viewConfigStateRef.current;
+    const newConfig: any = { ...prev, filters: prev.filters.filter((_, i) => i !== idx) };
+    viewConfigStateRef.current = newConfig;
+    setViewConfigState(newConfig);
     // Clear real-time filter when a saved filter is removed
     setRealTimeFilter(null);
     // Only persist to backend if NOT read-only
@@ -228,16 +229,15 @@ export function useTableViewConfig({
   // Update a filter at given index and persist view config (only if not read-only)
   const handleUpdateFilter = useCallback(async (idx: number, updates: Partial<any>) => {
     // Use functional update to avoid stale closure issues
+    const prev = viewConfigStateRef.current;
     let newConfig: any;
-    setViewConfigState(prev => {
+    if (prev.filters[idx]) {
       const newFilters = [...prev.filters];
-      if (newFilters[idx]) {
-        newFilters[idx] = { ...newFilters[idx], ...updates };
-        newConfig = { ...prev, filters: newFilters };
-        return newConfig;
-      }
-      return prev;
-    });
+      newFilters[idx] = { ...newFilters[idx], ...updates };
+      newConfig = { ...prev, filters: newFilters };
+      viewConfigStateRef.current = newConfig;
+      setViewConfigState(newConfig);
+    }
     // Only persist to backend if NOT read-only
     if (newConfig && !isReadOnly) {
       await updateViewConfigBackend(newConfig);

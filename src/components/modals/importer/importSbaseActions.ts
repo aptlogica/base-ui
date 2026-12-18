@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 // Websites: https://www.aptlogica.com | https://www.serenibase.com
 // Support: support@aptlogica.com | support@serenibase.com
+import { numberedName } from './importSbaseDerived';
 import { importBaseFromSbase, type ImportJob } from '../../../service/baseExportService';
 import { announceJobInBackground, trackJob } from '../../../service/jobsEvents';
 import { pickLooseFiles, pickLooseZip } from './looseFileCheck';
@@ -210,7 +211,10 @@ const showFailedJob = (ctx: ImportCtx, finished: ImportJob, isAttached: boolean)
 
 const importOptions = (ctx: ImportCtx, config?: ImportCsvConfig | SbaseImportConfig) => {
   const { isFlat, includeData } = ctx;
-  return { title: ctx.title, includeData, includeAttachments: ctx.includeAttachments && !ctx.attachmentsOff, includeAutomations: !isFlat && ctx.includeAutomations, includeSystemColumns: !isFlat && includeData && ctx.includeSystemColumns, format: ctx.format, ...(config ? { config } : {}) };
+  // With no name typed, a name already used is numbered here (and kept within 50 characters) instead of by the server
+  const sourceName = isFlat ? ctx.defaultBaseName : ctx.sbase?.opened.doc.base.title?.trim() ?? '';
+  const title = ctx.title.trim() || (sourceName ? numberedName(sourceName, ctx.existingBases) : ctx.title);
+  return { title, includeData, includeAttachments: ctx.includeAttachments && !ctx.attachmentsOff, includeAutomations: !isFlat && ctx.includeAutomations, includeSystemColumns: !isFlat && includeData && ctx.includeSystemColumns, format: ctx.format, ...(config ? { config } : {}) };
 };
 
 const showFinishedJob = (ctx: ImportCtx, finished: ImportJob, attached: () => boolean): void => {
