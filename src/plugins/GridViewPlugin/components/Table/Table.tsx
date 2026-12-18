@@ -1363,7 +1363,7 @@ export const Table: React.FC<TableProps> = ({
         <div className={`h-full flex items-center justify-between px-4 relative ${isEditing ? 'overflow-visible' : 'overflow-hidden'}`} style={{ height: '35px' }}>
           <div className="flex items-center gap-2 min-w-0 flex-1 overflow-hidden">
             {/* Column type icon */}
-            <span className="field-header-icon">
+            <span className="field-header-icon shrink-0 flex items-center">
               {getFieldTypeIconComponent(
                 column.type,
                 undefined,

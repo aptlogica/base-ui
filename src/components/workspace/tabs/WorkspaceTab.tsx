@@ -317,7 +317,7 @@ export const WorkspaceTab: React.FC<WorkspaceTabProps> = () => {
                           setSelectedWorkspaceId(ws.id);
                           setWorkspaceDropdownOpen(false);
                         }}
-                        className={`flex flex-col w-full gap-y-1 flex items-center gap-3 px-3 py-1 rounded-xl text-left hover:bg-gray-100 transition-colors ${isSelected ? 'bg-gray-50' : ''
+                        className={`flex w-full items-center gap-3 px-3 py-2 rounded-xl text-left hover:bg-gray-100 transition-colors ${isSelected ? 'bg-gray-50' : ''
                           }`}
                       >
                         <div className={`w-10 h-10 ${icon.color} rounded-lg flex items-center justify-center shrink-0`}>
