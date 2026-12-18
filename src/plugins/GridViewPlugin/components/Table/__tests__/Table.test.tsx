@@ -27,6 +27,8 @@ vi.mock('../../../../../hooks/useApi', () => ({
   useAllViews: mockUseAllViews,
   usePrimaryKey: (...args: unknown[]) => mockUsePrimaryKey(...args),
   useUpsertRow: () => ({ mutateAsync: mockUpsertRow }),
+  useGetTenantUsers: () => ({ data: undefined }),
+  useGetTable: () => ({ data: undefined }),
   useCaseNormalize: () => ({ mutateAsync: vi.fn().mockResolvedValue({}), mutate: vi.fn(), isLoading: false }),
   useExtractSubstring: () => ({ mutateAsync: vi.fn().mockResolvedValue({}), mutate: vi.fn(), isLoading: false }),
   useFindReplace: () => ({ mutateAsync: vi.fn().mockResolvedValue({}), mutate: vi.fn(), isLoading: false }),
