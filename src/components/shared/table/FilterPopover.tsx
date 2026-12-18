@@ -380,9 +380,10 @@ export function FilterPopover({ columns, filters, onAddFilter, onRemoveFilter, o
       }
       return (
         <input
-          className="flex-1 min-w-0 px-3 py-1.5 text-sm border rounded-xl bg-background text-primary placeholder-gray-400 focus:outline-none focus:border-brand-600"
+          className="flex-1 min-w-0 px-3 py-1.5 text-sm border rounded-xl bg-background text-primary placeholder-gray-400 focus:outline-none focus:border-brand-600 disabled:opacity-50 disabled:cursor-not-allowed"
           placeholder="Enter a value"
           value={currentValue}
+          disabled={isNewFilter && !(filter.column || '').trim()}
           onChange={e => {
             const val = e.target.value;
             if (isNewFilter) {
