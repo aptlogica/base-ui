@@ -3,6 +3,8 @@
 // Websites: https://www.aptlogica.com | https://www.serenibase.com
 // Support: support@aptlogica.com | support@serenibase.com
 /* eslint-disable sonarjs/cognitive-complexity */
+import { linkItemLabel, linkItems } from './linkValues';
+
 export type FilterOp =
   | 'is equal'
   | 'is not equal'
@@ -21,9 +23,52 @@ export type FilterOp =
   | 'is not checked'
   | 'is not'
   | 'contains any of'
-  | 'does not contains any of';
+  | 'does not contains any of'
+  | 'range';
 
 const isEmpty = (v: any) => v === null || v === undefined || (typeof v === 'string' && v.trim() === '') || (Array.isArray(v) && v.length === 0);
+
+export interface DateRangeValue {
+  from: string;
+  to: string;
+}
+
+// Export for use in FilterPopover: date filters store a {from,to} range, never a condition
+export const parseDateRangeValue = (val: any): DateRangeValue => {
+  if (val && typeof val === 'object' && !Array.isArray(val)) {
+    return { from: String(val.from || ''), to: String(val.to || '') };
+  }
+  if (typeof val === 'string' && val.trim()) {
+    try {
+      const parsed = JSON.parse(val);
+      if (parsed && typeof parsed === 'object') {
+        return { from: String(parsed.from || ''), to: String(parsed.to || '') };
+      }
+    } catch {
+      // Not JSON: treat the raw string as a single-day value (legacy plain date values)
+      return { from: val, to: val };
+    }
+  }
+  return { from: '', to: '' };
+};
+
+// Only a non-empty "from" makes a date range filter's stored value non-empty
+export const normalizeDateRangeValue = (range: DateRangeValue): string => {
+  return range.from ? JSON.stringify({ from: range.from, to: range.to || '' }) : '';
+};
+
+// Export for use in FilterPopover: "Jan 15, 2026" for a single day, "Jan 1 – Jan 31, 2026" for a range
+export const formatDateRangeDisplay = (range: DateRangeValue): string => {
+  const formatOne = (iso: string): string => {
+    const [y, m, d] = iso.split('-').map(Number);
+    if (!y || !m || !d) return iso;
+    const date = new Date(y, m - 1, d);
+    return Number.isNaN(date.getTime()) ? iso : date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+  };
+  if (!range.from) return '';
+  const to = range.to || range.from;
+  return to === range.from ? formatOne(range.from) : `${formatOne(range.from)} – ${formatOne(to)}`;
+};
 
 // Export parseMultiSelectValue for use in FilterPopover
 export const parseMultiSelectValue = (val: any): string[] => {
@@ -61,6 +106,46 @@ export const parseMultiSelectValue = (val: any): string[] => {
 // Internal use only - keep normalizeMultiSelect for backward compatibility
 const normalizeMultiSelect = parseMultiSelectValue;
 
+
+const parseColumnMeta = (meta: unknown): Record<string, any> => {
+  if (typeof meta === 'string') {
+    try {
+      const parsed = JSON.parse(meta);
+      return parsed && typeof parsed === 'object' ? parsed : {};
+    } catch {
+      return {};
+    }
+  }
+  return meta && typeof meta === 'object' ? (meta as Record<string, any>) : {};
+};
+
+// How many decimals a column shows, read the same way the grid reads it: a decimal column holds a pattern such as
+// "1.0" (one decimal) or "1.00" (two), a currency column a plain number. null when the column shows the stored value
+// as it is (any other type).
+export const getDisplayDecimals = (column: any): number | null => {
+  const type = String(column?.type || column?.uidt || '');
+  if (type !== 'decimal' && type !== 'currency') return null;
+  const meta = { ...parseColumnMeta(column?.meta), ...parseColumnMeta(column?.config) };
+  const precision = meta.precision;
+  if (type === 'decimal') {
+    if (typeof precision === 'string' && precision.includes('.')) {
+      const parts = precision.split('.');
+      return parts[1] ? parts[1].length : 2;
+    }
+    return 2;
+  }
+  return Number.isFinite(Number(precision)) && precision !== '' && precision != null ? Number(precision) : 2;
+};
+
+// A number as the column shows it (73.09 in a one-decimal column is 73.1), so a filter and a search compare what
+// the user sees. A value that is not a number is returned unchanged.
+export const roundToDisplay = (value: any, column: any): any => {
+  const decimals = getDisplayDecimals(column);
+  if (decimals === null || value === null || value === undefined || value === '') return value;
+  const n = Number(value);
+  return Number.isNaN(n) ? value : Number(n.toFixed(decimals));
+};
+
 const toNumber = (v: any): number | null => {
   if (v === null || v === undefined || v === '') return null;
   const n = Number(v);
@@ -73,8 +158,15 @@ const toDate = (v: any): number | null => {
   return Number.isNaN(t) ? null : t;
 };
 
+// A value as text: an object (a record or a list) is written as JSON, anything else as its own text
+const valueToText = (value: unknown): string => {
+  if (value === null || value === undefined) return '';
+  if (typeof value === 'object') return JSON.stringify(value);
+  return String(value as string | number | boolean);
+};
+
 const evaluateStringComparison = (raw: any, op: string, val: any): boolean => {
-  const s = raw == null ? '' : String(raw);
+  const s = valueToText(raw);
   if (op === 'is equal') return s === String(val);
   if (op === 'is not equal') return s !== String(val);
   if (op === 'contains') return s.toLowerCase().includes(String(val).toLowerCase());
@@ -82,7 +174,99 @@ const evaluateStringComparison = (raw: any, op: string, val: any): boolean => {
   return true;
 };
 
-export const matchesFilter = (card: any, f: any, columns: any): boolean => {
+// Turns the cell of a link field into the text of each linked row (the display column of the linked table). The grid
+// builds one from the records of the linked table; without one a linked row is named by its key.
+export type LinkLabelResolver = (cell: unknown) => string[];
+export type LinkLabelResolvers = Record<string, LinkLabelResolver>;
+
+const defaultLinkLabels: LinkLabelResolver = cell => linkItems(cell).map(linkItemLabel);
+
+// A link is compared with a list of names, like a multi-select: "is equal" when both lists have the same names,
+// "contains any of" when a linked row has one of the names, "does not contain any of" when none does (so also a row with
+// no links). Names are compared without case and surrounding spaces.
+// The names a condition on a link or a lookup holds. A link condition holds a list (the chosen records); a lookup
+// condition is plain text typed by the user, where a comma separates the values (as the export filter reads it).
+const conditionNames = (val: any): string[] => {
+  const names = parseMultiSelectValue(val);
+  if (names.length === 1 && typeof val === 'string' && !val.trim().startsWith('[')) {
+    return val.split(',').map(part => part.trim()).filter(Boolean);
+  }
+  return names;
+};
+
+// What a lookup cell shows, as a list of texts: one value, a list of values, or nothing. An item that is a record
+// (an object) is written as JSON.
+export const lookupLabels = (cell: unknown): string[] => {
+  const items = Array.isArray(cell) ? cell : [cell];
+  return items
+    .filter(item => item !== null && item !== undefined && item !== '')
+    .map(valueToText);
+};
+
+// The calendar day (yyyy-MM-dd) of a date or date time text: a date alone is kept as it is, a date time is the day it falls
+// on in the browser's time zone (as the lookup cell shows it). null when the text is not a date.
+const dayOf = (text: string): string | null => {
+  if (/^\d{4}-\d{2}-\d{2}$/.test(text.trim())) return text.trim();
+  const t = Date.parse(text);
+  if (Number.isNaN(t)) return null;
+  const d = new Date(t);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+};
+
+const evaluateLinkComparison = (labels: string[], op: string, val: any): boolean => {
+  if (op === 'is empty') return labels.length === 0;
+  if (op === 'is not empty') return labels.length > 0;
+  const norm = (text: string) => text.trim().toLowerCase();
+  const have = new Set(labels.map(norm));
+  const want = new Set(conditionNames(val).map(norm));
+  // No record chosen yet: the condition is not finished, so it does not hide any row.
+  if (want.size === 0) return true;
+  const hasAny = [...have].some(name => want.has(name));
+  const same = have.size === want.size && [...have].every(name => want.has(name));
+  if (op === 'is equal') return same;
+  if (op === 'is not equal') return !same;
+  if (op === 'contains any of') return hasAny;
+  if (op === 'does not contain any of' || op === 'does not contains any of') return !hasAny;
+  return true;
+};
+
+// Every value a lookup cell holds, as text (a value that is a list, as a multi-select is, is spread)
+const flattenLookup = (cell: unknown): string[] => {
+  if (Array.isArray(cell)) return cell.flatMap(flattenLookup);
+  if (cell === null || cell === undefined || cell === '') return [];
+  return [valueToText(cell)];
+};
+
+// A condition with these operators holds when NO value matches; the others hold when ANY value matches
+const NEGATIVE_OPERATORS = new Set(['is not equal', 'does not contain', 'does not contain any of', 'does not contains any of']);
+
+// Matches the values of a lookup cell with the condition of the field type the lookup shows
+const matchesLookupValues = (raw: unknown, f: any): boolean => {
+  const values = flattenLookup(raw);
+  const op = f.operator;
+  if (op === 'is empty') return values.length === 0;
+  if (op === 'is not empty') return values.length > 0;
+
+  const ids = (text: any) => String(text ?? '').split(',').map(part => part.trim()).filter(Boolean);
+  if (f.lookupType === 'user') {
+    const wanted = new Set(ids(f.value));
+    if (wanted.size === 0) return true;
+    const found = values.flatMap(ids).some(id => wanted.has(id));
+    return op === 'is not equal' ? !found : found;
+  }
+  if (f.lookupType === 'multiSelect') {
+    // all the options the lookup shows, as one multi-select value
+    return matchesFilter({ data: { __lookup: values } }, { ...f, column: '__lookup', lookupType: undefined }, [{ key: '__lookup', type: 'multiSelect' }]);
+  }
+  // percent (numbers) and json (text): each value is compared as a cell of that type
+  const one = (value: string) =>
+    matchesFilter({ data: { __lookup: value } }, { ...f, column: '__lookup', lookupType: undefined }, [{ key: '__lookup', type: f.lookupType }]);
+  if (values.length === 0) return NEGATIVE_OPERATORS.has(op);
+  return NEGATIVE_OPERATORS.has(op) ? values.every(one) : values.some(one);
+};
+
+export const matchesFilter = (card: any, f: any, columns: any, linkLabels?: LinkLabelResolvers): boolean => {
   const findColumnByKey = (key: string) =>
     columns.find((c: any) => c.key === key || c.id === key || c.title === key || c.column_name === key);
 
@@ -94,6 +278,28 @@ export const matchesFilter = (card: any, f: any, columns: any): boolean => {
   const type = String(col?.type || col?.uidt);
   const op = f.operator;
   const val = f.value;
+
+  if (type === 'links') {
+    return evaluateLinkComparison((linkLabels?.[String(dataKey)] ?? defaultLinkLabels)(raw), op, val);
+  }
+  // A lookup of a date or date time field is filtered by a date range: a row matches when one of its dates is in it
+  if (type === 'lookup' && op === 'range') {
+    const range = parseDateRangeValue(val);
+    if (!range.from) return true;
+    const to = range.to || range.from;
+    return lookupLabels(raw).some(item => {
+      const day = dayOf(item);
+      return day !== null && day >= range.from.slice(0, 10) && day <= to.slice(0, 10);
+    });
+  }
+  // A lookup of a percent, multi-select, user or JSON field is filtered as that field is, on the values it holds
+  if (type === 'lookup' && f.lookupType) {
+    return matchesLookupValues(raw, f);
+  }
+  // A lookup is compared the same way as a link, by the texts of the values it shows
+  if (type === 'lookup') {
+    return evaluateLinkComparison((linkLabels?.[String(dataKey)] ?? lookupLabels)(raw), op, val);
+  }
 
   if (op === 'is empty') return isEmpty(raw);
   if (op === 'is not empty') return !isEmpty(raw);
@@ -115,7 +321,7 @@ export const matchesFilter = (card: any, f: any, columns: any): boolean => {
       if (op === 'is equal') return setEquals(rawArr, valArr);
       if (op === 'is not equal') return !setEquals(rawArr, valArr);
       if (op === 'contains any of') return hasAny(rawArr, valArr);
-      if (op === 'does not contain any of') return !hasAny(rawArr, valArr);
+      if (op === 'does not contain any of' || op === 'does not contains any of') return !hasAny(rawArr, valArr);
       return true;
     }
     case 'select': {
@@ -134,7 +340,7 @@ export const matchesFilter = (card: any, f: any, columns: any): boolean => {
       }
 
       if (op === 'contains any of') return values.some(v => s === String(v));
-      if (op === 'does not contain any of') return !values.some(v => s === String(v));
+      if (op === 'does not contain any of' || op === 'does not contains any of') return !values.some(v => s === String(v));
 
       return true;
     }
@@ -160,8 +366,9 @@ export const matchesFilter = (card: any, f: any, columns: any): boolean => {
     case 'year':
     case 'rating':
     case 'duration': {
-      const n = toNumber(raw);
-      const t = toNumber(val);
+      // A decimal or currency column is compared as it is shown: 73.09 in a one-decimal column is 73.1
+      const n = toNumber(roundToDisplay(raw, col));
+      const t = toNumber(roundToDisplay(val, col));
       if (n === null || t === null) return false;
       if (op === 'is equal') return n === t;
       if (op === 'is not equal') return n !== t;
@@ -175,14 +382,15 @@ export const matchesFilter = (card: any, f: any, columns: any): boolean => {
     }
     case 'date':
     case 'datetime': {
+      // No conditions for dates: the filter value is always a {from,to} range,
+      // inclusive on both ends; a blank "to" means a single-day filter.
+      const range = parseDateRangeValue(val);
+      if (!range.from) return false;
       const d = toDate(raw);
-      const td = toDate(val);
-      if (d === null || td === null) return false;
-      if (op === 'is equal') return d === td;
-      if (op === 'is not equal') return d !== td;
-      if (op === 'before') return d < td;
-      if (op === 'after') return d > td;
-      return true;
+      const fromMs = toDate(range.from);
+      const toMs = toDate(range.to || range.from);
+      if (d === null || fromMs === null || toMs === null) return false;
+      return d >= fromMs && d <= toMs;
     }
     default: {
       return evaluateStringComparison(raw, op, val);
@@ -191,7 +399,7 @@ export const matchesFilter = (card: any, f: any, columns: any): boolean => {
 };
 
 
-export const applyFilters = (cards: any[], filters: any[], columns: any) => {
+export const applyFilters = (cards: any[], filters: any[], columns: any, linkLabels?: LinkLabelResolvers) => {
   if (!Array.isArray(filters) || filters.length === 0) return cards;
 
   return cards.filter(card => {
@@ -199,12 +407,12 @@ export const applyFilters = (cards: any[], filters: any[], columns: any) => {
     if (filters.length === 0) return true;
 
     // First filter always applies
-    let result = matchesFilter(card, filters[0], columns);
+    let result = matchesFilter(card, filters[0], columns, linkLabels);
 
     // Apply remaining filters with their logic
     for (let i = 1; i < filters.length; i++) {
       const filter = filters[i];
-      const matches = matchesFilter(card, filter, columns);
+      const matches = matchesFilter(card, filter, columns, linkLabels);
 
       // The logic property determines how this filter combines with previous result
       // Default to 'AND' for backward compatibility
@@ -218,8 +426,7 @@ export const applyFilters = (cards: any[], filters: any[], columns: any) => {
         result = result && matches;
       }
 
-      // If result is false and we're in AND mode, we can break early
-      if (!result) break;
+      // No early stop when the result is false: a later OR condition can still make the row match
     }
 
     return result;
@@ -232,6 +439,8 @@ export interface FilterCondition {
   operator: string;
   value: string;
   logic?: 'AND' | 'OR';
+  // a lookup condition: the type of the field the lookup shows (date, percent, multiSelect, user, json)
+  lookupType?: string;
 }
 
 /**
@@ -377,20 +586,16 @@ export const FIELD_TYPE_OPERATORS: Record<string, { value: FilterOp; label: stri
     { value: 'is not checked', label: 'is not checked' },
   ],
   date: [
-    { value: 'is equal', label: 'is equal' },
-    { value: 'is not equal', label: 'is not equal' },
-    { value: 'before', label: 'before' },
-    { value: 'after', label: 'after' },
-    { value: 'is empty', label: 'is empty' },
-    { value: 'is not empty', label: 'is not empty' },
+    { value: 'range', label: 'is within' },
   ],
   datetime: [
-    { value: 'is equal', label: 'is equal' },
-    { value: 'is not equal', label: 'is not equal' },
-    { value: 'before', label: 'before' },
-    { value: 'after', label: 'after' },
-    { value: 'is empty', label: 'is empty' },
-    { value: 'is not empty', label: 'is not empty' },
+    { value: 'range', label: 'is within' },
+  ],
+  auditCreatedTime: [
+    { value: 'range', label: 'is within' },
+  ],
+  auditLastModifiedTime: [
+    { value: 'range', label: 'is within' },
   ],
   time: [
     { value: 'is equal', label: 'is equal' },
@@ -407,6 +612,24 @@ export const FIELD_TYPE_OPERATORS: Record<string, { value: FilterOp; label: stri
     { value: 'less than or equal', label: 'less than or equal' },
     { value: 'greater than', label: 'greater than' },
     { value: 'greater than or equal', label: 'greater than or equal' },
+    { value: 'is empty', label: 'is empty' },
+    { value: 'is not empty', label: 'is not empty' },
+  ],
+  // A link is compared with a list of the names it shows, like a multi-select field
+  links: [
+    { value: 'is equal', label: 'is equal' },
+    { value: 'is not equal', label: 'is not equal' },
+    { value: 'contains any of', label: 'contains any of' },
+    { value: 'does not contains any of', label: 'does not contains any of' },
+    { value: 'is empty', label: 'is empty' },
+    { value: 'is not empty', label: 'is not empty' },
+  ],
+  // A lookup is compared as a list of texts, with the same operators as a link
+  lookup: [
+    { value: 'is equal', label: 'is equal' },
+    { value: 'is not equal', label: 'is not equal' },
+    { value: 'contains any of', label: 'contains any of' },
+    { value: 'does not contains any of', label: 'does not contains any of' },
     { value: 'is empty', label: 'is empty' },
     { value: 'is not empty', label: 'is not empty' },
   ],

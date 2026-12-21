@@ -346,3 +346,48 @@ describe('ImportDataPreviewGrid', () => {
     });
   });
 });
+
+describe('ImportDataPreviewGrid height', () => {
+  const scroller = (container: HTMLElement) => container.querySelector('table')!.parentElement as HTMLElement;
+
+  it('keeps the height worked out from the window for the Single review', () => {
+    const { container } = render(<ImportDataPreviewGrid preview={createPreview()} mappings={createMappings()} />);
+    expect(scroller(container).className).toContain('lg:h-[calc(100vh-243px)]');
+  });
+
+  it('fillHeight fills the box it is in and scrolls the rows inside it, with no window-based height', () => {
+    const { container } = render(<ImportDataPreviewGrid preview={createPreview()} mappings={createMappings()} fillHeight />);
+    const el = scroller(container);
+    expect(el.className).toContain('flex-1');
+    expect(el.className).toContain('min-h-0');
+    expect(el.className).toContain('overflow-auto');
+    expect(el.className).not.toContain('calc(100vh');
+  });
+
+  it('says how many rows the file has when only its first rows are held', () => {
+    render(<ImportDataPreviewGrid preview={createPreview({ totalRows: 1001 })} mappings={createMappings()} />);
+    expect(screen.getByText(/Showing 2 of 1,001 rows/)).toBeTruthy();
+  });
+
+  it('shows what the whole file would have with the cleaning switches on, when the preview counted it', () => {
+    const view = (count: number, names: string[]) => ({ rows: names.map((name) => ({ name, email: `${name}@x.com` })), count });
+    const preview = createPreview({
+      totalRows: 12001,
+      cleaned: {
+        plain: view(12001, ['Alice', 'Bob']),
+        empty: view(11000, ['Alice', 'Bob']),
+        duplicates: view(9000, ['Alice']),
+        both: view(8000, ['Alice']),
+      },
+    });
+    const { rerender } = render(<ImportDataPreviewGrid preview={preview} mappings={createMappings()} />);
+    expect(screen.getByText(/Showing 2 of 12,001 rows/)).toBeTruthy();
+    rerender(<ImportDataPreviewGrid preview={preview} mappings={createMappings()} removeEmptyRows />);
+    expect(screen.getByText(/Showing 2 of 11,000 rows/)).toBeTruthy();
+    rerender(<ImportDataPreviewGrid preview={preview} mappings={createMappings()} removeDuplicateRecords />);
+    expect(screen.getByText(/Showing 1 of 9,000 rows/)).toBeTruthy();
+    rerender(<ImportDataPreviewGrid preview={preview} mappings={createMappings()} removeEmptyRows removeDuplicateRecords />);
+    expect(screen.getByText(/Showing 1 of 8,000 rows/)).toBeTruthy();
+    expect(screen.getByText(/12,001 total records/)).toBeTruthy();
+  });
+});

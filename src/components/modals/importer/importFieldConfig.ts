@@ -18,22 +18,30 @@ export const ALLOWED_IMPORT_FIELD_TYPES = [
   FieldType.URL,
   FieldType.Rating,
   FieldType.JSON,
+  FieldType.Date,
+  FieldType.DateTime,
+  FieldType.Time,
 ] as const;
 
 export type AllowedImportFieldType = (typeof ALLOWED_IMPORT_FIELD_TYPES)[number];
 
-const ALLOWED_IMPORT_FIELD_SET = new Set<string>(ALLOWED_IMPORT_FIELD_TYPES);
+/** A review of a .zip can also make an attachment column (the files of its attachments/ folder); the other reviews cannot */
+export type ReviewImportFieldType = AllowedImportFieldType | FieldType.Attachment;
 
-export const normalizeImportFieldType = (fieldType?: string): AllowedImportFieldType => {
+const ALLOWED_IMPORT_FIELD_SET = new Set<string>([...ALLOWED_IMPORT_FIELD_TYPES, FieldType.Attachment]);
+
+export const normalizeImportFieldType = (fieldType?: string): ReviewImportFieldType => {
   if (fieldType && ALLOWED_IMPORT_FIELD_SET.has(fieldType)) {
-    return fieldType as AllowedImportFieldType;
+    return fieldType as ReviewImportFieldType;
   }
 
   return FieldType.Text;
 };
 
-export const getAllowedImportFieldOptions = () => {
-  return ALLOWED_IMPORT_FIELD_TYPES.map((fieldType) => {
+/** The types a column can be given in the review; Attachment is only offered for a zip, whose attachments/ folder holds the files */
+export const getAllowedImportFieldOptions = (allowAttachment = false) => {
+  const types: readonly ReviewImportFieldType[] = allowAttachment ? [...ALLOWED_IMPORT_FIELD_TYPES, FieldType.Attachment] : ALLOWED_IMPORT_FIELD_TYPES;
+  return types.map((fieldType) => {
     const fieldConfig = FIELD_TYPES.find((item) => item.key === fieldType);
     return {
       key: fieldType,
@@ -56,6 +64,8 @@ export const getImportFieldDataType = (fieldType: string): string => {
       return 'BOOLEAN';
     case FieldType.Rating:
       return 'INT';
+    case FieldType.Date:
+      return 'DATE';
     default:
       return 'TEXT';
   }
@@ -70,7 +80,7 @@ export const getImportFieldMeta = (fieldType: string): Record<string, unknown> =
     case FieldType.Decimal:
       return { precision: '1.0', showThousands: false };
     case FieldType.Boolean:
-      return { color: 'green', defaultValue: false, icon: 'check' };
+      return { color: 'green', icon: 'check' };
     case FieldType.Currency:
       return { currencyLocale: 'en-US', currencyType: 'USD', precision: '1.0' };
     case FieldType.Percent:
@@ -84,7 +94,6 @@ export const getImportFieldMeta = (fieldType: string): Record<string, unknown> =
     case FieldType.Rating:
       return {
         ratingColor: 'yellow',
-        ratingDefault: 0,
         ratingDescription: '',
         ratingIcon: 'star',
         ratingMax: 5,

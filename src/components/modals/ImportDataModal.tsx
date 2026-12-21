@@ -21,29 +21,51 @@ interface ImportOption {
 
 const IMPORT_OPTIONS: ImportOption[] = [
   {
+    id: 'sbase',
+    label: 'Sereni Base',
+    description: 'Import a ZIP file exported from Sereni Base.',
+    iconPath: '/assets/sereni-logo.svg',
+    bgColor: 'bg-white',
+  },
+  {
     id: 'csv',
     label: 'CSV',
+    description: 'Import a CSV file or a ZIP file containing multiple CSV files.',
     iconPath: '/assets/csv.png',
     bgColor: 'bg-white',
   },
   {
-    id: 'excel',
+    id: 'xlsxbase',
     label: 'Excel',
+    description: 'Import an XLSX file or a ZIP file containing one Excel file.',
     iconPath: '/assets/docx.png', // Using docx icon as placeholder for Excel
     bgColor: 'bg-white',
   },
+  {
+    id: 'jsonbase',
+    label: 'JSON',
+    description: 'Import a JSON file or a ZIP file containing multiple JSON files.',
+    iconPath: '/assets/json.png',
+    bgColor: 'bg-white',
+  },
+  // {
+  //   id: 'excel',
+  //   label: 'Excel',
+  //   iconPath: '/assets/docx.png', // Using docx icon as placeholder for Excel
+  //   bgColor: 'bg-white',
+  // },
   {
     id: 'sql',
     label: 'SQL',
     iconPath: '/assets/sql.png',
     bgColor: 'bg-white',
   },
-  {
-    id: 'json',
-    label: 'Json',
-    iconPath: '/assets/json.png',
-    bgColor: 'bg-white',
-  },
+  // {
+  //   id: 'json',
+  //   label: 'Json',
+  //   iconPath: '/assets/json.png',
+  //   bgColor: 'bg-white',
+  // },
 ];
 
 const OPTIONAL_IMPORT_OPTIONS: ImportOption[] = [
@@ -75,14 +97,14 @@ export const ImportDataModal: React.FC<ImportDataModalProps> = ({
   };
 
   const handleOptionClick = (optionId: string) => {
-    // Only allow CSV to be clicked
-    if (optionId !== 'csv') return;
+    // Only CSV, Sereni Base, Sereni Base CSV, Sereni Base Excel and Sereni Base JSON can be clicked
+    if (isOptionDisabled(optionId)) return;
     onSelectImportType(optionId);
     onClose();
   };
 
   const isOptionDisabled = (optionId: string) => {
-    return optionId !== 'csv';
+    return optionId !== 'csv' && optionId !== 'sbase' && optionId !== 'csvzip' && optionId !== 'xlsxbase' && optionId !== 'jsonbase';
   };
 
   if (!isOpen) return null;
@@ -112,13 +134,14 @@ export const ImportDataModal: React.FC<ImportDataModalProps> = ({
             onClick={onClose}
             className="w-8 h-8 rounded-xl hover:bg-gray-100 flex items-center justify-center transition-colors"
           >
-            <X className="text-[var(--text-color-tertiary)] h-5 w-5" />
+            <X className="text-(--text-color-tertiary) h-5 w-5" />
           </button>
         </div>
 
         {/* Options List */}
-        <div className="space-y-1 border rounded-xl">
-          {IMPORT_OPTIONS.map((option) => {
+        <div className="flex flex-col gap-y-1 border rounded-xl">
+          {/* Built-in formats first, then optional integrations */}
+          {[...IMPORT_OPTIONS, ...OPTIONAL_IMPORT_OPTIONS].map((option) => {
             const isDisabled = isOptionDisabled(option.id);
             return (
               <button
@@ -126,14 +149,14 @@ export const ImportDataModal: React.FC<ImportDataModalProps> = ({
                 onClick={() => handleOptionClick(option.id)}
                 disabled={isDisabled}
                 className={`w-full flex items-center gap-3 p-3 border-b last:border-b-0 transition-colors text-left group ${
-                  isDisabled 
-                    ? 'opacity-50 cursor-not-allowed' 
+                  isDisabled
+                    ? 'opacity-50 cursor-not-allowed'
                     : 'hover:bg-gray-50 cursor-pointer'
                 }`}
               >
                 <div className={`w-10 h-10 rounded-xl ${option.bgColor} border flex items-center justify-center p-2`}>
-                  <img 
-                    src={option.iconPath} 
+                  <img
+                    src={option.iconPath}
                     alt={option.label}
                     className="w-full h-full object-contain"
                   />
@@ -149,53 +172,11 @@ export const ImportDataModal: React.FC<ImportDataModalProps> = ({
                   )}
                 </div>
                 {!isDisabled && (
-                  <ChevronRight className="h-5 w-5 text-[var(--text-color-tertiary)] group-hover:text-primary" />
+                  <ChevronRight className="h-5 w-5 text-(--text-color-tertiary) group-hover:text-primary" />
                 )}
               </button>
             );
           })}
-
-          {/* Optional Integrations */}
-          {OPTIONAL_IMPORT_OPTIONS.length > 0 && (
-            <>
-              {OPTIONAL_IMPORT_OPTIONS.map((option) => {
-                const isDisabled = isOptionDisabled(option.id);
-                return (
-                  <button
-                    key={option.id}
-                    onClick={() => handleOptionClick(option.id)}
-                    disabled={isDisabled}
-                    className={`w-full border-b last:border-b-0 flex items-center gap-3 p-3 transition-colors text-left group ${
-                      isDisabled 
-                        ? 'opacity-50 cursor-not-allowed' 
-                        : 'hover:bg-gray-50 cursor-pointer'
-                    }`}
-                  >
-                    <div className={`w-10 h-10 rounded-xl ${option.bgColor} border flex items-center justify-center p-2`}>
-                      <img 
-                        src={option.iconPath} 
-                        alt={option.label}
-                        className="w-full h-full object-contain"
-                      />
-                    </div>
-                    <div className="flex-1">
-                      <div className="font-medium text-primary">{option.label}</div>
-                      {isDisabled ? (
-                        <div className="text-sm text-secondary">Coming soon</div>
-                      ) : (
-                        option.description && (
-                          <div className="text-sm text-secondary">{option.description}</div>
-                        )
-                      )}
-                    </div>
-                    {!isDisabled && (
-                      <ChevronRight className="h-5 w-5 text-[var(--text-color-tertiary)] group-hover:text-primary" />
-                    )}
-                  </button>
-                );
-              })}
-            </>
-          )}
         </div>
       </div>
     </div>

@@ -10,6 +10,8 @@ import type { GanttTask } from './useGanttData';
 interface UseGanttTaskProcessingReturn {
   tasks: GanttTask[];
   columns: Column[];
+  /** Every column, also the ones the chart hides; the filter can use links and lookups */
+  allColumns?: Column[];
   currentView?: View;
   startDateField?: Column;
   endDateField?: Column;
@@ -30,6 +32,7 @@ export function useGanttTaskProcessing({
       return {
         tasks: [],
         columns: [],
+        allColumns: [],
         currentView: undefined,
         startDateField: undefined,
         endDateField: undefined,
@@ -111,6 +114,8 @@ export function useGanttTaskProcessing({
     return {
       tasks,
       columns: filteredColumns,
+      // every column, also the ones the chart does not show: a filter can use links and lookups
+      allColumns: columns,
       currentView,
       startDateField,
       endDateField,

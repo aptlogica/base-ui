@@ -142,10 +142,10 @@ describe('importFieldConfig', () => {
       expect(result).toEqual({ precision: '1.0', showThousands: false });
     });
 
-    it('should return checkbox defaults for boolean field type', () => {
+    it('should return checkbox settings, with no default, for boolean field type', () => {
       const result = getImportFieldMeta(FieldType.Boolean);
 
-      expect(result).toEqual({ color: 'green', defaultValue: false, icon: 'check' });
+      expect(result).toEqual({ color: 'green', icon: 'check' });
     });
 
     it('should return currency locale for currency field type', () => {
@@ -183,7 +183,6 @@ describe('importFieldConfig', () => {
 
       expect(result).toEqual({
         ratingColor: 'yellow',
-        ratingDefault: 0,
         ratingDescription: '',
         ratingIcon: 'star',
         ratingMax: 5,

@@ -35,7 +35,7 @@ describe('ImportDataModal', () => {
       expect(screen.getByText('CSV')).toBeInTheDocument();
       expect(screen.getByText('Excel')).toBeInTheDocument();
       expect(screen.getByText('SQL')).toBeInTheDocument();
-      expect(screen.getByText('Json')).toBeInTheDocument();
+      expect(screen.getByText('JSON')).toBeInTheDocument();
     });
 
     it('renders close button', () => {
@@ -58,15 +58,15 @@ describe('ImportDataModal', () => {
     it('CSV option is enabled', () => {
       render(<ImportDataModal {...defaultProps} />);
 
-      const csvButton = screen.getByRole('button', { name: /CSV/i });
+      const csvButton = (screen.getByText('CSV').closest('button') as HTMLElement);
       expect(csvButton).not.toBeDisabled();
     });
 
-    it('Excel option is disabled', () => {
+    it('Excel option is enabled', () => {
       render(<ImportDataModal {...defaultProps} />);
 
-      const excelButton = screen.getByRole('button', { name: /Excel/i });
-      expect(excelButton).toBeDisabled();
+      const excelButton = (screen.getByText('Excel').closest('button') as HTMLElement);
+      expect(excelButton).not.toBeDisabled();
     });
 
     it('SQL option is disabled', () => {
@@ -76,11 +76,11 @@ describe('ImportDataModal', () => {
       expect(sqlButton).toBeDisabled();
     });
 
-    it('JSON option is disabled', () => {
+    it('JSON option is enabled', () => {
       render(<ImportDataModal {...defaultProps} />);
 
-      const jsonButton = screen.getByRole('button', { name: /Json/i });
-      expect(jsonButton).toBeDisabled();
+      const jsonButton = screen.getByRole('button', { name: /JSON/i });
+      expect(jsonButton).not.toBeDisabled();
     });
   });
 
@@ -98,7 +98,7 @@ describe('ImportDataModal', () => {
         />
       );
 
-      await user.click(screen.getByRole('button', { name: /CSV/i }));
+      await user.click((screen.getByText('CSV').closest('button') as HTMLElement));
 
       expect(onSelectImportType).toHaveBeenCalledWith('csv');
       expect(onClose).toHaveBeenCalledTimes(1);
@@ -112,8 +112,8 @@ describe('ImportDataModal', () => {
         <ImportDataModal {...defaultProps} onSelectImportType={onSelectImportType} />
       );
 
-      // Try to click disabled Excel button
-      await user.click(screen.getByRole('button', { name: /Excel/i }));
+      // Try to click disabled SQL button
+      await user.click((screen.getByText('SQL').closest('button') as HTMLElement));
 
       expect(onSelectImportType).not.toHaveBeenCalled();
     });
@@ -188,14 +188,14 @@ describe('ImportDataModal', () => {
     it('applies disabled styling to disabled options', () => {
       render(<ImportDataModal {...defaultProps} />);
 
-      const excelButton = screen.getByRole('button', { name: /Excel/i });
-      expect(excelButton).toHaveClass('opacity-50', 'cursor-not-allowed');
+      const sqlButton = (screen.getByText('SQL').closest('button') as HTMLElement);
+      expect(sqlButton).toHaveClass('opacity-50', 'cursor-not-allowed');
     });
 
     it('applies hover styling to enabled options', () => {
       render(<ImportDataModal {...defaultProps} />);
 
-      const csvButton = screen.getByRole('button', { name: /CSV/i });
+      const csvButton = (screen.getByText('CSV').closest('button') as HTMLElement);
       expect(csvButton).toHaveClass('hover:bg-gray-50', 'cursor-pointer');
     });
   });
@@ -207,6 +207,38 @@ describe('ImportDataModal', () => {
       const buttons = screen.getAllByRole('button');
       // Should have at least 4 import options + close button
       expect(buttons.length).toBeGreaterThanOrEqual(5);
+    });
+  });
+
+  describe('CSV option', () => {
+    it('has one CSV card (the single and the zip import share it)', () => {
+      render(<ImportDataModal {...defaultProps} />);
+      const csvButtons = screen.getAllByRole('button').filter((b) => (b.textContent || '').startsWith('CSV'));
+      expect(csvButtons).toHaveLength(1);
+      expect(screen.queryByText('Sereni Base CSV')).not.toBeInTheDocument();
+    });
+
+    it('selects csv', async () => {
+      const user = userEvent.setup();
+      const onSelectImportType = vi.fn();
+      render(<ImportDataModal {...defaultProps} onSelectImportType={onSelectImportType} />);
+
+      await user.click(screen.getByText('CSV').closest('button') as HTMLElement);
+      expect(onSelectImportType).toHaveBeenLastCalledWith('csv');
+      expect(onSelectImportType).not.toHaveBeenCalledWith('csvzip');
+    });
+  });
+
+  describe('Excel option', () => {
+    it('is enabled and selects xlsxbase', async () => {
+      const user = userEvent.setup();
+      const onSelectImportType = vi.fn();
+      render(<ImportDataModal {...defaultProps} onSelectImportType={onSelectImportType} />);
+
+      const option = screen.getByText('Excel').closest('button') as HTMLElement;
+      expect(option).not.toBeDisabled();
+      await user.click(option);
+      expect(onSelectImportType).toHaveBeenLastCalledWith('xlsxbase');
     });
   });
 });

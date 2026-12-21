@@ -168,4 +168,47 @@ describe('AdvancedDropdown', () => {
     const menu = screen.getByText('Alpha').closest('ul')?.parentElement as HTMLElement;
     expect(menu.className).toMatch(/bottom-full/);
   });
+
+  describe('the menu of an import dialog (portal and isImport)', () => {
+    const open = () => {
+      const view = render(
+        <div data-testid="list" style={{ overflow: 'auto', height: 50 }}>
+          <AdvancedDropdown options={options} onChange={vi.fn()} placeholder="Pick" portal isImport />
+        </div>
+      );
+      fireEvent.click(screen.getByRole('button'));
+      expect(screen.getByText('Alpha')).toBeTruthy();
+      return view;
+    };
+
+    it('closes when the list it belongs to is scrolled', () => {
+      open();
+      fireEvent.scroll(screen.getByTestId('list'));
+      expect(screen.queryByText('Alpha')).toBeNull();
+    });
+
+    it('stays open when the page itself scrolls (the browser can do that when the menu opens)', () => {
+      open();
+      fireEvent.scroll(document);
+      fireEvent.scroll(window);
+      expect(screen.getByText('Alpha')).toBeTruthy();
+    });
+
+    it('stays open when its own options are scrolled', () => {
+      open();
+      fireEvent.scroll(screen.getByText('Alpha'));
+      expect(screen.getByText('Alpha')).toBeTruthy();
+    });
+
+    it('a portal menu that is not for an import keeps following its trigger when the page scrolls', () => {
+      render(
+        <div data-testid="list">
+          <AdvancedDropdown options={options} onChange={vi.fn()} placeholder="Pick" portal />
+        </div>
+      );
+      fireEvent.click(screen.getByRole('button'));
+      fireEvent.scroll(screen.getByTestId('list'));
+      expect(screen.getByText('Alpha')).toBeTruthy();
+    });
+  });
 });

@@ -49,6 +49,11 @@ export function useTableViewConfig({
     sorts: [],
     columnWidths: {},
   });
+  const columnsRef = useRef(columns);
+  columnsRef.current = columns;
+  // Always holds the latest config so handlers can persist it synchronously
+  const viewConfigStateRef = useRef(viewConfigState);
+  viewConfigStateRef.current = viewConfigState;
 
   // Search state
   const defaultSearchField = searchableColumns.length > 0 ? {
@@ -76,8 +81,17 @@ export function useTableViewConfig({
   // Reset transient filter state on view switch to avoid bleed across views
   useEffect(() => {
     const configObj = getConfigObj(baseMeta);
+    // Drop filters left behind by a deleted field (their column no longer exists)
+    const knownColumns = new Set<string>();
+    columnsRef.current.forEach((c: any) => {
+      [c.id, c.key, c.column_name, c.title].forEach(v => { if (v) knownColumns.add(String(v)); });
+    });
+    const savedFilters = Array.isArray(configObj.filters) ? configObj.filters as FilterType[] : [];
+    const validFilters = knownColumns.size === 0
+      ? savedFilters
+      : savedFilters.filter(f => !f?.column || knownColumns.has(String(f.column)));
     setViewConfigState({
-      filters: Array.isArray(configObj.filters) ? configObj.filters as FilterType[] : [],
+      filters: validFilters,
       groupBy: Array.isArray(configObj.groupBy) ? configObj.groupBy as GroupByItem[] : [],
       sorts: Array.isArray(configObj.sorts) ? configObj.sorts as SortType[] : [],
       columnWidths: configObj.columnWidths || {},
@@ -211,12 +225,10 @@ export function useTableViewConfig({
   // Remove a filter at given index and persist view config (only if not read-only)
   const handleRemoveFilter = useCallback(async (idx: number) => {
     // Use functional update to avoid stale closure issues
-    let newConfig: any;
-    setViewConfigState(prev => {
-      const newFilters = prev.filters.filter((_, i) => i !== idx);
-      newConfig = { ...prev, filters: newFilters };
-      return newConfig;
-    });
+    const prev = viewConfigStateRef.current;
+    const newConfig: any = { ...prev, filters: prev.filters.filter((_, i) => i !== idx) };
+    viewConfigStateRef.current = newConfig;
+    setViewConfigState(newConfig);
     // Clear real-time filter when a saved filter is removed
     setRealTimeFilter(null);
     // Only persist to backend if NOT read-only
@@ -228,16 +240,15 @@ export function useTableViewConfig({
   // Update a filter at given index and persist view config (only if not read-only)
   const handleUpdateFilter = useCallback(async (idx: number, updates: Partial<any>) => {
     // Use functional update to avoid stale closure issues
+    const prev = viewConfigStateRef.current;
     let newConfig: any;
-    setViewConfigState(prev => {
+    if (prev.filters[idx]) {
       const newFilters = [...prev.filters];
-      if (newFilters[idx]) {
-        newFilters[idx] = { ...newFilters[idx], ...updates };
-        newConfig = { ...prev, filters: newFilters };
-        return newConfig;
-      }
-      return prev;
-    });
+      newFilters[idx] = { ...newFilters[idx], ...updates };
+      newConfig = { ...prev, filters: newFilters };
+      viewConfigStateRef.current = newConfig;
+      setViewConfigState(newConfig);
+    }
     // Only persist to backend if NOT read-only
     if (newConfig && !isReadOnly) {
       await updateViewConfigBackend(newConfig);

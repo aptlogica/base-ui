@@ -16,7 +16,7 @@ import { useNavigationStore } from '../../stores/navigationStore';
 import { useToast } from '../../components/common/Toast';
 import { checkFieldUsageInViews, checkCriticalFieldUsageInViews } from '../../utils/fieldUsageUtils';
 import { renderNewColumnConfigStep } from './NewColumnModalConfigStep';
-import { buildColumnPayload, buildFieldMeta, getUniqueColumnNameByUidt, isDuplicateFieldName, getBaseFormatDefaults } from './NewColumnModal.logic';
+import { buildColumnPayload, buildFieldMeta, getUniqueColumnNameByUidt, isDuplicateFieldName, getBaseFormatDefaults, getFieldNameLengthError, MAX_FIELD_NAME_LENGTH } from './NewColumnModal.logic';
 import { CHECK_DEFAULT_CONFLICT_MESSAGE, UNIQUE_DEFAULT_CONFLICT_MESSAGE, hasDefaultValue, keyHasDefaultConflict } from './constraints/constraintUtils';
 import { apiErrorMessage } from '../../utils/apiErrors';
 import { validateFormula } from '../../utils/formulaHelper';
@@ -397,6 +397,9 @@ export function NewColumnModal({ isOpen, onClose, onSave, initialValues, fields 
   const [selectedTableId, setSelectedTableId] = useState<string>('');
   const [selectedTable, setSelectedTable] = useState<any>(null);
   const [inverseTitle, setInverseTitle] = useState<string>('');
+  // too long for the database name: checked as it is typed, for a new field and for an edited one
+  const fieldNameLengthError = getFieldNameLengthError(fieldName);
+  const inverseTitleLengthError = getFieldNameLengthError(inverseTitle);
   // Column of the linked table this link shows for each linked record ('' = the first text column).
   // The field created on the other table is not asked for: it shows the Id column of this table.
   const [displayColumnId, setDisplayColumnId] = useState<string>('');
@@ -989,6 +992,9 @@ export function NewColumnModal({ isOpen, onClose, onSave, initialValues, fields 
       setFieldName(finalFieldName); // Optionally update the UI as well
     }
 
+    // the messages are already shown under the inputs
+    if (fieldNameLengthError || (selectedType?.key === 'links' && inverseTitleLengthError)) return;
+
     const currentId = initialValues?.id || initialValues?.key;
     const isDuplicate = isDuplicateFieldName({
       fieldName,
@@ -1357,10 +1363,13 @@ export function NewColumnModal({ isOpen, onClose, onSave, initialValues, fields 
 
   const renderTypeSelectionStep = () => step === 1 && (
             <>
+              <div className="relative mb-2">
               <input
                 ref={fieldNameInputRef}
-                className={`w-full px-3 py-2 bg-[var(--color-alpha-white)] border border-[var(--color-border-primary)] rounded-xl text-sm focus:outline-none focus:ring-1 focus:ring-[var(--color-focus-ring)] text-[var(--text-color-primary)] placeholder:text-[var(--color-text-placeholder)] ${nameError ? "" : "mb-2"}`}
+                className={`w-full pl-3 py-2 bg-(--color-alpha-white) border border-(--color-border-primary) rounded-xl text-sm focus:outline-none focus:ring-1 focus:ring-(--color-focus-ring) text-(--text-color-primary) placeholder:text-(--color-text-placeholder) ${fieldNameLengthError || nameError ? "border-red-500" : ""}`}
                 placeholder="Enter Field name"
+                maxLength={MAX_FIELD_NAME_LENGTH}
+                style={{ paddingRight: 64 }}
                 value={fieldName}
                 onChange={e => {
                   const value = e?.target?.value;
@@ -1368,8 +1377,12 @@ export function NewColumnModal({ isOpen, onClose, onSave, initialValues, fields 
                   setFieldName(capitalized);
                 }}
               />
-              {nameError && (
-                <div className="text-red-500 text-xs mb-2 mt-1">{nameError}</div>
+                <span className={`pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[11px] tabular-nums ${fieldNameLengthError ? 'text-red-500 font-semibold' : 'text-gray-500'}`}>
+                  {fieldName.length}/{MAX_FIELD_NAME_LENGTH}
+                </span>
+              </div>
+              {(fieldNameLengthError || nameError) && (
+                <div className="text-red-500 text-xs mb-2">{fieldNameLengthError || nameError}</div>
               )}
               <div className="mb-0">
                 <div className="relative">
@@ -1377,7 +1390,7 @@ export function NewColumnModal({ isOpen, onClose, onSave, initialValues, fields 
                     <Search className="w-4 h-4" />
                   </span>
                   <input
-                    className="w-full pl-10 pr-3 py-2 text-sm text-[var(--text-color-primary)] border rounded-tl-lg rounded-tr-lg focus:outline-none bg-[var(--color-alpha-white)]"
+                    className="w-full pl-10 pr-3 py-2 text-sm text-(--text-color-primary) border rounded-tl-lg rounded-tr-lg focus:outline-none bg-(--color-alpha-white)"
                     placeholder="Search field type"
                     value={search}
                     onChange={e => setSearch(e.target.value)}
@@ -1386,11 +1399,11 @@ export function NewColumnModal({ isOpen, onClose, onSave, initialValues, fields 
               </div>
               {/* Scrollable area for filtered types */}
               {filteredTypes.length > 0 && (
-                <div className={`max-h-[230px] p-2 space-y-1 overflow-y-auto rounded-bl-lg border-t-0 rounded-br-lg border bg-[var(--color-alpha-white)] text-[var(--text-color-tertiary)]`}>
+                <div className={`flex flex-col max-h-[230px] p-2 gap-y-1 overflow-y-auto rounded-bl-lg border-t-0 rounded-br-lg border bg-(--color-alpha-white) text-(--text-color-tertiary)`}>
                   {filteredTypes.map((type: FieldType) => (
                     <button
                       key={type.key}
-                      className={`w-full flex items-center gap-2 px-3 py-2 text-[var(--color-text-primary)] rounded-xl hover:bg-[var(--color-bg-brand-primary)] hover:text-black transition-colors ${selectedType?.key === type.key ? 'bg-blue-100' : ''}`}
+                      className={`w-full flex items-center gap-2 px-3 py-2 text-(--color-text-primary) rounded-xl hover:bg-(--color-bg-brand-primary) hover:text-black transition-colors ${selectedType?.key === type.key ? 'bg-blue-100' : ''}`}
                       onClick={() => handleTypeSelect(type)}
                       style={{ fontWeight: 500, fontSize: 14 }}
                     >
@@ -1407,18 +1420,25 @@ export function NewColumnModal({ isOpen, onClose, onSave, initialValues, fields 
           );
   const renderFieldConfigStep = () => step === 2 && selectedType && (
             <>
+              <div className="relative mb-2">
               <input
                 ref={fieldNameInputRef}
-                className={`w-full px-3 py-2 bg-[var(--color-alpha-white)] border border-[var(--color-border-primary)] rounded-xl text-sm focus:outline-none focus:ring-1 focus:ring-[var(--color-focus-ring)] text-[var(--text-color-primary)] placeholder:text-[var(--color-text-placeholder)] ${nameError ? "" : "mb-2"}`}
+                className={`w-full pl-3 py-2 bg-(--color-alpha-white) border border-(--color-border-primary) rounded-xl text-sm focus:outline-none focus:ring-1 focus:ring-(--color-focus-ring) text-(--text-color-primary) placeholder:text-(--color-text-placeholder) ${fieldNameLengthError || nameError ? "border-red-500" : ""}`}
                 placeholder="Enter Field name"
+                maxLength={MAX_FIELD_NAME_LENGTH}
+                style={{ paddingRight: 64 }}
                 value={fieldName}
                 onChange={e => {
                   const value = e?.target?.value;
                   const capitalized = value?.charAt(0)?.toUpperCase() + value?.slice(1);
                   setFieldName(capitalized);
                 }}/>
-              <div className={`text-red-500 text-xs mt-1 transition-all duration-300 ease-in-out ${nameError ? 'opacity-100 max-h-6 mb-2' : 'opacity-0 max-h-0 overflow-hidden'}`}>
-                {nameError}
+                <span className={`pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[11px] tabular-nums ${fieldNameLengthError ? 'text-red-500 font-semibold' : 'text-gray-500'}`}>
+                  {fieldName.length}/{MAX_FIELD_NAME_LENGTH}
+                </span>
+              </div>
+              <div className={`text-red-500 text-xs transition-all duration-300 ease-in-out ${fieldNameLengthError || nameError ? 'opacity-100 max-h-16 mb-2' : 'opacity-0 max-h-0 overflow-hidden'}`}>
+                {fieldNameLengthError || nameError}
               </div>
 
               {/* Custom field type dropdown - preserves FIELD_TYPES order (not alphabetical) */}
@@ -1449,7 +1469,7 @@ export function NewColumnModal({ isOpen, onClose, onSave, initialValues, fields 
       className={`${modalAnchorClass} z-50 transition-all duration-300 ease-in-out ${isOpen ? 'opacity-100 scale-100 translate-y-0' : 'opacity-0 scale-95 translate-y-2 pointer-events-none'
         }`}
     >
-      <div className={`relative bg-[var(--color-alpha-white)] min-h-[400px] max-h-[max(70vh,400px)] ${modalWidthClass}  shadow-lg shadow-gray-300 border rounded-xl p-3.5 flex flex-col overflow-hidden`} >
+      <div className={`relative bg-(--color-alpha-white) ${step === 1 ? "min-h-[400px]" : "min-h-[300px]"} max-h-[max(70vh,400px)] ${modalWidthClass}  shadow-lg shadow-gray-300 border rounded-xl p-3.5 flex flex-col overflow-hidden`} >
         <div className="flex items-center mb-4">
           <span className="text-lg font-semibold text-gray-900 flex-1">
             {initialValues ? 'Edit Field' : 'New Field'}
@@ -1471,13 +1491,13 @@ export function NewColumnModal({ isOpen, onClose, onSave, initialValues, fields 
         {/* Buttons at the bottom */}
         <div className="mt-auto pt-3 flex gap-2">
           <button
-            className="flex-1 px-16 py-2 rounded-xl border text-[var(--color-text-tertiary)] bg-[var(--color-alpha-white)] hover:bg-gray-100"
+            className="flex-1 px-16 py-2 rounded-xl border text-(--color-text-tertiary) bg-(--color-alpha-white) hover:bg-gray-100"
             onClick={onClose}
           >
             Cancel
           </button>
           <button
-            className={`flex-1 px-16 py-2 btn-primary !rounded-xl flex items-center justify-center gap-2 ${isSaving ? 'opacity-75 cursor-not-allowed' : ''}`}
+            className={`flex-1 px-16 py-2 btn-primary rounded-xl! flex items-center justify-center gap-2 ${isSaving ? 'opacity-75 cursor-not-allowed' : ''}`}
             onClick={handleSave}
             disabled={isSaving}
           >

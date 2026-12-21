@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import Papa, { type ParseConfig, type ParseResult } from 'papaparse';
 import { FieldType } from '../../../../types/fieldTypes';
 import type { ImportPreview } from '../ImportTypes';
-import { avoidSystemColumnTitle, buildImportPreview, buildInitialMappings } from '../importPreviewBuilder';
+import { avoidSystemColumnTitle, buildImportPreview, buildInitialMappings, detectCsvDelimiter } from '../importPreviewBuilder';
 
 vi.mock('papaparse', () => ({
   default: {
@@ -67,6 +67,33 @@ const mockPapaParseReject = (error: Error) => {
 describe('importPreviewBuilder', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+  });
+
+  describe('detectCsvDelimiter', () => {
+    it.each([
+      ['comma', 'a,b,c', ','],
+      ['semicolon', 'a;b;c', ';'],
+      ['tab', 'a\tb\tc', '\t'],
+      ['pipe', 'a|b|c', '|'],
+      ['single column', 'name', ','],
+      ['empty', '', ','],
+      ['tie goes to comma', 'a,b;c', ','],
+      ['quoted comma ignored', '"Name, full";"Age"', ';'],
+      ['bom dropped', '\uFEFFa;b', ';'],
+      ['only first line counts', 'a;b\n1,2,3,4', ';'],
+      ['crlf', 'a|b\r\n1,2,3', '|'],
+    ])('detects %s', (_name, text, expected) => {
+      expect(detectCsvDelimiter(text)).toBe(expected);
+    });
+  });
+
+  describe('buildImportPreview delimiter', () => {
+    it('passes the detected delimiter to papaparse', async () => {
+      mockPapaParseSuccess([{ Name: 'Alice', Age: '30' }], ['Name', 'Age']);
+      await buildImportPreview(createFile('semi.csv', 'Name;Age\nAlice;30', 'text/csv'));
+      const options = vi.mocked(Papa.parse).mock.calls.at(-1)?.[1] as { delimiter?: string };
+      expect(options.delimiter).toBe(';');
+    });
   });
 
   describe('buildImportPreview', () => {

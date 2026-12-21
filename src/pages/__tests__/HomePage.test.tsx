@@ -1937,10 +1937,12 @@ describe('HomePage', () => {
       expect(mockToastObj.info).toHaveBeenCalledWith('SQL import will be available soon');
 
       await user.click(screen.getByRole('button', { name: /import csv/i }));
-      expect(screen.getByTestId('import-modal')).toBeInTheDocument();
-      await user.click(screen.getByRole('button', { name: /import success/i }));
+      // the one CSV import (a .csv, several .csv files or a .zip): it has no Single/Multiple choice
+      expect(screen.getByRole('dialog', { name: /import sereni base csv/i })).toBeInTheDocument();
+      expect(screen.queryByLabelText('Single CSV file')).not.toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: 'Close' }));
       await waitFor(() => {
-        expect(screen.queryByTestId('import-modal')).not.toBeInTheDocument();
+        expect(screen.queryByRole('dialog', { name: /import sereni base csv/i })).not.toBeInTheDocument();
       });
     });
   });

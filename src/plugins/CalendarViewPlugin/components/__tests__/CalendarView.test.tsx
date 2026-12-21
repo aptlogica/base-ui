@@ -6,6 +6,7 @@ import { useCalendarDateNavigation } from '../../hooks/useCalendarDateNavigation
 import { useCalendarModals } from '../../hooks/useCalendarModals';
 import { useCalendarViewConfig } from '../../hooks/useCalendarViewConfig';
 import { useBaseAccess } from '../../../../hooks/useBaseAccess';
+import { useLinkFilterLabels } from '../../../../hooks/useLinkFilterLabels';
 import { applyFilters } from '../../../../utils/filterUtils';
 
 // Mock react-router-dom
@@ -185,6 +186,9 @@ vi.mock('../../../../utils/dateUtils', () => ({
   utcISOToZoned: vi.fn((dateStr) => dateStr.replace('Z', '').replace('T', ' ')),
   zonedToUtcISO: vi.fn((date, time) => `${date}T${time}:00Z`)
 }));
+
+// the link names need a query client; these tests do not filter on links
+vi.mock('../../../../hooks/useLinkFilterLabels', () => ({ useLinkFilterLabels: vi.fn(() => ({})) }));
 
 describe('CalendarView', () => {
   const mockTableData = {
@@ -731,6 +735,29 @@ describe('CalendarView', () => {
   });
 
   describe('filtering', () => {
+    it('gives the link labels the saved filters and the draft filter', () => {
+      const saved = { column: 'title', operator: 'contains', value: 'a' };
+      const draft = { column: 'title', operator: 'contains', value: 'b' };
+      const config = {
+        filters: [saved],
+        sorts: [],
+        draftFilter: draft,
+        localFieldConfig: [],
+        visibleColumns: [],
+        handleRealTimeFilter: vi.fn(),
+        handleAddFilter: vi.fn(),
+        handleRemoveFilter: vi.fn(),
+        handleUpdateFilter: vi.fn(),
+        handleSortChange: vi.fn(),
+        handleFieldToggle: vi.fn(),
+        handleFieldOrderChange: vi.fn(),
+        setLocalFieldConfig: vi.fn()
+      };
+      vi.mocked(useCalendarViewConfig).mockReturnValue(config as any);
+      render(<CalendarView {...defaultProps} />);
+      expect(vi.mocked(useLinkFilterLabels).mock.calls.at(-1)?.[1]).toEqual([saved, draft]);
+    });
+
     it('should apply filters to events', () => {
       vi.mocked(applyFilters).mockReturnValue([{ id: '1', data: { title: 'Event 1' } }]);
       vi.mocked(useCalendarViewConfig).mockReturnValue({

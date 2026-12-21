@@ -4,6 +4,7 @@
 // Support: support@aptlogica.com | support@serenibase.com
 import React, { useState, useRef, useEffect } from 'react';
 import ReactDOM from 'react-dom';
+import { ChevronRight } from 'lucide-react';
 
 interface PopoverMenuItem {
   label: string;
@@ -11,6 +12,8 @@ interface PopoverMenuItem {
   icon?: React.ReactNode;
   danger?: boolean;
   disabled?: boolean;
+  // Items of a submenu: the item opens them on click instead of running onClick
+  children?: PopoverMenuItem[];
 }
 
 type Align = 'left' | 'right' | 'auto';
@@ -155,6 +158,9 @@ export const PopoverMenu: React.FC<PopoverMenuProps> = ({
   onOpenChange
 }) => {
   const [open, setOpen] = useState(false);
+  const [openSub, setOpenSub] = useState<string | null>(null);
+  // where the submenu is drawn (fixed, in viewport coordinates); kept inside the viewport
+  const [subPos, setSubPos] = useState<{ top: number; left?: number; right?: number }>({ top: 0, left: 0 });
   const [position, setPosition] = useState({ horizontal: 'left', vertical: 'down' });
   const [absolutePosition, setAbsolutePosition] = useState({ top: 0, left: 0 });
   const buttonRef = useRef<HTMLButtonElement>(null);
@@ -208,6 +214,7 @@ export const PopoverMenu: React.FC<PopoverMenuProps> = ({
 
   useEffect(() => {
     onOpenChange?.(open);
+    if (!open) setOpenSub(null);
   }, [open, onOpenChange]);
 
   // Recalculate position after menu is rendered (to get actual dimensions)
@@ -296,12 +303,12 @@ export const PopoverMenu: React.FC<PopoverMenuProps> = ({
 
   const getMenuClasses = () => {
     if (portaled) {
-      return `fixed z-[9999] min-w-[210px] p-2 space-y-1 bg-card border rounded-xl shadow-lg`;
+      return `fixed z-9999 flex flex-col min-w-[210px] p-2 gap-y-1 bg-card border rounded-xl shadow-lg`;
     }
 
     const horizontalClass = position.horizontal === 'right' ? 'right-0' : 'left-0';
     const verticalClass = position.vertical === 'up' ? 'bottom-full mb-2' : 'top-full mt-2';
-    return `absolute z-50 min-w-[210px] p-2 space-y-1 bg-card border rounded-xl shadow-lg ${horizontalClass} ${verticalClass}`;
+    return `absolute z-50 flex flex-col min-w-[210px] p-2 gap-y-1 bg-card border rounded-xl shadow-lg ${horizontalClass} ${verticalClass}`;
   };
 
   const renderMenu = () => (
@@ -320,6 +327,63 @@ export const PopoverMenu: React.FC<PopoverMenuProps> = ({
         const textColor = isDanger ? "text-red-600" : "text-gray-700";
         const bgColor = isDanger ? "hover:bg-red-50" : "hover:bg-gray-100";
         const disabledClass = item.disabled ? 'opacity-50 cursor-not-allowed' : '';
+
+        if (item.children?.length) {
+          const subOpen = openSub === item.label;
+          return (
+            <div key={item.label} className="relative">
+              <button
+                className={`w-full flex items-center gap-2 px-4 py-2 text-sm rounded-xl ${textColor} ${bgColor} transition-colors duration-200 ${disabledClass}`}
+                onClick={(e) => {
+                  const itemRect = e.currentTarget.getBoundingClientRect();
+                  const subWidth = 210; // a little more than its min width, so the longest label fits
+                  const subHeight = (item.children?.length ?? 0) * 36 + 16;
+                  const margin = 10;
+                  const top = Math.max(margin, Math.min(itemRect.top, window.innerHeight - subHeight - margin));
+                  // beside the whole menu (not the item, which is inset by the menu's padding), so they do not overlap
+                  const menuBox = menuRef.current?.getBoundingClientRect() ?? itemRect;
+                  // measured now (not at render, when the menu may not be placed yet): open on the left when there is no room on the right
+                  const flip = menuBox.right + 2 + subWidth > window.innerWidth - margin;
+                  // on the left it is anchored by its right edge, so it touches the menu whatever its width
+                  setSubPos(flip ? { top, right: window.innerWidth - menuBox.left + 2 } : { top, left: menuBox.right + 2 });
+                  setOpenSub(subOpen ? null : item.label);
+                }}
+                disabled={item.disabled}
+                aria-haspopup="menu"
+                aria-expanded={subOpen}
+              >
+                {item.icon && <span className="w-5 h-5 flex items-center justify-center text-gray-600">{item.icon}</span>}
+                <span className="text-sm flex-1 text-left">{item.label}</span>
+                <ChevronRight className="w-4 h-4 text-gray-500" />
+              </button>
+              {subOpen && (
+                <div
+                  className="fixed z-9999 flex flex-col min-w-[180px] p-2 gap-y-1 bg-card border rounded-xl shadow-lg"
+                  style={{ top: `${subPos.top}px`, left: subPos.left === undefined ? undefined : `${subPos.left}px`, right: subPos.right === undefined ? undefined : `${subPos.right}px` }}
+                  data-popover-menu-portal={portaled ? 'true' : undefined}
+                >
+                  {item.children.map((child) => (
+                    <button
+                      key={child.label}
+                      className={`w-full flex items-center gap-2 px-4 py-2 text-sm rounded-xl text-gray-700 hover:bg-gray-100 transition-colors duration-200 ${child.disabled ? 'opacity-50 cursor-not-allowed' : ''}`}
+                      disabled={child.disabled}
+                      onClick={() => {
+                        if (!child.disabled) {
+                          setOpenSub(null);
+                          setOpen(false);
+                          child.onClick();
+                        }
+                      }}
+                    >
+                      {child.icon && <span className="w-5 h-5 flex items-center justify-center text-gray-600">{child.icon}</span>}
+                      <span className="text-sm">{child.label}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          );
+        }
 
         return (
           <button

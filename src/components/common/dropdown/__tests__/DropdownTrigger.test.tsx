@@ -109,4 +109,11 @@ describe('DropdownTrigger', () => {
     );
     expect(screen.getByText('Select an option...')).toHaveStyle({ color: 'var(--color-text-placeholder)' });
   });
+
+  it('shows a chosen label that contains "Select" in the normal colour, and the placeholder faint', () => {
+    const { rerender } = render(<DropdownTrigger displayLabel="Multi Select" isPlaceholder={false} isOpen={false} onToggle={vi.fn()} />);
+    expect(screen.getByText('Multi Select')).toHaveStyle({ color: 'var(--color-text-primary)' });
+    rerender(<DropdownTrigger displayLabel="Select field type" isPlaceholder isOpen={false} onToggle={vi.fn()} />);
+    expect(screen.getByText('Select field type')).toHaveStyle({ color: 'var(--color-text-placeholder)' });
+  });
 });

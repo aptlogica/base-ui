@@ -5,6 +5,8 @@
 export { SingleLineText } from './SingleLineText';
 export { NumberField } from './NumberField';
 export { DateField } from './DateField';
+export { DateRangePicker } from './DateRangePicker';
+export type { DateRangeValue } from './DateRangePicker';
 export { Checkbox } from './Checkbox';
 export { Email } from './Email';
 export { SingleSelect } from './SingleSelect';

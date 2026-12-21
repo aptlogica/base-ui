@@ -367,8 +367,6 @@ export function useColumnManagement({
     
     try {
       const deletedColumn = columns.find(col => col.id === columnToDelete);
-      const columnWidthKeyById = deletedColumn?.id ? String(deletedColumn.id) : undefined;
-      const columnWidthKeyByName = deletedColumn?.key;
 
       // Call the API to delete the column
       await deleteColumnMutation.mutateAsync({
@@ -376,20 +374,23 @@ export function useColumnManagement({
         fieldId: columnToDelete
       });
 
-      // Remove column width from view config only if it was saved (not default)
-      if ((columnWidthKeyById || columnWidthKeyByName) && viewConfigState?.columnWidths && setViewConfigState) {
+      // Remove the column's width, filters, sorts and groups from the view config
+      if (viewConfigState && setViewConfigState) {
+        const refs = new Set<string>(
+          [deletedColumn?.id, deletedColumn?.key, (deletedColumn as any)?.column_name, deletedColumn?.title]
+            .filter(Boolean)
+            .map(String)
+        );
+        const notDeleted = (item: any) => !refs.has(String(item?.column));
+        const columnWidths: Record<string, any> = { ...viewConfigState.columnWidths };
+        refs.forEach(ref => { delete columnWidths[ref]; });
         const newConfigState = {
           ...viewConfigState,
-          columnWidths: {
-            ...viewConfigState.columnWidths
-          }
+          filters: (viewConfigState.filters || []).filter(notDeleted),
+          sorts: (viewConfigState.sorts || []).filter(notDeleted),
+          groupBy: (viewConfigState.groupBy || []).filter(notDeleted),
+          columnWidths,
         };
-        if (columnWidthKeyById) {
-          delete newConfigState.columnWidths[columnWidthKeyById];
-        }
-        if (columnWidthKeyByName) {
-          delete newConfigState.columnWidths[columnWidthKeyByName];
-        }
         setViewConfigState(newConfigState);
         if (updateViewConfigBackend) {
           await updateViewConfigBackend(newConfigState);

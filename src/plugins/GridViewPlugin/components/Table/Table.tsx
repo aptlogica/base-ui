@@ -29,7 +29,8 @@ import { buildInitialValuesForEdit } from '../../../../utils/initialValues';
 import { useToast } from '../../../../components/common/Toast';
 import { apiErrorMessage } from '../../../../utils/apiErrors';
 import { sortRowsByDataKey } from '../../../../utils/sortUtils';
-import { applyFilters } from '../../../../utils/filterUtils';
+import { applyFilters, getDisplayDecimals } from '../../../../utils/filterUtils';
+import { useLinkFilterLabels } from '../../../../hooks/useLinkFilterLabels';
 import { formatCompactNumber } from '../../../../utils/helpers';
 const NewColumnModal = lazy(() =>
   import('../../../../components/modals/NewColumnModal').then(m => ({ default: m.NewColumnModal }))
@@ -620,6 +621,9 @@ export const Table: React.FC<TableProps> = ({
     return visibleColumns.map(c => ({ key: c.key, type: String(c.type) }));
   }, [visibleColumns]);
 
+  // The text of the linked rows, for the filters on link fields
+  const linkFilterLabels = useLinkFilterLabels(columns, realTimeFilter ? [...viewConfigState.filters, realTimeFilter] : viewConfigState.filters);
+
   // This ensures filters/search work on entire dataset, not just loaded page
   const filteredAndSortedData = useMemo(() => {
     // Start with ALL records (full dataset from backend)
@@ -628,10 +632,15 @@ export const Table: React.FC<TableProps> = ({
     // Apply search filtering
     if (searchTerm.trim() && selectedSearchField?.key) {
       const lowerSearchTerm = searchTerm.toLowerCase();
+      const decimals = getDisplayDecimals(columns.find(c => c.key === selectedSearchField.key));
       result = result.filter(row => {
         // Search in specific field
         const value = row.data?.[selectedSearchField?.key] ?? (row as any)[selectedSearchField?.key];
-        return value?.toString().toLowerCase().includes(lowerSearchTerm);
+        if (value?.toString().toLowerCase().includes(lowerSearchTerm)) return true;
+        // A decimal column is also searched as it is shown (73.09 in a one-decimal column is 73.1)
+        const n = Number(value);
+        const isNumeric = decimals !== null && value !== null && value !== undefined && value !== '' && !Number.isNaN(n);
+        return isNumeric && n.toFixed(decimals).includes(lowerSearchTerm);
       });
     }
 
@@ -642,7 +651,7 @@ export const Table: React.FC<TableProps> = ({
 
     // Apply all filters at once
     if (allFilters.length > 0) {
-      result = applyFilters(result, allFilters, columns);
+      result = applyFilters(result, allFilters, columns, linkFilterLabels);
     }
 
     // Apply sorting using shared util for consistency
@@ -660,6 +669,7 @@ export const Table: React.FC<TableProps> = ({
     selectedSearchField,
     columns,
     realTimeFilter,
+    linkFilterLabels,
     minimalColumnsForSorting // Memoized columns for sorting
   ]);
 
@@ -1151,6 +1161,46 @@ export const Table: React.FC<TableProps> = ({
     if (selectedRecordIndex !== -1 && selectedRecordIndex < formRecordIds.length - 1) setSelectedRecordId(formRecordIds[selectedRecordIndex + 1]);
   }, [formRecordIds, selectedRecordIndex]);
 
+  // Horizontal auto-scroll while dragging a column near the left/right edge of the grid
+  const autoScrollRaf = useRef<number | null>(null);
+  const autoScrollSpeed = useRef(0);
+
+  const stopAutoScroll = useCallback(() => {
+    autoScrollSpeed.current = 0;
+    if (autoScrollRaf.current !== null) {
+      cancelAnimationFrame(autoScrollRaf.current);
+      autoScrollRaf.current = null;
+    }
+  }, []);
+
+  const handleDragAutoScroll = useCallback((clientX: number) => {
+    const el = tableRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const EDGE = 80;
+    const MAX = 25;
+    if (clientX < rect.left + EDGE) {
+      autoScrollSpeed.current = -MAX * (1 - Math.max(clientX - rect.left, 0) / EDGE);
+    } else if (clientX > rect.right - EDGE) {
+      autoScrollSpeed.current = MAX * (1 - Math.max(rect.right - clientX, 0) / EDGE);
+    } else {
+      autoScrollSpeed.current = 0;
+    }
+    if (autoScrollSpeed.current !== 0 && autoScrollRaf.current === null) {
+      const tick = () => {
+        if (autoScrollSpeed.current === 0) {
+          autoScrollRaf.current = null;
+          return;
+        }
+        el.scrollLeft += autoScrollSpeed.current;
+        autoScrollRaf.current = requestAnimationFrame(tick);
+      };
+      autoScrollRaf.current = requestAnimationFrame(tick);
+    }
+  }, []);
+
+  useEffect(() => stopAutoScroll, [stopAutoScroll]);
+
   // Column drag and drop handler wrapper (uses hook's handleColumnDragEnd with proper params)
   const handleColumnDragStart = useCallback((index: number) => {
     if (!canReorderColumns) return;
@@ -1173,6 +1223,7 @@ export const Table: React.FC<TableProps> = ({
   }, [canReorderColumns, handleColumnDragEnterFromHook, visibleColumns, pinnedColumnIdSet]);
 
   const handleColumnDragEnd = useCallback(async () => {
+    stopAutoScroll();
     try {
       if (!canReorderColumns) return;
       await handleColumnDragEndFromHook(
@@ -1186,7 +1237,7 @@ export const Table: React.FC<TableProps> = ({
     } finally {
       dragPinnedStateRef.current = null;
     }
-  }, [canReorderColumns, handleColumnDragEndFromHook, visibleColumns, localFieldConfig, effectiveViewId, baseMeta, actions?.updateView, handleFieldOrderChange]);
+  }, [canReorderColumns, stopAutoScroll, handleColumnDragEndFromHook, visibleColumns, localFieldConfig, effectiveViewId, baseMeta, actions?.updateView, handleFieldOrderChange]);
 
   // Wrapper for handleEditColumn to use hook's version
   const handleEditColumn = useCallback((col: ColumnConfig, index: number, event?: { target: HTMLElement }) => {
@@ -1209,9 +1260,9 @@ export const Table: React.FC<TableProps> = ({
     const isDragging = dragColumnIndex === index;
     const isHovering = hoverColumnIndex === index;
     return [
-      'relative flex-shrink-0 bg-gray-100 border-b group border-r',
+      'relative shrink-0 bg-gray-100 border-b group border-r border-secondary',
       isEditing ? 'overflow-visible' : 'overflow-hidden',
-      isLocked ? '!bg-[var(--color-readonly-header)]' : '',
+      isLocked ? 'bg-readonly-header!' : '',
       isNew ? 'ring-2 ring-yellow-300 bg-yellow-50' : '',
       isDragging ? 'opacity-50' : '',
       isHovering ? 'bg-blue-50' : ''
@@ -1312,7 +1363,7 @@ export const Table: React.FC<TableProps> = ({
         <div className={`h-full flex items-center justify-between px-4 relative ${isEditing ? 'overflow-visible' : 'overflow-hidden'}`} style={{ height: '35px' }}>
           <div className="flex items-center gap-2 min-w-0 flex-1 overflow-hidden">
             {/* Column type icon */}
-            <span className="field-header-icon">
+            <span className="field-header-icon shrink-0 flex items-center">
               {getFieldTypeIconComponent(
                 column.type,
                 undefined,
@@ -1335,7 +1386,7 @@ export const Table: React.FC<TableProps> = ({
                 ? `Primary key field ${primaryKeyColumnIds.indexOf(String(column.id)) + 1} of ${primaryKeyColumnIds.length}`
                 : 'Primary key';
               return (
-                <span title={label} aria-label={label} role="img" className="flex-shrink-0 inline-flex" data-testid={`primary-key-icon-${column.id}`}>
+                <span title={label} aria-label={label} role="img" className="shrink-0 inline-flex" data-testid={`primary-key-icon-${column.id}`}>
                   <KeyRound className="w-3.5 h-3.5 text-amber-500" />
                 </span>
               );
@@ -1402,7 +1453,7 @@ export const Table: React.FC<TableProps> = ({
     <div ref={tableContainerRef} className="w-full h-[calc(100vh-43px)] bg-background flex flex-col relative" >
       {/* Fixed Header - Toolbar */}
       <div //NOSONAR
-        className="sticky top-0 z-30 bg-muted border-b border-border/50"
+        className="sticky top-0 z-30 bg-muted border-b border-border"
         onMouseDown={() => setActiveCell(null)}>
         <div className="flex items-center bg-background gap-2 px-4 py-2">
           {/* Desktop Layout - Hidden on mobile */}
@@ -1469,6 +1520,10 @@ export const Table: React.FC<TableProps> = ({
           ref={tableRef}
           className="h-full overflow-auto"
           data-scroll-container="table"
+          onDragOver={(e) => {
+            if (dragPinnedStateRef.current !== null) handleDragAutoScroll(e.clientX);
+          }}
+          onDrop={stopAutoScroll}
           onClick={() => setActiveCell(null)}
         >
           <div className="bg-background w-full">
@@ -1493,14 +1548,14 @@ export const Table: React.FC<TableProps> = ({
                     : '';
                   return (
                     <div
-                      className="group flex-shrink-0 bg-gray-100 border-r border-b border-border/30 flex items-center justify-center"
-                      style={{ position: 'sticky', left: 0, zIndex: 25, width: '48px', minWidth: '48px', maxWidth: '48px', height: '35px', boxShadow: 'inset 1px 0 0 var(--color-border), 2px 0 4px -2px rgba(0,0,0,0.06)' }}
+                      className="group shrink-0 bg-gray-100 border-r border-b border-secondary flex items-center justify-center"
+                      style={{ position: 'sticky', left: 0, zIndex: 25, width: '48px', minWidth: '48px', maxWidth: '48px', height: '35px', boxShadow: 'inset 1px 0 0 var(--color-border-secondary), 2px 0 4px -2px rgba(0,0,0,0.06)' }}
                     >
                       {!isBaseReadOnly() && canUpdateRecord() && (
                         <input
                           type="checkbox"
                           ref={selectAllCheckboxRef}
-                          className={`checkbox-primary-brand w-4 h-4 text-primary rounded-xl focus:ring-primary ${isAllRowsSelected ? '!grid' : '!hidden group-hover:!grid'}`}
+                          className={`checkbox-primary-brand w-4 h-4 text-primary rounded-xl focus:ring-(--ring-color-primary) ${isAllRowsSelected ? 'grid!' : 'hidden! group-hover:grid!'}`}
                           checked={isAllRowsSelected}
                           onChange={(e) => handleSelectAll(e.target.checked)}
                         />
@@ -1515,10 +1570,10 @@ export const Table: React.FC<TableProps> = ({
 
                 {/* Add column button - only show if user can create columns and not read-only */}
                 {canCreateColumn() && !isBaseReadOnly() && (
-                  <div className="flex-shrink-0 bg-gray-100 hover:bg-gray-200  flex items-center justify-center h-[35px] border-r border-b relative">
+                  <div className="shrink-0 bg-gray-100 hover:bg-gray-200  flex items-center justify-center h-[35px] border-r border-b relative">
                     <button
                       ref={addColumnButtonRef}
-                      className="p-1 rounded hover:bg-muted/70 transition-colors duration-200"
+                      className="p-1 rounded bg-transparent hover:bg-transparent transition-colors duration-200 cursor-pointer"
                       title="Add column"
                       onClick={() => setIsColumnModalOpen(prev => !prev)}
                     >
@@ -1574,8 +1629,8 @@ export const Table: React.FC<TableProps> = ({
               {/* FRONTEND PAGINATION: Add row button with optional loading indicator */}
               {!isBaseReadOnly() && canCreateRecord() && (
                 <div className="relative" style={{ height: '40px', width: `${totalTableWidth}px`, minWidth: `${totalTableWidth}px` }}>
-                  <div className="flex-shrink-0 w-[48px] h-10 border-r border-b border-border/30 flex items-center justify-center bg-gray-100 hover:bg-gray-200" style={{ height: '40px', position: 'sticky', left: 0, zIndex: 2, boxShadow: 'inset 1px 0 0 var(--color-border), 2px 0 4px -2px rgba(0,0,0,0.06)' }}>
-                    <button className="p-1 rounded hover:bg-muted/50 transition-colors" title="Add row" onClick={() => { setActiveCell(null); addNewRowAndFocus(); }}>
+                  <div className="shrink-0 w-[48px] h-10 border-r border-b border-secondary flex items-center justify-center bg-gray-100 hover:bg-gray-200" style={{ height: '40px', position: 'sticky', left: 0, zIndex: 2, boxShadow: 'inset 1px 0 0 var(--color-border-secondary), 2px 0 4px -2px rgba(0,0,0,0.06)' }}>
+                    <button className="p-1 rounded bg-transparent hover:bg-transparent transition-colors cursor-pointer" title="Add row" onClick={() => { setActiveCell(null); addNewRowAndFocus(); }}>
                       <Plus className="w-5 h-5 text-secondary" />
                     </button>
                   </div>

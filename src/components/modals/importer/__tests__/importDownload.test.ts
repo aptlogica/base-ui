@@ -19,7 +19,7 @@ describe('importDownload', () => {
   });
 
   it('should download text content as a blob file', () => {
-    downloadTextContent('row 1 error', 'import_error_rows_report.txt');
+    downloadTextContent('row 1 error', 'import_error_rows_report.log');
 
     expect(createObjectURLSpy).toHaveBeenCalledTimes(1);
     expect(clickSpy).toHaveBeenCalledTimes(1);

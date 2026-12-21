@@ -4,14 +4,19 @@
 // Support: support@aptlogica.com | support@serenibase.com
 import React from 'react';
 import { Edit, Users, Trash2, MoreVertical } from 'lucide-react';
+import { SquareArrowUpExit } from './SquareArrowUpExit';
 import { PopoverMenu } from './PopoverMenu';
 import type { Base } from '../../types/api.types';
+
+export type BaseExportFormat = 'sbase' | 'csv' | 'excel' | 'json';
 
 interface BaseMenuProps {
   base: Base;
   onEdit: (base: Base) => void;
   onAddMembers: (base: Base) => void;
   onDelete: (base: Base) => void;
+  onExport?: (base: Base, format: BaseExportFormat) => void;
+  canExport?: boolean;
   canEdit?: boolean;
   canDelete?: boolean;
   canAddMembers?: boolean;
@@ -23,6 +28,8 @@ export const BaseMenu: React.FC<BaseMenuProps> = ({
   onEdit,
   onAddMembers,
   onDelete,
+  onExport,
+  canExport = true,
   canEdit = true,
   canDelete = true,
   canAddMembers = true,
@@ -38,6 +45,17 @@ export const BaseMenu: React.FC<BaseMenuProps> = ({
       label: 'Add Members',
       icon: <Users className="w-5 h-5 text-gray-500" />,
       onClick: () => onAddMembers(base),
+    }] : []),
+    ...(canExport && onExport ? [{
+      label: 'Export',
+      icon: <SquareArrowUpExit className="w-5 h-5 text-gray-500" />,
+      onClick: () => undefined,
+      children: [
+        { label: 'Sereni Base', icon: <img src="/assets/sereni-logo.svg" alt="" className="w-4 h-4 object-contain" />, onClick: () => onExport(base, 'sbase') },
+        { label: 'CSV', icon: <img src="/assets/csv.png" alt="" className="w-4 h-4 object-contain" />, onClick: () => onExport(base, 'csv') },
+        { label: 'Excel', icon: <img src="/assets/docx.png" alt="" className="w-4 h-4 object-contain" />, onClick: () => onExport(base, 'excel') },
+        { label: 'JSON', icon: <img src="/assets/json.png" alt="" className="w-4 h-4 object-contain" />, onClick: () => onExport(base, 'json') },
+      ],
     }] : []),
     ...(canDelete ? [{
       label: 'Delete',

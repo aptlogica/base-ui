@@ -17,6 +17,7 @@ import ExportModal from "./ExportModal";
 import { CalendarEvent } from "../hooks/useCalendarData";
 import { GridColumn } from "../../GridViewPlugin/types/grid.types";
 import { applyFilters } from "../../../utils/filterUtils";
+import { useLinkFilterLabels } from "../../../hooks/useLinkFilterLabels";
 import { buildInitialValuesForEdit } from "../../../utils/initialValues";
 import { zonedToUtcISO } from '../../../utils/dateUtils';
 import { useBaseAccess } from '../../../hooks/useBaseAccess';
@@ -133,6 +134,12 @@ const CalendarView: React.FC<CalendarViewProps> = ({
   } = useCalendarModals();
 
 
+  // the text of the linked rows, for the filters that use a link field
+  const linkFilterLabels = useLinkFilterLabels(
+    visibleColumns,
+    draftFilter ? [...filters, draftFilter] : filters
+  );
+
   // Apply filters to events
   // Includes both saved filters and draft/real-time filter for preview
   const filteredEvents = useMemo(() => {
@@ -153,7 +160,7 @@ const CalendarView: React.FC<CalendarViewProps> = ({
     }));
 
     // Apply filters using the standard filter utility (includes both saved and draft)
-    const filteredRecords = applyFilters(records, allFilters, visibleColumns);
+    const filteredRecords = applyFilters(records, allFilters, visibleColumns, linkFilterLabels);
 
     // Convert back to events
     // Optimized with Set for O(1) lookups instead of O(n) some() calls
@@ -161,7 +168,7 @@ const CalendarView: React.FC<CalendarViewProps> = ({
     return events.filter(event =>
       filteredRecordIdsSet.has(String(event.id))
     );
-  }, [events, filters, draftFilter, visibleColumns]);
+  }, [events, filters, draftFilter, visibleColumns, linkFilterLabels]);
 
   // Don't apply sorting here - let EventsSidebar handle it for sidebar events
   // Calendar views display events in their natural order

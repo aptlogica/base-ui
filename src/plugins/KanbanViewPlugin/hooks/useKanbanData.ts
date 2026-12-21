@@ -50,7 +50,8 @@ export function useKanbanData({ tableId, viewId }: UseKanbanDataOptions): UseKan
     const data = (raw.data ?? raw) as TableData;
     if (!data?.columns) return undefined;
     const filteredColumns = data.columns.filter((col: any) => !fieldsToFilter.includes(col.uidt));
-    return { ...data, columns: filteredColumns };
+    // allColumns: every column, also the ones the board hides (such as lookups); a filter can use links and lookups
+    return { ...data, columns: filteredColumns, allColumns: data.columns };
   }, [tableQuery.data]);
 
   // CRUD operations - thin wrappers around shared hooks

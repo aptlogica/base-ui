@@ -4,14 +4,15 @@
 // Support: support@aptlogica.com | support@serenibase.com
 import AdvancedDropdown from '../../components/common/dropdown/AdvancedDropdown';
 import { renderDescriptionToggle } from './NewColumnModalConfigStep';
+import { getFieldNameLengthError, MAX_FIELD_NAME_LENGTH } from './NewColumnModal.logic';
 
 const getRelationButtonClass = (isEditing: boolean, isSelected: boolean) =>
   `p-3 min-h-[150px] rounded-xl border-2 transition-all ${isEditing
     ? 'opacity-50 cursor-not-allowed'
     : 'hover:bg-gray-50'
   } ${isSelected
-    ? 'text-[var(--color-text-primary)] rounded-xl border-[var(--color-border-brand)]'
-    : 'text-[var(--color-text-primary)] border'
+    ? 'text-(--color-text-primary) rounded-xl border-(--color-border-brand)'
+    : 'text-(--color-text-primary) border'
   }`;
 
 export function renderRelationsConfigStep(props: any) {
@@ -46,6 +47,7 @@ export function renderRelationsConfigStep(props: any) {
     setHasUserModifiedLookupColumn,
     isTargetTableLoading,
   } = props;
+  const inverseTitleError = getFieldNameLengthError(inverseTitle || '');
 
   switch (selectedType?.key) {
     case 'links':
@@ -54,7 +56,7 @@ export function renderRelationsConfigStep(props: any) {
           <div className="mb-4">
             <div className="mb-2">
               <div className="flex items-center gap-2 mb-1.5">
-                <span className="text-sm font-medium text-[var(--color-text-tertiary)]">Relation Type</span>
+                <span className="text-sm font-medium text-(--color-text-tertiary)">Relation Type</span>
               </div>
               <div className="text-xs text-gray-500 bg-gray-50 border rounded-xl p-2 mb-2">
                 <span className="font-medium text-gray-700">What is a Link?</span> A link creates a relationship between tables to reference related records.
@@ -117,7 +119,7 @@ export function renderRelationsConfigStep(props: any) {
           </div>
 
           <div className="mb-4">
-            <div className="mb-2 text-sm font-medium text-[var(--color-text-tertiary)]">Target Table</div>
+            <div className="mb-2 text-sm font-medium text-(--color-text-tertiary)">Target Table</div>
             <AdvancedDropdown
               options={Array.isArray(tables) ? tables.map(table => {
                 const tableLabel = table.title || table.alias || `Table ${table.id}`;
@@ -163,17 +165,25 @@ export function renderRelationsConfigStep(props: any) {
 
           {selectedTableId && !isLinksFieldEditing && !isSelfLink && (
             <div className="mb-4">
-              <label htmlFor="inverseTitle" className="block text-sm font-medium text-[var(--color-text-tertiary)] mb-2">
+              <label htmlFor="inverseTitle" className="block text-sm font-medium text-(--color-text-tertiary) mb-2">
                 Field name in linked table
               </label>
+              <div className="relative">
               <input
                 id="inverseTitle"
                 type="text"
+                maxLength={MAX_FIELD_NAME_LENGTH}
+                style={{ paddingRight: 64 }}
                 value={inverseTitle}
                 onChange={(e) => setInverseTitle(e.target.value)}
                 placeholder="Defaults to this table's name"
-                className="w-full px-3 py-2 border border-[var(--color-gray-300)] bg-[var(--color-alpha-white)] text-[var(--color-gray-900)] rounded-xl text-sm outline-none field-component-focus"
+                className={`w-full pl-3 py-2 border bg-(--color-alpha-white) text-(--color-gray-900) rounded-xl text-sm outline-none field-component-focus ${inverseTitleError ? 'border-red-500' : 'border-gray-300'}`}
               />
+              <span className={`pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[11px] tabular-nums ${inverseTitleError ? 'text-red-500 font-semibold' : 'text-gray-500'}`}>
+                {(inverseTitle || '').length}/{MAX_FIELD_NAME_LENGTH}
+              </span>
+              </div>
+              {inverseTitleError && <div className="mt-1 text-xs text-red-500" role="alert">{inverseTitleError}</div>}
               <div className="mt-1 text-xs text-gray-500">
                 The linked table gets a field that shows the records linked back to this table.
               </div>
@@ -182,7 +192,7 @@ export function renderRelationsConfigStep(props: any) {
 
           {selectedTableId && (
             <div className="mb-4">
-              <label htmlFor="displayColumn" className="block text-sm font-medium text-[var(--color-text-tertiary)] mb-2">
+              <label htmlFor="displayColumn" className="block text-sm font-medium text-(--color-text-tertiary) mb-2">
                 Display column
               </label>
               <AdvancedDropdown
@@ -208,7 +218,7 @@ export function renderRelationsConfigStep(props: any) {
             setShowDescription,
             description,
             setDescription,
-            buttonClassName: 'flex items-center gap-2 text-primary-brand text-sm font-medium hover:text-[var(--color-brand-800)] my-3 space-y-2',
+            buttonClassName: 'flex items-center gap-2 text-primary-brand text-sm font-medium hover:text-(--color-brand-800) my-3',
             wrapperClassName: 'relative',
           })}
         </>
@@ -237,7 +247,7 @@ export function renderRelationsConfigStep(props: any) {
         <>
           <div className="flex flex-col md:flex-row gap-3">
             <div className="mb-4 w-full min-w-0">
-              <label htmlFor='linkField' className="block text-sm font-medium text-[var(--color-text-tertiary)] mb-2">
+              <label htmlFor='linkField' className="block text-sm font-medium text-(--color-text-tertiary) mb-2">
                 Link Field
               </label>
               <AdvancedDropdown
@@ -260,7 +270,7 @@ export function renderRelationsConfigStep(props: any) {
             </div>
 
             <div className="mb-4 w-full min-w-0">
-              <label htmlFor='lookupField' className="block text-sm font-medium text-[var(--color-text-tertiary)] mb-2">
+              <label htmlFor='lookupField' className="block text-sm font-medium text-(--color-text-tertiary) mb-2">
                 Lookup Field
               </label>
               <AdvancedDropdown
@@ -302,7 +312,7 @@ export function renderRelationsConfigStep(props: any) {
               setShowDescription,
               description,
               setDescription,
-              buttonClassName: 'flex items-center gap-2 text-primary-brand text-sm font-medium hover:text-[var(--color-brand-800)] my-3 space-y-2',
+              buttonClassName: 'flex items-center gap-2 text-primary-brand text-sm font-medium hover:text-(--color-brand-800) my-3',
               wrapperClassName: 'relative',
             })
           }
