@@ -895,6 +895,33 @@ describe('ImportSbaseModal reviews the loose csv files before importing', () => 
     expect(document.body.contains(reviewBox)).toBe(false);
   });
 
+  it('lists every file inside a zip under it, an invalid one too, with no message, and a file can be removed', async () => {
+    zipMock.mockImplementation(async () => ({
+      names: ['broken_assessments.json', 'courses.json', 'learners.json'],
+      open: async (name: string) => new File([name.startsWith('broken') ? '[{"score":' : '[{"a":1}]'], name),
+    }));
+    const { default: JSZip } = await import('jszip');
+    const z = new JSZip();
+    z.file('learners.json', '[{"a":1}]');
+    z.file('courses.json', '[{"a":1}]');
+    z.file('broken_assessments.json', '[{"score":');
+    const zip = new File([(await z.generateAsync({ type: 'uint8array' })) as unknown as BlobPart], 'pkg.zip');
+    render(<ImportSbaseModal isOpen workspaceId="ws" format="json" onClose={vi.fn()} onImported={vi.fn()} />);
+    const input = document.querySelector('input[type="file"]') as HTMLInputElement;
+    await act(async () => { fireEvent.change(input, { target: { files: [zip] } }); });
+    await waitFor(() => expect(screen.getByText('learners.json')).toBeTruthy());
+    // the invalid file is listed as well, and nothing is said about it here: the review tells its error
+    expect(screen.getByText('broken_assessments.json')).toBeTruthy();
+    expect(screen.getByText('courses.json')).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByText(/^3 files in the zip, /)).toBeTruthy();
+    expect(screen.getByText('pkg.zip')).toBeTruthy();
+    // the user removes it
+    fireEvent.click(screen.getByLabelText('Remove broken_assessments.json'));
+    await waitFor(() => expect(screen.queryByText('broken_assessments.json')).toBeNull());
+    expect(screen.getByText(/^2 files in the zip, /)).toBeTruthy();
+  });
+
   it('a zip is reviewed: a tab per .csv in it, keyed by its path, and the zip itself is sent', async () => {
     zipMock.mockImplementation(async () => ({
       names: ['tables/sources.csv', 'tables/other.csv'],
