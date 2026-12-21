@@ -14,6 +14,7 @@ import type { OpenedSbase } from './sbaseFile';
 import type { SbaseSelection } from './sbaseSelection';
 import type { ZipListEntry } from './zipListing';
 
+
 export const NO_CLEANUP: ImportCleanupOptionsState = { removeDuplicateRecords: false, trimExtraSpaces: false, removeEmptyRows: false };
 
 export type Phase = 'pick' | 'running' | 'done' | 'failed';
