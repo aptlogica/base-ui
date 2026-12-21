@@ -382,7 +382,7 @@ export function useColumnManagement({
             .map(String)
         );
         const notDeleted = (item: any) => !refs.has(String(item?.column));
-        const columnWidths = { ...(viewConfigState.columnWidths || {}) } as Record<string, any>;
+        const columnWidths: Record<string, any> = { ...viewConfigState.columnWidths };
         refs.forEach(ref => { delete columnWidths[ref]; });
         const newConfigState = {
           ...viewConfigState,

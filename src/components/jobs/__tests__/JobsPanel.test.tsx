@@ -155,4 +155,58 @@ describe('JobsPanel', () => {
     expect(screen.getByTestId('jobs-tab-count-completed').className).toContain('bg-green-600');
     expect(screen.getByTestId('jobs-tab-count-all').className).toContain('bg-gray-300');
   });
+
+  // the question Clear all asks, and its red Clear all button
+  const confirmDialog = () => screen.getByRole('alertdialog', { name: 'Clear all jobs?' });
+  const openConfirm = () => fireEvent.click(screen.getByRole('button', { name: 'Clear all' }));
+
+  it('Clear all asks first: nothing is removed until the red Clear all of the question is pressed', async () => {
+    const onClearAll = vi.fn().mockResolvedValue(undefined);
+    renderPanel({ onClearAll });
+    openConfirm();
+    expect(onClearAll).not.toHaveBeenCalled();
+    expect(within(confirmDialog()).getByText('Remove 3 finished jobs (2 completed, 1 failed) and their export files? Running jobs stay. This cannot be undone.')).toBeTruthy();
+    await act(async () => { fireEvent.click(within(confirmDialog()).getByRole('button', { name: 'Clear all' })); });
+    expect(onClearAll).toHaveBeenCalledTimes(1);
+    expect(onClearAll.mock.calls[0][0].map((j: TransferJob) => j.id)).toEqual(['c', 'd', 'e']);
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
+
+  it('Cancel and Escape close the question and remove nothing', () => {
+    const onClearAll = vi.fn().mockResolvedValue(undefined);
+    renderPanel({ onClearAll });
+    openConfirm();
+    fireEvent.click(within(confirmDialog()).getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    openConfirm();
+    fireEvent.keyDown(confirmDialog(), { key: 'Escape' });
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(onClearAll).not.toHaveBeenCalled();
+    expect(screen.getAllByTestId('job-row')).toHaveLength(5);
+  });
+
+  it('Clear all clears only the finished jobs of the tab shown, and is not there when nothing can be cleared', async () => {
+    const onClearAll = vi.fn().mockResolvedValue(undefined);
+    renderPanel({ onClearAll });
+    fireEvent.click(screen.getByRole('tab', { name: 'Failed 1' }));
+    openConfirm();
+    // one failed import: no count of completed jobs, and no export file to speak of
+    expect(within(confirmDialog()).getByText('Remove 1 finished job (1 failed)? Running jobs stay. This cannot be undone.')).toBeTruthy();
+    await act(async () => { fireEvent.click(within(confirmDialog()).getByRole('button', { name: 'Clear all' })); });
+    expect(onClearAll.mock.calls[0][0].map((j: TransferJob) => j.id)).toEqual(['e']);
+    fireEvent.click(screen.getByRole('tab', { name: 'Running 2' }));
+    expect(screen.queryByRole('button', { name: 'Clear all' })).toBeNull();
+  });
+
+  it('the question is off while the jobs are being removed', async () => {
+    let finish: () => void = () => {};
+    const onClearAll = vi.fn(() => new Promise<void>((resolve) => { finish = resolve; }));
+    renderPanel({ onClearAll });
+    openConfirm();
+    fireEvent.click(within(confirmDialog()).getByRole('button', { name: 'Clear all' }));
+    expect((within(confirmDialog()).getByRole('button', { name: 'Clearing…' }) as HTMLButtonElement).disabled).toBe(true);
+    expect((within(confirmDialog()).getByRole('button', { name: 'Cancel' }) as HTMLButtonElement).disabled).toBe(true);
+    await act(async () => { finish(); });
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
 });

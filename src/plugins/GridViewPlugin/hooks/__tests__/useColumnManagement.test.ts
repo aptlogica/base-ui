@@ -451,6 +451,31 @@ describe('useColumnManagement', () => {
       expect(saved.sorts).toEqual([]);
       expect(saved.groupBy).toEqual([{ column: 'other', direction: 'asc' }]);
     });
+
+    it('cleans a view config that has no widths, sorts or groups, and keeps an empty filter entry', async () => {
+      const deleteColumn = { mutateAsync: vi.fn().mockResolvedValue({}) };
+      const updateViewConfigBackend = vi.fn().mockResolvedValue({});
+      const setViewConfigState = vi.fn();
+      const props = {
+        ...defaultProps,
+        actions: { ...defaultProps.actions, deleteColumn },
+        // no columnWidths, sorts or groupBy saved yet; a filter entry that is empty is not the deleted column
+        viewConfigState: { filters: [null, { column: 'col-1', operator: 'is equal', value: '6' }] },
+        setViewConfigState,
+        updateViewConfigBackend,
+      };
+      const { result } = renderHook(() => useColumnManagement(props as any));
+
+      await act(async () => {
+        await result.current.handleDeleteColumn('col-1');
+      });
+      await act(async () => {
+        await result.current.handleConfirmDeleteColumn();
+      });
+
+      expect(setViewConfigState).toHaveBeenCalledWith({ columnWidths: {}, filters: [null], sorts: [], groupBy: [] });
+      expect(updateViewConfigBackend).toHaveBeenCalled();
+    });
   });
 
   describe('handleDuplicateColumn', () => {
