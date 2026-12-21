@@ -10,6 +10,7 @@ export const liveDocsUrls = (baseUrl: string) => ({
   swagger: `${baseUrl}/docs`,
   redoc: `${baseUrl}/redoc`,
   spec: `${baseUrl}/openapi.json`,
+  postman: `${baseUrl}/postman.json`,
 });
 
 const LINK_CLASS = 'inline-flex items-center gap-2 px-4 py-2 rounded-xl border border-(--color-border-primary) bg-(--color-card) hover:bg-gray-50 text-sm font-medium text-primary transition-colors';

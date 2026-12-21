@@ -4,7 +4,7 @@
 // Support: support@aptlogica.com | support@serenibase.com
 import React, { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { BookOpen, Download, ExternalLink, FileCode2, FileJson } from 'lucide-react';
+import { BookOpen, Download, ExternalLink, FileCode2, FileJson, Send } from 'lucide-react';
 import type { AppAuthStatus } from '../../../types/developer';
 import { Button, Card, CopyButton, Screen, Tabs, buttonClass, linkClass } from './ui';
 import { docsUrls } from '../docsUrls';
@@ -34,15 +34,19 @@ const DocumentationScreen: React.FC<{ baseId: string; status: AppAuthStatus }> =
           <a href={urls.spec} target="_blank" rel="noreferrer" download={`${status.api.public_id ?? 'base'}-openapi.json`} className={buttonClass()}>
             <Download className="w-4 h-4" /> OpenAPI spec
           </a>
+          <a href={urls.postman} rel="noreferrer" download={`${status.api.public_id ?? 'base'}.postman_collection.json`} className={buttonClass()}>
+            <Download className="w-4 h-4" /> Postman collection
+          </a>
           <DownloadDocsButton status={status} />
         </>
       }
     >
       <Card>
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3">
           <LinkTile icon={<BookOpen className="w-4 h-4 text-green-600" />} title="Swagger UI" hint="Try requests from the browser" href={urls.swagger} />
           <LinkTile icon={<BookOpen className="w-4 h-4 text-blue-600" />} title="ReDoc" hint="Read the reference, three-panel" href={urls.redoc} />
           <LinkTile icon={<FileJson className="w-4 h-4 text-amber-600" />} title="openapi.json" hint="OpenAPI 3, for code generators" href={urls.spec} />
+          <LinkTile icon={<Send className="w-4 h-4 text-orange-600" />} title="postman.json" hint="Import in Postman; set apiKey" href={urls.postman} />
         </div>
         <div className="mt-4 flex items-center gap-2 rounded-xl border bg-gray-50 pl-4 pr-2 py-2">
           <span className="text-xs font-semibold uppercase tracking-wide text-gray-500">Base URL</span>

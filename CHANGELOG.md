@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - Initial open-source hygiene files added.
 
 ### Changed
+- Developer › Documentation: "Postman collection" downloads the base API as a Postman collection (`/postman.json`), next to the OpenAPI spec. Set `apiKey` after importing; `baseUrl` is filled in. Turning on a base's API no longer makes a "Web app" public key: make keys on API keys. Needs the matching sereni-base.
 - Developer: app login is turned on for the whole workspace first, with "Turn on app login" on the workspace Developer's Overview. It sets up sign-in for the workspace without any app. Each base then turns its API on in its own Overview, which adds the base as an app; until the workspace is on, "Turn on API" is disabled and links to the workspace. "Turn off" on the workspace stops sign-in and every base API of the workspace, secret keys included, and keeps users, roles, rules and settings. Needs the matching sereni-base.
 - Stored files are private, and their links now expire after 1 to 2 hours. Files are compared by `id`, not `url`, and "Copy link" in the attachment preview says how long the link works. Needs the matching sereni-base.
 - Developer › Storage API: the largest file is 32 MB (it was 1024). Folders show how many files they have. Deleting a folder that has files asks a second time, then deletes them too. The User guide no longer says that file requests are not available.
