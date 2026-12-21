@@ -18,6 +18,8 @@ import type {
   ApiKey,
   ApiLogFilter,
   ApiLogPage,
+  AppAccess,
+  AppAccessImpact,
   AppAuthStatus,
   AppRules,
   AppUser,
@@ -127,6 +129,9 @@ export const developerService = {
   /** PATCH /workspace/{ws}/app-auth/settings: applies to every base of the workspace */
   updateWorkspaceLoginSettings: (workspaceId: string, req: UpdateWorkspaceLoginSettings): Promise<LoginSettings['workspace']> =>
     MOCK ? mock.updateWorkspaceLogin(req) : call('patch', `${w(workspaceId)}/app-auth/settings`, req),
+  /** GET /workspace/{ws}/app-auth/app-access/impact: who a stricter App access would lock out */
+  appAccessImpact: (workspaceId: string, value: AppAccess): Promise<AppAccessImpact> =>
+    MOCK ? mock.appAccessImpact(value) : call('get', `${w(workspaceId)}/app-auth/app-access/impact`, undefined, { value }),
   /** PATCH /base/{id}/app-auth/settings: this base only */
   updateBaseLoginSettings: (baseId: string, req: UpdateBaseLoginSettings): Promise<LoginSettings['base']> =>
     MOCK ? mock.updateBaseLogin(req) : call('patch', `${b(baseId)}/app-auth/settings`, req),
@@ -158,6 +163,9 @@ export const developerService = {
     MOCK
       ? mock.userAction(userId, action)
       : call('post', `${w(workspaceId)}/app-users/${u(userId)}/${action}`, undefined, { base_id: baseId }),
+  /** PUT /workspace/{ws}/app-users/{uid}/apps: the full list of bases whose app the user may use */
+  setUserApps: (workspaceId: string, userId: string, baseIds: string[]): Promise<AppUserDetail> =>
+    MOCK ? mock.setUserApps(userId, baseIds) : call('put', `${w(workspaceId)}/app-users/${u(userId)}/apps`, { base_ids: baseIds }),
   /** PUT /base/{id}/app-users/{uid}/roles: the user's full list of roles on this base */
   setUserRoles: (baseId: string, userId: string, roles: string[]): Promise<AppUserDetail> =>
     MOCK ? mock.setUserRoles(userId, roles) : call('put', `${b(baseId)}/app-users/${u(userId)}/roles`, { roles }),

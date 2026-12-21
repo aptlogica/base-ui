@@ -70,6 +70,9 @@ const UsersScreen: React.FC<{ baseId: string; workspaceId: string; status: AppAu
   useEffect(() => setPage(1), [q, statusFilter]);
 
   const { data, isLoading, isFetching, error, refetch } = useAppUsers(workspaceId, baseId, { search: q, status: statusFilter, page, page_size: PAGE_SIZE });
+  // With App access "every app", access doesn't limit anyone, so "No access" would only confuse
+  const { data: login } = useLoginSettings(baseId);
+  const accessMatters = !!login && login.workspace.app_access !== 'every_app';
 
   return (
     <Screen
@@ -131,6 +134,7 @@ const UsersScreen: React.FC<{ baseId: string; workspaceId: string; status: AppAu
                   </td>
                   <td>
                     <div className="flex flex-wrap gap-1.5">
+                      {accessMatters && u.has_access === false && <Badge tone="amber">No access to this app</Badge>}
                       <Badge>Authenticated</Badge>
                       {(u.roles ?? []).map((r) => (
                         <Badge key={r} tone="green">
@@ -262,6 +266,12 @@ const UserPanel: React.FC<{ baseId: string; workspaceId: string; userId: string;
 
   const customRoles = (rules?.roles ?? []).filter((r) => !r.builtin);
 
+  const toggleApp = (u: AppUserDetail, appBaseId: string, on: boolean) => {
+    const current = u.apps.filter((a) => a.access).map((a) => a.base_id);
+    const next = on ? [...current, appBaseId] : current.filter((id) => id !== appBaseId);
+    m.apps.mutate({ id: userId, baseIds: next }, { onError: (e) => toast.error((e as Error).message) });
+  };
+
   return (
     <div className="absolute inset-0 z-40 flex justify-end">
       <button type="button" aria-label="Close" className="absolute inset-0 bg-black/20" onClick={onClose} />
@@ -305,6 +315,33 @@ const UserPanel: React.FC<{ baseId: string; workspaceId: string; userId: string;
                   </dl>
                 </section>
               )}
+
+              <section>
+                <h3 className="text-xs font-semibold uppercase tracking-wide text-gray-500 mb-2">Apps</h3>
+                {user.app_access === 'every_app' && (
+                  <p className="mb-2 text-xs text-secondary">
+                    App access is “Every app”, so this user can sign in to every app. What you tick here counts once you change App access in Login settings.
+                  </p>
+                )}
+                {user.apps.length === 0 ? (
+                  <p className="text-sm text-secondary">No base of this workspace has its API on.</p>
+                ) : (
+                  user.apps.map((a) => (
+                    <label key={a.base_id} className="flex items-center gap-2.5 py-1 text-sm text-primary">
+                      <input
+                        type="checkbox"
+                        className={checkboxClass}
+                        aria-label={`Access to ${a.title}`}
+                        disabled={m.apps.isPending}
+                        checked={a.access}
+                        onChange={(e) => toggleApp(user, a.base_id, e.target.checked)}
+                      />
+                      {a.title}
+                      {a.base_id === baseId && <span className="text-xs text-secondary">(this base)</span>}
+                    </label>
+                  ))
+                )}
+              </section>
 
               <section>
                 <h3 className="text-xs font-semibold uppercase tracking-wide text-gray-500 mb-2">Roles on {baseTitle}</h3>

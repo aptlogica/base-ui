@@ -38,6 +38,7 @@ import {
   linkClass,
   tableClass,
 } from './ui';
+import { AppAccessCard } from './AppAccessCard';
 
 type Tab = 'signin' | 'emails' | 'profile' | 'base';
 
@@ -149,7 +150,13 @@ const LoginSettingsScreen: React.FC<{ baseId: string; workspaceId: string; statu
             </Note>
           )}
 
-          {tab === 'signin' && <SignInTab ws={ws} set={setW} />}
+          {tab === 'signin' && (
+            <>
+              {/* Saved on its own: a stricter value is confirmed first. From the server's copy, so a running job shows. */}
+              <AppAccessCard baseId={baseId} workspaceId={workspaceId} value={data?.workspace.app_access ?? 'every_app'} job={data?.workspace.access_job} />
+              <SignInTab ws={ws} set={setW} />
+            </>
+          )}
           {tab === 'emails' && (
             <EmailsTab
               ws={ws}

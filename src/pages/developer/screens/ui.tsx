@@ -173,9 +173,20 @@ export const Note: React.FC<{ tone?: keyof typeof NOTES; icon?: React.ReactNode;
 );
 
 /** A radio button as a card, for a choice between two things that need a word of explanation */
-export const ChoiceCard: React.FC<{ name: string; label: string; hint: string; checked: boolean; onSelect: () => void }> = ({ name, label, hint, checked, onSelect }) => (
-  <label className={`flex items-start gap-3 rounded-xl border px-4 py-3.5 cursor-pointer transition-colors ${checked ? 'border-brand-600 bg-brand-600/8' : 'hover:bg-gray-50'}`}>
-    <input type="radio" name={name} className={radioClass} checked={checked} onChange={onSelect} />
+export const ChoiceCard: React.FC<{ name: string; label: string; hint: string; checked: boolean; disabled?: boolean; onSelect: () => void }> = ({
+  name,
+  label,
+  hint,
+  checked,
+  disabled,
+  onSelect,
+}) => (
+  <label
+    className={`flex items-start gap-3 rounded-xl border px-4 py-3.5 transition-colors ${
+      disabled ? 'opacity-60 cursor-not-allowed' : `cursor-pointer ${checked ? 'border-brand-600 bg-brand-600/8' : 'hover:bg-gray-50'}`
+    }`}
+  >
+    <input type="radio" name={name} className={radioClass} checked={checked} disabled={disabled} onChange={onSelect} />
     <span>
       <span className="block text-sm font-medium text-primary">{label}</span>
       <span className="block mt-0.5 text-xs leading-snug text-secondary">{hint}</span>

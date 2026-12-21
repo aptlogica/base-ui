@@ -11,6 +11,7 @@ import { developerService } from '../service/developerService';
 import type {
   AccessTestRequest,
   ApiLogFilter,
+  AppAccess,
   AppAuthStatus,
   AppRules,
   AppUser,
@@ -100,7 +101,36 @@ export const useRevokeApiKey = (baseId: string) => {
 // ---- Screen 3: Login settings ----
 
 export const useLoginSettings = (baseId: string) =>
-  useQuery({ queryKey: devKeys.login(baseId), queryFn: () => developerService.getLoginSettings(baseId), enabled: !!baseId });
+  useQuery({
+    queryKey: devKeys.login(baseId),
+    queryFn: () => developerService.getLoginSettings(baseId),
+    enabled: !!baseId,
+    // While current users are being given access, the screen shows how far it got
+    refetchInterval: (q) => (q.state.data?.workspace.access_job?.state === 'running' ? 3_000 : false),
+  });
+
+/** Who a stricter App access would lock out; null asks nothing */
+export const useAppAccessImpact = (workspaceId: string, value: AppAccess | null) =>
+  useQuery({
+    queryKey: ['developer', 'app-access-impact', workspaceId, value],
+    queryFn: () => developerService.appAccessImpact(workspaceId, value as AppAccess),
+    enabled: !!workspaceId && !!value && value !== 'every_app',
+    staleTime: 0,
+    gcTime: 0,
+  });
+
+/** Changes App access at once; with giveCurrentUsersAccess the server first gives every current user access */
+export const useChangeAppAccess = (baseId: string, workspaceId: string) => {
+  const stale = useStale(baseId);
+  return useMutation({
+    mutationFn: ({ value, giveCurrentUsersAccess }: { value: AppAccess; giveCurrentUsersAccess: boolean }) =>
+      developerService.updateWorkspaceLoginSettings(workspaceId, {
+        app_access: value,
+        ...(giveCurrentUsersAccess && { give_current_users_access: true }),
+      }),
+    onSettled: () => stale(devKeys.login(baseId), devKeys.users(baseId)),
+  });
+};
 
 /** Saves the workspace part and/or the base part; only the parts sent are saved */
 export const useSaveLoginSettings = (baseId: string, workspaceId: string) => {
@@ -255,6 +285,14 @@ export const useAppUserMutations = (workspaceId: string, baseId: string) => {
     }),
     roles: useMutation({
       mutationFn: ({ id, roles }: { id: string; roles: string[] }) => developerService.setUserRoles(baseId, id, roles),
+      onSuccess: (user) => {
+        qc.setQueryData(devKeys.user(baseId, user.id), user);
+        refresh();
+      },
+    }),
+    /** The full list of bases whose app the user may use (App access) */
+    apps: useMutation({
+      mutationFn: ({ id, baseIds }: { id: string; baseIds: string[] }) => developerService.setUserApps(workspaceId, id, baseIds),
       onSuccess: (user) => {
         qc.setQueryData(devKeys.user(baseId, user.id), user);
         refresh();

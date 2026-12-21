@@ -17,6 +17,8 @@ import type {
   AppAuthStatus,
   AppRole,
   AppRules,
+  AppAccess,
+  AppAccessImpact,
   AppUser,
   AppUserAction,
   AppUserDetail,
@@ -82,7 +84,13 @@ const state = {
       last_name_required: false,
       attributes: [{ name: 'company', required: false, signup: true, max_length: 80 }],
     },
+    app_access: 'every_app',
   } as WorkspaceLoginSettings,
+  /** The workspace's apps (bases whose API is on); the first is the base on screen */
+  apps: [
+    { base_id: 'mock-base-sales', title: 'Sales' },
+    { base_id: 'mock-base-support', title: 'Support' },
+  ],
   base: { redirect_urls: [], allowed_origins: [], default_roles: [], anonymous_for_signed_in: true } as BaseLoginSettings,
   loginSaved: false,
   roles: [
@@ -103,7 +111,7 @@ const state = {
     editor: { 't-orders': { read: 'all', write: 'all' } },
   } as Record<string, Record<string, RuleCell>>,
   folderCells: {} as Record<string, Record<string, RuleCell>>,
-  users: [] as (AppUser & { base_roles: string[]; sessions: number; last_email?: AppUserEmail })[],
+  users: [] as (AppUser & { base_roles: string[]; sessions: number; last_email?: AppUserEmail; apps: string[] })[],
   storage: {
     enabled: false,
     allow_upload: true,
@@ -137,6 +145,8 @@ const seedUsers = () => {
     created_at: new Date(Date.now() - (i + 1) * 86_400_000 * 3).toISOString(),
     base_roles: roles,
     sessions: status === 'active' ? 2 - (i % 2) : 0,
+    // Some users may use the Sales app only, so stricter App access values have someone to lock out
+    apps: i < 2 ? ['mock-base-sales'] : [],
   }));
 };
 seedUsers();
@@ -237,7 +247,11 @@ const validRoleName = (name: string) => {
 
 // ---- Users ----
 
-const toUser = ({ base_roles, sessions: _s, last_email: _e, ...u }: (typeof state.users)[number]): AppUser => ({ ...u, roles: [...base_roles] });
+const toUser = ({ base_roles, sessions: _s, last_email: _e, apps, ...u }: (typeof state.users)[number]): AppUser => ({
+  ...u,
+  roles: [...base_roles],
+  has_access: apps.includes(state.apps[0].base_id),
+});
 const findUser = (id: string) => {
   const u = state.users.find((x) => x.id === id);
   if (!u) throw new MockError('No such app user', 'user_not_found', 404);
@@ -255,6 +269,8 @@ const detail = (id: string): AppUserDetail => {
   return {
     ...toUser(u),
     last_email: u.last_email,
+    apps: state.apps.map((a) => ({ ...a, access: u.apps.includes(a.base_id) })),
+    app_access: state.workspace.app_access,
     sessions: Array.from({ length: u.sessions }, (_, i) => ({
       id: `s-${id}-${i}`,
       ip_address: `203.0.113.${10 + i}`,
@@ -411,7 +427,10 @@ export const developerMock = {
   },
   updateWorkspaceLogin: async (req: UpdateWorkspaceLoginSettings) => {
     await delay(500);
-    const { templates, ...rest } = req;
+    const { templates, give_current_users_access: giveAll, ...rest } = req;
+    if (rest.app_access === 'with_role')
+      throw new MockError('"Only apps where the user has a role" is not available yet.', 'app_access_unavailable', 400);
+    if (giveAll) for (const u of state.users) u.apps = state.apps.map((a) => a.base_id);
     Object.assign(state.workspace, rest);
     for (const t of templates ?? []) {
       const cur = state.workspace.templates.find((x) => x.kind === t.kind);
@@ -511,6 +530,7 @@ export const developerMock = {
       created_at: now(),
       base_roles: [...req.roles],
       sessions: 0,
+      apps: [state.apps[0].base_id],
     };
     state.users.unshift(u);
     queueEmail(u, req.invite ? 'invite' : 'welcome');
@@ -544,6 +564,27 @@ export const developerMock = {
     if (action === 'resend-invite') queueEmail(u, 'invite');
     if (action === 'resend-verification') queueEmail(u, 'verify_email');
     if (action === 'password-reset') queueEmail(u, 'reset_password');
+    return detail(id);
+  },
+  appAccessImpact: async (value: AppAccess): Promise<AppAccessImpact> => {
+    await delay(400);
+    const apps = state.apps.map((a) => ({
+      ...a,
+      lose: value === 'every_app' ? 0 : state.users.filter((u) => !u.apps.includes(a.base_id)).length,
+    }));
+    const lost = (u: (typeof state.users)[number]) => state.apps.filter((a) => !u.apps.includes(a.base_id)).length;
+    return {
+      value,
+      apps,
+      users: state.users.length,
+      partial: false,
+      lose_all: value === 'every_app' ? 0 : state.users.filter((u) => lost(u) === state.apps.length).length,
+      lose_some: value === 'every_app' ? 0 : state.users.filter((u) => lost(u) > 0).length,
+    };
+  },
+  setUserApps: async (id: string, baseIds: string[]) => {
+    await delay(300);
+    findUser(id).apps = [...baseIds];
     return detail(id);
   },
   setUserRoles: async (id: string, roles: string[]) => {

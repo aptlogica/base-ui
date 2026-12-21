@@ -27,6 +27,7 @@ const settings: LoginSettings = {
     access_token_minutes: 15,
     templates: [{ kind: 'reset_password', subject: 'Reset', body_html: '{{link}} works for {{expires_in}}', custom: false }],
     user_profile: { first_name_required: false, last_name_required: false, attributes: [] },
+    app_access: 'every_app',
   },
   base: { redirect_urls: [], allowed_origins: [], default_roles: [], anonymous_for_signed_in: true },
 };
@@ -38,7 +39,9 @@ vi.mock('../../../hooks/useDeveloper', () => {
     useAppUsers: () => ({ data: { items: [user], page: 1, page_size: 20, has_more: false } }),
     useAppUser: () => ({ data: user }),
     useAppRules: () => ({ data: { roles: [{ name: 'authenticated', builtin: true }, { name: 'editor' }, { name: 'viewer' }] } }),
-    useAppUserMutations: () => ({ action: { mutate: action, isPending: false }, roles: idle, create: { mutate: create, isPending: false }, update: idle, remove: idle }),
+    useAppUserMutations: () => ({ action: { mutate: action, isPending: false }, roles: idle, apps: idle, create: { mutate: create, isPending: false }, update: idle, remove: idle }),
+    useAppAccessImpact: () => ({ data: undefined, isLoading: false }),
+    useChangeAppAccess: () => idle,
     useLoginSettings: () => ({ data: settings }),
     useSaveLoginSettings: () => ({ mutate: save, isPending: false }),
   };
@@ -47,7 +50,7 @@ vi.mock('../../../hooks/useDeveloper', () => {
 const status = { base_title: 'Sales', workspace_title: 'Acme', app_login: { other_bases_on: 0 } } as AppAuthStatus;
 
 const openUser = (u: Partial<AppUserDetail>) => {
-  user = { id: 'u1', email: 'a@b.co', status: 'pending', email_verified: false, sessions: [], ...u };
+  user = { id: 'u1', email: 'a@b.co', status: 'pending', email_verified: false, sessions: [], apps: [], app_access: 'every_app', ...u };
   render(
     <MemoryRouter>
       <UsersScreen baseId="b1" workspaceId="w1" status={status} />
@@ -92,7 +95,7 @@ describe('App users: emails', () => {
 describe('App users: add with a role', () => {
   it('starts with the default roles and sends the ones chosen', () => {
     settings.base = { ...settings.base, default_roles: ['viewer'] };
-    user = { id: 'u1', email: 'a@b.co', status: 'active', email_verified: true, sessions: [] };
+    user = { id: 'u1', email: 'a@b.co', status: 'active', email_verified: true, sessions: [], apps: [], app_access: 'every_app' };
     render(
       <MemoryRouter>
         <UsersScreen baseId="b1" workspaceId="w1" status={status} />

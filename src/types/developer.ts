@@ -168,6 +168,34 @@ export interface WorkspaceLoginSettings {
   access_token_minutes: number;
   templates: EmailTemplate[];
   user_profile: UserProfile;
+  /** Who may use each app of the workspace */
+  app_access: AppAccess;
+  /** The last "give current users access" run, while one is known */
+  access_job?: AppAccessJob;
+}
+
+/** every_app: every user of the workspace; with_role: users with a role in the app; chosen: users given access */
+export type AppAccess = 'every_app' | 'with_role' | 'chosen';
+
+/** Gives every current user access to every app, then switches App access to target */
+export interface AppAccessJob {
+  state: 'running' | 'done' | 'failed';
+  target: AppAccess;
+  /** Users handled so far */
+  users: number;
+  error?: string;
+  at?: string;
+}
+
+/** Who a stricter App access would lock out, per app */
+export interface AppAccessImpact {
+  value: AppAccess;
+  apps: { base_id: string; title: string; lose: number }[];
+  users: number;
+  /** More users than were counted: the numbers are "at least" */
+  partial: boolean;
+  lose_all: number;
+  lose_some: number;
 }
 
 export interface BaseLoginSettings {
@@ -189,8 +217,10 @@ export interface EmailTemplateUpdate {
   reset?: boolean;
 }
 
-export type UpdateWorkspaceLoginSettings = Partial<Omit<WorkspaceLoginSettings, 'templates'>> & {
+export type UpdateWorkspaceLoginSettings = Partial<Omit<WorkspaceLoginSettings, 'templates' | 'access_job'>> & {
   templates?: EmailTemplateUpdate[];
+  /** With a stricter app_access: give every current user access first, then switch (in the background) */
+  give_current_users_access?: boolean;
 };
 
 export type UpdateBaseLoginSettings = Partial<BaseLoginSettings>;
@@ -259,6 +289,15 @@ export interface AppUser {
   created_at?: string;
   /** Roles on this base, when base_id was sent */
   roles?: string[];
+  /** Whether the user may use this base's app, when base_id was sent */
+  has_access?: boolean;
+}
+
+/** An app (base) of the workspace and whether the user may use it */
+export interface AppUserApp {
+  base_id: string;
+  title: string;
+  access: boolean;
 }
 
 export interface AppUserPage {
@@ -287,6 +326,10 @@ export interface AppUserDetail extends AppUser {
   sessions: AppUserSession[];
   /** The newest email to this user; missing when there is none or it is too old */
   last_email?: AppUserEmail;
+  /** Every app of the workspace whose API is on, and the user's access to it */
+  apps: AppUserApp[];
+  /** The workspace's App access setting: with every_app, access doesn't limit anyone */
+  app_access: AppAccess;
 }
 
 export interface AppUserQuery {
@@ -346,6 +389,8 @@ export interface AccessTestResult {
   action: 'read' | 'write';
   decided_by?: AccessRule;
   via_anonymous: boolean;
+  /** Refused because the user may not use this app (App access), whatever the rules say */
+  no_app_access?: boolean;
   would_allow: AccessRule[];
   reason?: string;
   sample?: Record<string, unknown>[];
