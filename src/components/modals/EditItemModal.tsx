@@ -232,8 +232,9 @@ export const EditItemModal: React.FC<EditItemModalProps> = ({
         if (image instanceof File) {
           saveData.image = image;
         }
-        // If image is null but initialImage was set, user explicitly removed it
-        else if (image === null && initialImage) {
+        // No new file: the image is only removed when the user cleared the preview (the X button). "image" is also
+        // null when the user did not touch the picture at all, so it cannot tell the two apart.
+        else if (imagePreview === null && getSafeImageSrc(initialImage)) {
           saveData.removeImage = true;
         }
       }

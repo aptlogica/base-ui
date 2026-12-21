@@ -66,7 +66,7 @@ export function renderDateTimeConfigStep(props: any) {
             <DateFormatSelect label="Date format" value={dateFormat} onChange={setDateFormat} />
             <div>
               <button
-                className="flex flex-col items-center gap-2 text-primary-brand text-sm font-medium hover:text-(--color-brand-800) mb-2 gap-y-2"
+                className="flex items-center gap-2 text-primary-brand text-sm font-medium hover:text-(--color-brand-800) mb-2"
                 onClick={() => setShowDateDefault((v: boolean) => !v)}
               >
                 <Plus className="w-5 h-5" />
@@ -88,7 +88,7 @@ export function renderDateTimeConfigStep(props: any) {
             setShowDescription,
             description,
             setDescription,
-            buttonClassName: 'flex flex-col items-center gap-2 text-primary-brand text-sm font-medium hover:text-(--color-brand-800) my-3 gap-y-2',
+            buttonClassName: 'flex items-center gap-2 text-primary-brand text-sm font-medium hover:text-(--color-brand-800) my-3',
             wrapperClassName: 'relative',
           })}
         </>
@@ -96,7 +96,7 @@ export function renderDateTimeConfigStep(props: any) {
     case 'year':
       return (
         <>
-          <button className="flex flex-col items-center gap-2 text-primary-brand text-sm font-medium hover:text-(--color-brand-800) mb-3 gap-y-2" onClick={() => setShowYearDefault((v: boolean) => !v)}>
+          <button className="flex items-center gap-2 text-primary-brand text-sm font-medium hover:text-(--color-brand-800) mb-3" onClick={() => setShowYearDefault((v: boolean) => !v)}>
             <Plus className="w-5 h-5" />
             Set default value
           </button>
@@ -112,7 +112,7 @@ export function renderDateTimeConfigStep(props: any) {
             setShowDescription,
             description,
             setDescription,
-            buttonClassName: 'flex flex-col items-center gap-2 text-primary-brand text-sm font-medium hover:text-(--color-brand-800) my-3 gap-y-2',
+            buttonClassName: 'flex items-center gap-2 text-primary-brand text-sm font-medium hover:text-(--color-brand-800) my-3',
             wrapperClassName: 'relative',
           })}
         </>
@@ -145,7 +145,7 @@ export function renderDateTimeConfigStep(props: any) {
 
             <div>
               <button
-                className="flex flex-col items-center gap-2 text-primary-brand text-sm font-medium hover:text-(--color-brand-800) mb-3 gap-y-2"
+                className="flex items-center gap-2 text-primary-brand text-sm font-medium hover:text-(--color-brand-800) mb-3"
                 onClick={() => setShowTimeDefault((v: boolean) => !v)}
               >
                 <Plus className="w-5 h-5" />
@@ -171,7 +171,7 @@ export function renderDateTimeConfigStep(props: any) {
             setShowDescription,
             description,
             setDescription,
-            buttonClassName: 'flex flex-col items-center gap-2 text-primary-brand text-sm font-medium hover:text-(--color-brand-800) my-3 gap-y-2',
+            buttonClassName: 'flex items-center gap-2 text-primary-brand text-sm font-medium hover:text-(--color-brand-800) my-3',
             wrapperClassName: 'relative',
             clearButtonClassName: 'absolute right-2 top-0 text-gray-400 hover:text-red-500 text-sm',
           })}

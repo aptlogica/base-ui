@@ -68,6 +68,14 @@ export const DateRangePicker: React.FC<DateRangePickerProps> = ({
     onOutsideClick: closePicker,
   });
 
+  // The panel is wide and lined up by its right edge with the field, so near the left of the page it could run over the
+  // sidebar: it stops at the left edge of the page content (the <main> area). The field is often drawn in a portal (the
+  // filter menu), outside <main>, so the area is looked up in the page, not above the field.
+  const leftLimit = (): number => {
+    const main = document.querySelector('main');
+    return main ? main.getBoundingClientRect().left + 8 : 0;
+  };
+
   const openPicker = () => {
     if (disabled) return;
     setDraftFrom(value.from || '');
@@ -91,10 +99,7 @@ export const DateRangePicker: React.FC<DateRangePickerProps> = ({
   };
 
   const handleDayClick = (iso: string) => {
-    if (!draftFrom || draftTo) {
-      setDraftFrom(iso);
-      setDraftTo('');
-    } else if (iso < draftFrom) {
+    if (!draftFrom || draftTo || iso < draftFrom) {
       setDraftFrom(iso);
       setDraftTo('');
     } else {
@@ -172,9 +177,12 @@ export const DateRangePicker: React.FC<DateRangePickerProps> = ({
     );
   };
 
-  const displayLabel = value.from
-    ? (value.to && value.to !== value.from ? `${formatDisplay(value.from)} – ${formatDisplay(value.to)}` : formatDisplay(value.from))
-    : placeholder;
+  let displayLabel = placeholder;
+  if (value.from) {
+    displayLabel = value.to && value.to !== value.from
+      ? `${formatDisplay(value.from)} – ${formatDisplay(value.to)}`
+      : formatDisplay(value.from);
+  }
 
   return (
     <div className="relative w-full">
@@ -201,11 +209,12 @@ export const DateRangePicker: React.FC<DateRangePickerProps> = ({
         )}
       </div>
 
-      {isOpen && position && createPortal(
-        <div
+      {isOpen && createPortal(
+        <div //NOSONAR - container only stops event propagation out of the portal
           ref={panelRef}
           className="fixed z-[9999] bg-background border border-gray-200 rounded-xl shadow-lg flex"
-          style={{ top: position.top, left: position.left }}
+          // hidden until the hook has measured the panel itself, so it never shows at a guessed place and jumps
+          style={position ? { top: position.top, left: Math.max(position.left, leftLimit()) } : { top: 0, left: 0, visibility: 'hidden' }}
           onClick={(e) => e.stopPropagation()}
           onMouseDown={(e) => e.stopPropagation()}
         >

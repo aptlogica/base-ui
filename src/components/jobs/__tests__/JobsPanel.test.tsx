@@ -144,13 +144,13 @@ describe('JobsPanel', () => {
     expect(screen.getByRole('tab', { name: 'Failed' }).textContent).toBe('Failed');
   });
 
-  it('the pills: green for the selected tab and for running, red for failed, grey for the others', () => {
+  it('the pills: green for the selected tab, running and completed, red for failed, grey for the others', () => {
     renderPanel();
     expect(screen.getByTestId('jobs-tab-count-all').className).toContain('bg-green-600');
     expect(screen.getByTestId('jobs-tab-count-running').className).toContain('bg-green-600');
     expect(screen.getByTestId('jobs-tab-count-failed').className).toContain('bg-red-600');
-    expect(screen.getByTestId('jobs-tab-count-completed').className).toContain('bg-gray-300');
-    // selecting Completed turns its pill green and All's grey
+    expect(screen.getByTestId('jobs-tab-count-completed').className).toContain('bg-green-600');
+    // selecting Completed keeps its pill green and turns All's grey
     fireEvent.click(screen.getByRole('tab', { name: 'Completed 2' }));
     expect(screen.getByTestId('jobs-tab-count-completed').className).toContain('bg-green-600');
     expect(screen.getByTestId('jobs-tab-count-all').className).toContain('bg-gray-300');

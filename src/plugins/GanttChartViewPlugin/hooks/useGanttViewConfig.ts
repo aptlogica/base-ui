@@ -11,6 +11,7 @@ import { applyFilters } from '../../../utils/filterUtils';
 import { isFormulaField } from '../../../utils/fieldUtils';
 import { GanttTask } from './useGanttData';
 import { buildPositionSignature, buildReorderedFieldConfig } from '../../../utils/viewConfigShared';
+import { useLinkFilterLabels } from '../../../hooks/useLinkFilterLabels';
 import { useViewFilterSortHandlers, type ViewFilterType } from '../../../hooks/useViewFilterSortHandlers';
 import { getRowKey } from '../../../utils/rowIdentity';
 
@@ -19,6 +20,8 @@ export type FilterType = ViewFilterType;
 interface UseGanttViewConfigOptions {
   view?: any;
   columns: any[];
+  /** Every column of the table, for the filter (the chart itself hides some, such as lookups) */
+  filterColumns?: any[];
   updateView?: any;
   tasks?: GanttTask[];
   isReadOnly?: boolean;
@@ -27,6 +30,7 @@ interface UseGanttViewConfigOptions {
 export function useGanttViewConfig({
   view,
   columns,
+  filterColumns,
   updateView,
   tasks = [],
   isReadOnly = false,
@@ -192,7 +196,7 @@ export function useGanttViewConfig({
   }, [handleSortChange]);
 
   // Handle field toggle with debounced persistence
-  const handleFieldToggle = useCallback(async (fieldId: string) => {
+  const handleFieldToggle = useCallback((fieldId: string) => {
     if (!updateView) return;
 
     setLocalFieldConfig(prevConfig => {
@@ -203,7 +207,7 @@ export function useGanttViewConfig({
         return fc;
       });
 
-      debouncedUpdateFieldConfig(updatedFieldConfig);
+      void debouncedUpdateFieldConfig(updatedFieldConfig);
 
       return updatedFieldConfig;
     });
@@ -226,6 +230,12 @@ export function useGanttViewConfig({
     });
   }, [updateView, view]);
 
+  // the text of the linked rows, for the filters that use a link field
+  const linkFilterLabels = useLinkFilterLabels(
+    filterColumns ?? columns,
+    draftFilter ? [...filters, draftFilter] : filters
+  );
+
   // Apply filters to tasks
   // Includes both saved filters and draft/real-time filter for preview
   const filteredTasks = useMemo(() => {
@@ -246,17 +256,18 @@ export function useGanttViewConfig({
     }));
     
     // Map columns to the format expected by applyFilters (with key property)
-    const columnsForFiltering = columns.map(col => ({
+    const columnsForFiltering = (filterColumns ?? columns).map(col => ({
       key: col.column_name,  // Use column_name as the key
       column_name: col.column_name,
       title: col.title,
       type: col.uidt,
       uidt: col.uidt,
-      id: col.id
+      id: col.id,
+      config: col.meta
     }));
     
     // Apply filters using the standard filter utility (includes both saved and draft)
-    const filteredRecords = applyFilters(records, allFilters, columnsForFiltering);
+    const filteredRecords = applyFilters(records, allFilters, columnsForFiltering, linkFilterLabels);
     
     // Create a Set for O(1) lookups instead of O(n) some() calls
     const filteredRecordIds = new Set(
@@ -269,7 +280,7 @@ export function useGanttViewConfig({
     );
     
     return filtered;
-  }, [tasks, filters, draftFilter, columns]);
+  }, [tasks, filters, draftFilter, columns, filterColumns, linkFilterLabels]);
 
   // Create sorted tasks list for sidebar only (don't affect the chart)
   const sortedTasksForSidebar = useMemo(() => {

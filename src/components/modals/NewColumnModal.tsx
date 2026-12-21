@@ -1474,7 +1474,7 @@ export function NewColumnModal({ isOpen, onClose, onSave, initialValues, fields 
       className={`${modalAnchorClass} z-50 transition-all duration-300 ease-in-out ${isOpen ? 'opacity-100 scale-100 translate-y-0' : 'opacity-0 scale-95 translate-y-2 pointer-events-none'
         }`}
     >
-      <div className={`relative bg-(--color-alpha-white) min-h-[400px] max-h-[max(70vh,400px)] ${modalWidthClass}  shadow-lg shadow-gray-300 border rounded-xl p-3.5 flex flex-col overflow-hidden`} >
+      <div className={`relative bg-(--color-alpha-white) ${step === 1 ? "min-h-[400px]" : "min-h-[300px]"} max-h-[max(70vh,400px)] ${modalWidthClass}  shadow-lg shadow-gray-300 border rounded-xl p-3.5 flex flex-col overflow-hidden`} >
         <div className="flex items-center mb-4">
           <span className="text-lg font-semibold text-gray-900 flex-1">
             {initialValues ? 'Edit Field' : 'New Field'}

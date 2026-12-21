@@ -130,7 +130,7 @@ export function renderUuidConfigStep(props: any) {
         setShowDescription,
         description,
         setDescription,
-        buttonClassName: 'flex flex-col items-center gap-2 text-primary-brand text-sm font-medium hover:text-(--color-brand-800) mb-3 gap-y-2',
+        buttonClassName: 'flex items-center gap-2 text-primary-brand text-sm font-medium hover:text-(--color-brand-800) mb-3',
         wrapperClassName: 'relative',
       })}
     </>

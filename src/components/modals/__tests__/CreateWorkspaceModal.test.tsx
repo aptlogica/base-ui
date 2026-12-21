@@ -59,7 +59,7 @@ vi.mock('../../../utils/nameValidation', () => ({
       return { isValid: false, error: 'Workspace name must be at least 3 characters' };
     }
     if (trimmedName.length > 50) {
-      return { isValid: false, error: 'Workspace name must be less than 50 characters' };
+      return { isValid: false, error: 'Workspace name must be 50 characters or fewer' };
     }
     const isDuplicate = existingWorkspaces?.some(
       (ws: any) => ws.id !== currentItemId && 
@@ -278,7 +278,7 @@ describe('CreateWorkspaceModal', () => {
       fireEvent.change(input, { target: { value: 'A'.repeat(51) } });
 
       await waitFor(() => {
-        expect(screen.getByText(/less than 50 characters/i)).toBeInTheDocument();
+        expect(screen.getByText(/50 characters or fewer/i)).toBeInTheDocument();
       });
     });
   });

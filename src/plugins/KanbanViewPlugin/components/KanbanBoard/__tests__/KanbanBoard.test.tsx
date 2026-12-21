@@ -12,6 +12,7 @@ let lastCreateRecordProps: any = null;
 let lastEditRecordProps: any = null;
 const mockToastError = vi.fn();
 
+import { useLinkFilterLabels } from '../../../../../hooks/useLinkFilterLabels';
 vi.mock('../../../../../hooks/useBaseAccess', () => ({
   useBaseAccess: mockUseBaseAccess,
 }));
@@ -194,6 +195,9 @@ const setupDefaultMocks = () => {
     handleStackDragStart: vi.fn(),
   });
 };
+
+// the link names need a query client; these tests do not filter on links
+vi.mock('../../../../../hooks/useLinkFilterLabels', () => ({ useLinkFilterLabels: vi.fn(() => ({})) }));
 
 describe('KanbanBoard', () => {
   beforeEach(() => {
@@ -621,6 +625,49 @@ describe('KanbanBoard', () => {
 
     expect(screen.getByTestId('edit-record-modal')).toBeInTheDocument();
     expect(screen.getByTestId('delete-confirm-modal')).toBeInTheDocument();
+  });
+
+  const kanbanConfig = (extra: Record<string, unknown> = {}) => ({
+    searchTerm: '',
+    selectedSearchField: null,
+    filters: [],
+    sorts: [],
+    draftFilter: null,
+    localFieldConfig: {},
+    handleSearch: vi.fn(),
+    handleAddFilter: vi.fn(),
+    handleRemoveFilter: vi.fn(),
+    handleUpdateFilter: vi.fn(),
+    handleSortChange: vi.fn(),
+    handleFieldToggle: vi.fn(),
+    ...extra,
+  });
+
+  it('gives the link labels the saved filters and the draft filter', () => {
+    const saved = { column: 'title', operator: 'contains', value: 'a' };
+    const draft = { column: 'title', operator: 'contains', value: 'b' };
+    mockUseKanbanViewConfig.mockReturnValue(kanbanConfig({ filters: [saved], draftFilter: draft }));
+    render(
+      <ToastProvider>
+        <KanbanBoard tableData={baseTableData as any} onRefresh={vi.fn()} />
+      </ToastProvider>
+    );
+    expect(vi.mocked(useLinkFilterLabels).mock.calls.at(-1)?.[1]).toEqual([saved, draft]);
+  });
+
+  it('lets the filter use every field of the table, also one the board does not show', () => {
+    mockUseKanbanViewConfig.mockReturnValue(kanbanConfig());
+    const withAll = {
+      ...baseTableData,
+      allColumns: [...baseTableData.columns, { id: 'col-9', title: 'Owner', column_name: 'owner', uidt: 'links', meta: {} }],
+    };
+    render(
+      <ToastProvider>
+        <KanbanBoard tableData={withAll as any} onRefresh={vi.fn()} />
+      </ToastProvider>
+    );
+    const columns = vi.mocked(useLinkFilterLabels).mock.calls.at(-1)?.[0] as any[];
+    expect(columns.some(c => String(c.id) === 'col-9')).toBe(true);
   });
 
   it('calls handleSearch when using the search control', () => {

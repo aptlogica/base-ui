@@ -16,7 +16,7 @@ import { ImportCleanupOptions } from './importer/ImportCleanupOptions';
 import type { ImportCleanupOptionsState } from './importer/ImportCleanupOptions';
 import { buildImportPreview, buildInitialMappings } from './importer/importPreviewBuilder';
 import { buildImportPayload } from './importer/importPayload';
-import { formatFileSizeKb } from './importer/importFileSize';
+import { formatFileSizeKb, IMPORT_MAX_BYTES } from './importer/importFileSize';
 import { useImportData } from '../../hooks/useApi';
 import { useLocation, useNavigate } from 'react-router-dom';
 
@@ -39,37 +39,37 @@ const IMPORT_CONFIG = {
     label: 'CSV',
     accept: '.csv',
     mimeTypes: ['text/csv', 'application/csv'],
-    maxSize: 2 * 1024 * 1024, // 2MB
+    maxSize: IMPORT_MAX_BYTES, // 25MB
   },
   excel: {
     label: 'Excel',
     accept: '.xlsx,.xls',
     mimeTypes: ['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'application/vnd.ms-excel'],
-    maxSize: 2 * 1024 * 1024, // 2MB
+    maxSize: IMPORT_MAX_BYTES, // 25MB
   },
   sql: {
     label: 'SQL',
     accept: '.sql',
     mimeTypes: ['application/sql', 'text/sql'],
-    maxSize: 2 * 1024 * 1024, // 2MB
+    maxSize: IMPORT_MAX_BYTES, // 25MB
   },
   json: {
     label: 'JSON',
     accept: '.json',
     mimeTypes: ['application/json'],
-    maxSize: 2 * 1024 * 1024, // 2MB
+    maxSize: IMPORT_MAX_BYTES, // 25MB
   },
   airtable: {
     label: 'Airtable',
     accept: '.csv,.json',
     mimeTypes: ['text/csv', 'application/json'],
-    maxSize: 2 * 1024 * 1024, // 2MB
+    maxSize: IMPORT_MAX_BYTES, // 25MB
   },
   nocodb: {
     label: 'NocoDB',
     accept: '.csv,.json',
     mimeTypes: ['text/csv', 'application/json'],
-    maxSize: 2 * 1024 * 1024, // 2MB
+    maxSize: IMPORT_MAX_BYTES, // 25MB
   },
 };
 
@@ -397,6 +397,8 @@ export const ImportModal: React.FC<ImportModalProps> = ({
   const reviewing = uiStep === 'review';
   let dialogSizeClass = 'max-w-[94vw]';
   if (compact) dialogSizeClass = CSV_DIALOG_SIZE;
+  // picking a file: one fixed width, so a long file name is cut with "..." and never widens the dialog
+  else if (uiStep === 'select') dialogSizeClass = 'w-[94vw] max-w-[760px]';
   else if (reviewing) dialogSizeClass = 'w-[94vw] max-w-[1500px] h-[90vh]';
   let headerTitle = `Import ${config.label}`;
   let headerSubtitle = `Upload your ${config.label} file to create a new table`;
@@ -520,13 +522,13 @@ export const ImportModal: React.FC<ImportModalProps> = ({
             ) : (
               <>
                 {/* File Upload Area */}
-                <div className="flex flex-col gap-y-1">
+                <div className="flex flex-col gap-y-1 w-full min-w-0">
                   <label htmlFor="file-upload-input" className="block text-sm font-medium text-primary mb-1">
                     Select File <span className="text-brand-600">*</span>
                   </label>
                   <div //NOSONAR
                     id="file-upload-input"
-                    className={`border-2 border-dashed rounded-xl p-8 ${compact ? 'min-h-[200px]' : 'min-w-[40vw] min-h-[40vh]'} flex items-center justify-center text-center transition-colors cursor-pointer ${fileUploadStateClass}`}
+                    className={`border-2 border-dashed rounded-xl p-8 w-full min-w-0 overflow-hidden ${compact ? 'min-h-[200px]' : 'min-h-[40vh]'} flex items-center justify-center text-center transition-colors cursor-pointer ${fileUploadStateClass}`}
                     onDrop={handleDrop}
                     onDragOver={handleDragOver}
                     onDragLeave={handleDragLeave}
@@ -549,12 +551,12 @@ export const ImportModal: React.FC<ImportModalProps> = ({
                       className="hidden"
                     />
                     {selectedFile ? (
-                      <div className="flex flex-col items-center gap-3">
+                      <div className="flex flex-col items-center gap-3 w-full min-w-0">
                         <div className="w-16 h-16 bg-green-100 rounded-xl flex items-center justify-center">
                           <FileText size={22} className="text-green-600" />
                         </div>
-                        <div className="flex flex-col gap-y-1">
-                          <div className="text-sm font-semibold text-primary">{selectedFile.name}</div>
+                        <div className="flex flex-col gap-y-1 w-full max-w-full min-w-0 px-4">
+                          <div className="text-sm font-semibold text-primary truncate w-full" title={selectedFile.name}>{selectedFile.name}</div>
                           <div className="text-xs text-secondary">{formatFileSizeKb(selectedFile.size)}</div>
                         </div>
                         <button

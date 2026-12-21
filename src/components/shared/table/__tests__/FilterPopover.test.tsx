@@ -3,6 +3,7 @@ import { render, screen, fireEvent, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { FilterPopover } from '../FilterPopover';
 import * as filterUtils from '../../../../utils/filterUtils';
+import * as constants from '../../../../types/constants';
 
 const mockPosition = { top: 100, left: 200 };
 
@@ -59,6 +60,25 @@ vi.mock('../../../common/Fields', () => ({
   ),
 }));
 
+vi.mock('../LinkFilterValue', () => ({
+  LinkFilterValue: (props: { value: string; onChange: (v: string) => void; linkedTableId?: string; displayColumnId?: string; requireDisplayColumn?: boolean }) => (
+    <button
+      type="button"
+      data-testid="mock-link-value"
+      data-table={props.linkedTableId ?? ''}
+      data-display={props.displayColumnId ?? ''}
+      data-require={String(props.requireDisplayColumn)}
+      onClick={() => props.onChange('["Acme"]')}
+    >
+      {props.value || 'mock-link-value'}
+    </button>
+  ),
+}));
+
+vi.mock('../../../../hooks/useLookupFilterColumns', () => ({
+  useLookupFilterColumns: (columns: unknown[]) => columns,
+}));
+
 vi.mock('../../../../hooks/useApi', () => ({
   useGetTenantUsers: vi.fn(() => ({
     data: [
@@ -94,6 +114,7 @@ vi.mock('../../../../utils/filterUtils', () => ({
 
 vi.mock('../../../../types/constants', () => ({
   fieldsToExcludeInFilter: [],
+  fieldsToExcludeInViewFilter: [],
 }));
 
 const defaultColumns = [
@@ -294,7 +315,7 @@ describe('FilterPopover', () => {
   });
 
   describe('Column availability controls', () => {
-    it('disables Add filter button when no unused columns remain', async () => {
+    it('keeps Add filter button enabled when no unused columns remain (OR can reuse fields)', async () => {
       render(
         <FilterPopover
           columns={[defaultColumns[0]]}
@@ -306,7 +327,27 @@ describe('FilterPopover', () => {
       );
       await userEvent.click(screen.getByRole('button', { name: /Filter/i }));
       const addButton = screen.getByRole('button', { name: /Add filter/i });
-      expect(addButton).toBeDisabled();
+      expect(addButton).toBeEnabled();
+    });
+
+    it('shows already used columns in new filter dropdown when logic is OR', async () => {
+      render(
+        <FilterPopover
+          columns={defaultColumns}
+          filters={[{ column: 'name', operator: 'is equal', value: 'x', logic: 'AND' }]}
+          onAddFilter={mockOnAddFilter}
+          onRemoveFilter={mockOnRemoveFilter}
+          onUpdateFilter={mockOnUpdateFilter}
+        />
+      );
+      await userEvent.click(screen.getByRole('button', { name: /Filter/i }));
+      await userEvent.click(screen.getByRole('button', { name: /Add filter/i }));
+      await userEvent.click(screen.getByRole('button', { name: /^AND/ }));
+      await userEvent.click(screen.getByRole('button', { name: 'OR' }));
+      await userEvent.click(screen.getByRole('button', { name: /Select field/i }));
+      const dropdownScope = within(screen.getByTestId('filter-new-field-options'));
+      expect(dropdownScope.getByText('Name')).toBeInTheDocument();
+      expect(dropdownScope.getByText('Count')).toBeInTheDocument();
     });
 
     it('hides already used columns in new filter dropdown', async () => {
@@ -448,6 +489,73 @@ describe('FilterPopover', () => {
 
       await userEvent.click(screen.getByRole('button', { name: /Filter/i }));
       expect(screen.queryByRole('button', { name: /^is equal$/i })).not.toBeInTheDocument();
+    });
+
+    it('renders the link picker for a link filter and updates the names of the existing condition', async () => {
+      vi.mocked(filterUtils.operatorRequiresValue).mockReturnValue(true);
+      render(
+        <FilterPopover
+          columns={[
+            { id: 'col-owner', title: 'Owner', column_name: 'owner', uidt: 'links', config: { relation: { with: 'tbl-users' }, display_column_id: 'c-name' } },
+          ]}
+          filters={[{ column: 'owner', operator: 'contains any of', value: '', logic: 'AND' }]}
+          onAddFilter={mockOnAddFilter}
+          onRemoveFilter={mockOnRemoveFilter}
+          onUpdateFilter={mockOnUpdateFilter}
+        />
+      );
+
+      await userEvent.click(screen.getByRole('button', { name: /Filter/i }));
+      const picker = screen.getByTestId('mock-link-value');
+      // a view compares what its cells show, so it does not need a display column
+      expect(picker.dataset.table).toBe('tbl-users');
+      expect(picker.dataset.display).toBe('c-name');
+      expect(picker.dataset.require).toBe('false');
+      await userEvent.click(picker);
+      expect(mockOnUpdateFilter).toHaveBeenCalledWith(0, { value: '["Acme"]' });
+    });
+
+    it('passes no table to the link picker when the link has none', async () => {
+      vi.mocked(filterUtils.operatorRequiresValue).mockReturnValue(true);
+      render(
+        <FilterPopover
+          columns={[{ id: 'col-owner', title: 'Owner', column_name: 'owner', uidt: 'links', config: null }]}
+          filters={[{ column: 'owner', operator: 'contains any of', value: '', logic: 'AND' }]}
+          onAddFilter={mockOnAddFilter}
+          onRemoveFilter={mockOnRemoveFilter}
+          onUpdateFilter={mockOnUpdateFilter}
+        />
+      );
+      await userEvent.click(screen.getByRole('button', { name: /Filter/i }));
+      expect(screen.getByTestId('mock-link-value').dataset.table).toBe('');
+    });
+
+    it('shows no value control for a link filter that needs no value', async () => {
+      vi.mocked(filterUtils.operatorRequiresValue).mockReturnValue(false);
+      render(
+        <FilterPopover
+          columns={[{ id: 'col-owner', title: 'Owner', column_name: 'owner', uidt: 'links', config: {} }]}
+          filters={[{ column: 'owner', operator: 'is empty', value: '', logic: 'AND' }]}
+          onAddFilter={mockOnAddFilter}
+          onRemoveFilter={mockOnRemoveFilter}
+          onUpdateFilter={mockOnUpdateFilter}
+        />
+      );
+      await userEvent.click(screen.getByRole('button', { name: /Filter/i }));
+      expect(screen.queryByTestId('mock-link-value')).toBeNull();
+    });
+
+    it('offers link and lookup fields in every view', async () => {
+      render(
+        <FilterPopover
+          columns={defaultColumns}
+          filters={[]}
+          onAddFilter={mockOnAddFilter}
+          onRemoveFilter={mockOnRemoveFilter}
+          onUpdateFilter={mockOnUpdateFilter}
+        />
+      );
+      expect(vi.mocked(filterUtils.getVisibleColumns)).toHaveBeenLastCalledWith(defaultColumns, constants.fieldsToExcludeInViewFilter);
     });
 
     it('renders duration input and updates existing duration value', async () => {
@@ -646,6 +754,40 @@ describe('FilterPopover', () => {
         value: '',
         logic: 'AND',
       });
+    });
+
+    it('keeps the type of a lookup field on the filter it adds', async () => {
+      render(
+        <FilterPopover
+          columns={[{ id: 'col-l', title: 'Lk', column_name: 'lk', uidt: 'percent', lookupType: 'percent', config: {} }]}
+          filters={[]}
+          onAddFilter={mockOnAddFilter}
+          onRemoveFilter={mockOnRemoveFilter}
+          onUpdateFilter={mockOnUpdateFilter}
+        />
+      );
+
+      await userEvent.click(screen.getByRole('button', { name: /Filter/i }));
+      await userEvent.click(screen.getByRole('button', { name: /Select field/i }));
+      await userEvent.click(within(screen.getByTestId('filter-new-field-options')).getByText('Lk'));
+      await userEvent.click(document.querySelector('button[title="Apply filter"]') as HTMLButtonElement);
+
+      expect(mockOnAddFilter).toHaveBeenCalledWith(expect.objectContaining({ column: 'lk', lookupType: 'percent' }));
+    });
+
+    it('disables the value input until a field is chosen', async () => {
+      render(
+        <FilterPopover
+          columns={defaultColumns}
+          filters={[]}
+          onAddFilter={mockOnAddFilter}
+          onRemoveFilter={mockOnRemoveFilter}
+          onUpdateFilter={mockOnUpdateFilter}
+        />
+      );
+      await userEvent.click(screen.getByRole('button', { name: /Filter/i }));
+      const input = screen.queryByPlaceholderText('Enter a value');
+      if (input) expect(input).toBeDisabled();
     });
   });
 });

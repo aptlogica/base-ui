@@ -35,7 +35,7 @@ const FORMAT_TEXT: Record<ExportFormat, { dialog: string; ext: string; button: s
 
 const ATTACHMENT_HINT: Record<ExportFormat, string> = {
   csv: 'Saves files in attachments/.',
-  xlsx: 'Saves files in attachments/ and downloads a .xlsx.zip. Without it you get a plain .xlsx.',
+  xlsx: 'Saves files in attachments/ inside the downloaded .xlsx.zip.',
   json: 'Saves files in attachments/.',
   sbase: 'Includes files and the base cover.',
 };
@@ -85,6 +85,11 @@ export const ExportSbaseModal: React.FC<ExportSbaseModalProps> = ({ isOpen, base
   const [includeAttachments, setIncludeAttachments] = useState(true);
   const [includeAutomations, setIncludeAutomations] = useState(true);
   const [includeSystemColumns, setIncludeSystemColumns] = useState(false);
+  const advancedOptions = isFlat
+    ? [includeData, includeAttachments]
+    : [includeData, includeAttachments, includeAutomations, includeData && includeSystemColumns];
+  const advancedTotal = advancedOptions.length;
+  const advancedSelected = advancedOptions.filter(Boolean).length;
   // The row filter of each table (by table id), and the table whose filter is open
   const [filters, setFilters] = useState<Record<string, ExportFilterCondition[]>>({});
   const [openFilterId, setOpenFilterId] = useState<string | null>(null);
@@ -351,7 +356,10 @@ export const ExportSbaseModal: React.FC<ExportSbaseModalProps> = ({ isOpen, base
           )}
 
           <div className="flex flex-col gap-y-2.5">
-            <h3 className="text-sm font-medium text-gray-800">Advanced Settings</h3>
+            <h3 className="text-sm font-medium text-gray-800">
+              Advanced Settings{' '}
+              <span className="text-gray-500 text-[12px] font-normal">({advancedSelected} of {advancedTotal} options selected)</span>
+            </h3>
             <label className="flex items-center gap-2 text-sm text-gray-700 cursor-pointer select-none">
               <input type="checkbox" checked={includeData} onChange={(e) => setIncludeData(e.target.checked)} />
               Export table data<InfoTip label="data" text={isFlat ? 'Include all data rows. Turn off to export headers only.' : 'Include all records. Turn off to export empty tables.'} />
