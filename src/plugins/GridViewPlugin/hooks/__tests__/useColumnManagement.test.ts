@@ -410,9 +410,71 @@ describe('useColumnManagement', () => {
       });
       expect(setViewConfigState).toHaveBeenCalledWith({
         columnWidths: {},
+        filters: [],
+        sorts: [],
+        groupBy: [],
       });
       expect(updateViewConfigBackend).toHaveBeenCalled();
       expect(props.toast.success).toHaveBeenCalled();
+    });
+
+    it('should remove filters, sorts and groups of the deleted column', async () => {
+      const deleteColumn = { mutateAsync: vi.fn().mockResolvedValue({}) };
+      const updateViewConfigBackend = vi.fn().mockResolvedValue({});
+      const setViewConfigState = vi.fn();
+      const props = {
+        ...defaultProps,
+        actions: { ...defaultProps.actions, deleteColumn },
+        viewConfigState: {
+          columnWidths: {},
+          filters: [
+            { column: 'col-1', operator: 'is equal', value: '6' },
+            { column: 'other', operator: 'is equal', value: '1' },
+          ],
+          sorts: [{ column: 'col-1', direction: 'asc' }],
+          groupBy: [{ column: 'other', direction: 'asc' }],
+        },
+        setViewConfigState,
+        updateViewConfigBackend,
+      };
+      const { result } = renderHook(() => useColumnManagement(props));
+
+      await act(async () => {
+        await result.current.handleDeleteColumn('col-1');
+      });
+      await act(async () => {
+        await result.current.handleConfirmDeleteColumn();
+      });
+
+      const saved = updateViewConfigBackend.mock.calls[0][0];
+      expect(saved.filters).toEqual([{ column: 'other', operator: 'is equal', value: '1' }]);
+      expect(saved.sorts).toEqual([]);
+      expect(saved.groupBy).toEqual([{ column: 'other', direction: 'asc' }]);
+    });
+
+    it('cleans a view config that has no widths, sorts or groups, and keeps an empty filter entry', async () => {
+      const deleteColumn = { mutateAsync: vi.fn().mockResolvedValue({}) };
+      const updateViewConfigBackend = vi.fn().mockResolvedValue({});
+      const setViewConfigState = vi.fn();
+      const props = {
+        ...defaultProps,
+        actions: { ...defaultProps.actions, deleteColumn },
+        // no columnWidths, sorts or groupBy saved yet; a filter entry that is empty is not the deleted column
+        viewConfigState: { filters: [null, { column: 'col-1', operator: 'is equal', value: '6' }] },
+        setViewConfigState,
+        updateViewConfigBackend,
+      };
+      const { result } = renderHook(() => useColumnManagement(props as any));
+
+      await act(async () => {
+        await result.current.handleDeleteColumn('col-1');
+      });
+      await act(async () => {
+        await result.current.handleConfirmDeleteColumn();
+      });
+
+      expect(setViewConfigState).toHaveBeenCalledWith({ columnWidths: {}, filters: [null], sorts: [], groupBy: [] });
+      expect(updateViewConfigBackend).toHaveBeenCalled();
     });
   });
 
