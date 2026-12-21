@@ -172,6 +172,14 @@ export interface WorkspaceLoginSettings {
   app_access: AppAccess;
   /** The last "give current users access" run, while one is known */
   access_job?: AppAccessJob;
+  /**
+   * Settings moved from each base. Once saved here (shared_saved) they apply to every base; until then each base
+   * keeps its own and these are what the workspace proposes.
+   */
+  allowed_origins: string[];
+  default_roles: string[];
+  anonymous_for_signed_in: boolean;
+  shared_saved: boolean;
 }
 
 /** every_app: every user of the workspace; with_role: users with a role in the app; chosen: users given access */
@@ -217,7 +225,7 @@ export interface EmailTemplateUpdate {
   reset?: boolean;
 }
 
-export type UpdateWorkspaceLoginSettings = Partial<Omit<WorkspaceLoginSettings, 'templates' | 'access_job'>> & {
+export type UpdateWorkspaceLoginSettings = Partial<Omit<WorkspaceLoginSettings, 'templates' | 'access_job' | 'shared_saved'>> & {
   templates?: EmailTemplateUpdate[];
   /** With a stricter app_access: give every current user access first, then switch (in the background) */
   give_current_users_access?: boolean;
@@ -298,6 +306,22 @@ export interface AppUserApp {
   base_id: string;
   title: string;
   access: boolean;
+  /** The user's custom roles in this app */
+  roles: string[];
+}
+
+/** What a user can do in one app (base), from the rules of the roles they hold there */
+export interface AppUserBaseSummary {
+  base_id: string;
+  title: string;
+  /** App access lets them use the app */
+  access: boolean;
+  roles: string[];
+  /** Tables they may read and write, and read only */
+  read_write: number;
+  read_only: number;
+  /** Some of it is their own rows only */
+  own: boolean;
 }
 
 export interface AppUserPage {
@@ -346,7 +370,9 @@ export interface CreateAppUserRequest {
   attributes?: Record<string, string[]>;
   password?: string;
   invite: boolean;
-  base_id: string;
+  /** One base: roles there and access to it. Left out: roles in every app, access to the apps in base_ids */
+  base_id?: string;
+  base_ids?: string[];
   roles: string[];
 }
 
@@ -466,3 +492,54 @@ export interface StorageSettings {
 }
 
 export type UpdateStorageRequest = Partial<Omit<StorageSettings, 'folders'>>;
+
+// ---- Workspace Developer ----
+
+/** A base of the workspace: its API and its app login */
+export interface WorkspaceBase {
+  base_id: string;
+  title: string;
+  api_on: boolean;
+  /** on, off, enabling or failed */
+  app_login: AppAuthState | string;
+}
+
+/** The workspace Developer: app login of the workspace and each base */
+export interface WorkspaceAppAuth {
+  workspace_id: string;
+  workspace_title: string;
+  /** The server has a login service */
+  configured: boolean;
+  state: AppAuthState | string;
+  realm_id?: string;
+  last_error?: string;
+  bases: WorkspaceBase[];
+}
+
+/** Names a base */
+export interface RoleBase {
+  base_id: string;
+  title: string;
+}
+
+/** A role of the workspace's app users. missing: apps that don't have it yet; Sync adds it there */
+export interface WorkspaceRole {
+  name: string;
+  description?: string;
+  default: boolean;
+  missing: RoleBase[];
+}
+
+/** The workspace's one list of roles, and the apps that hold a copy */
+export interface WorkspaceRoles {
+  roles: WorkspaceRole[];
+  apps: RoleBase[];
+  /** Apps whose roles could not be read just now */
+  unreachable: RoleBase[];
+}
+
+export interface WorkspaceUserRolesRequest {
+  roles: string[];
+  /** Empty: every app of the workspace */
+  base_ids?: string[];
+}

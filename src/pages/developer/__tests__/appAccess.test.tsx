@@ -20,7 +20,12 @@ vi.mock('../../../hooks/useDeveloper', () => {
     useAppUsers: () => ({ data: { items: [user], page: 1, page_size: 20, has_more: false } }),
     useAppUser: () => ({ data: user }),
     useAppRules: () => ({ data: { roles: [] } }),
-    useAppUserMutations: () => ({ action: idle, roles: idle, apps: { mutate: setApps, isPending: false }, create: idle, update: idle, remove: idle }),
+    useAppUserMutations: () => ({ action: idle, roles: idle, workspaceRoles: idle, apps: { mutate: setApps, isPending: false }, create: idle, update: idle, remove: idle }),
+    useWorkspaceLoginSettings: () => ({ data: undefined }),
+    useSaveWorkspaceLoginSettings: () => ({ mutate: vi.fn(), isPending: false }),
+    useWorkspaceRoles: () => ({ data: undefined }),
+    useWorkspaceAppAuth: () => ({ data: undefined }),
+    useUserSummary: () => ({ data: undefined }),
     useLoginSettings: () => ({ data: { workspace: { app_access: appAccess }, base: { default_roles: [] } } }),
   };
 });
@@ -74,9 +79,12 @@ describe('App access setting', () => {
     expect(change.mock.calls[0][0]).toEqual({ value: 'every_app', giveCurrentUsersAccess: false });
   });
 
-  it('keeps "only apps with a role" off until workspace roles exist', () => {
+  it('offers "only apps with a role" now that roles are the workspace\'s', () => {
     card();
-    expect(screen.getByRole('radio', { name: /Only apps where the user has a role/ })).toBeDisabled();
+    const withRole = screen.getByRole('radio', { name: /Only apps where the user has a role/ });
+    expect(withRole).toBeEnabled();
+    fireEvent.click(withRole);
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
   });
 
   it('shows a running job and locks the choice', () => {
@@ -105,8 +113,8 @@ describe('App users: apps', () => {
       has_access: false,
       app_access: appAccess,
       apps: [
-        { base_id: 'b1', title: 'Sales', access: false },
-        { base_id: 'b2', title: 'Support', access: true },
+        { base_id: 'b1', title: 'Sales', access: false, roles: [] },
+        { base_id: 'b2', title: 'Support', access: true, roles: [] },
       ],
       ...u,
     };

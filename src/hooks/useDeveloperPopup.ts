@@ -6,6 +6,8 @@ import { useCallback, useState } from 'react';
 import { matchPath, useLocation, useNavigate, type Location } from 'react-router-dom';
 
 export const DEVELOPER_ROUTE = '/workspace/:workspaceId/base/:baseId/developer/:screen?';
+/** The workspace's Developer: what every base shares */
+export const WORKSPACE_DEVELOPER_ROUTE = '/workspace/:workspaceId/developer/:screen?';
 
 // Signed-out pages: never shown behind the popup
 const PUBLIC_PATHS = ['/login', '/forgot-password', '/reset-password'];
@@ -16,7 +18,7 @@ const isPublicPath = (path: string) => PUBLIC_PATHS.some((p) => path === p || pa
 export const useDeveloperPopup = () => {
   const location = useLocation();
   const navigate = useNavigate();
-  const match = matchPath(DEVELOPER_ROUTE, location.pathname);
+  const match = matchPath(DEVELOPER_ROUTE, location.pathname) ?? matchPath(WORKSPACE_DEVELOPER_ROUTE, location.pathname);
   const isOpen = match !== null;
 
   const [lastPage, setLastPage] = useState<Location | null>(null);

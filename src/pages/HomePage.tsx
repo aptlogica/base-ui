@@ -5,7 +5,7 @@
   /* eslint-disable sonarjs/cognitive-complexity */
 import React, { useState, useMemo, useRef, useEffect, Suspense, lazy } from 'react';
 import { ApiEnabledBadge } from '../components/platform/ApiEnabledBadge';
-import { Plus, Import, Search, Zap, Database, ChevronDown } from 'lucide-react';
+import { Plus, Import, Search, Zap, Database, ChevronDown, Code2 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useWorkspaceBases, useCreateBase, useUpdateBase, useDeleteBase, useBaseTables, useCreateTable, useWorkspaces } from '../hooks/useApi';
 import { useNavigationStore } from '../stores/navigationStore';
@@ -101,7 +101,8 @@ const HomePage: React.FC = () => {
   const { data: workspacesData } = useWorkspaces();
   const { data: workspaceBasesData, isLoading: basesLoading } = useWorkspaceBases(selectedWorkspaceId || '');
   const toast = useToast();
-  const { canCreateBase, isBaseLevelAccess } = useWorkspaceAccess(selectedWorkspaceId || undefined);
+  const { canCreateBase, isBaseLevelAccess, isAdmin } = useWorkspaceAccess(selectedWorkspaceId || undefined);
+  const navigateTo = useNavigate();
   const createBaseMutation = useCreateBase();
   const createTableMutation = useCreateTable();
   const { navigateToFirstView } = useNavigateToBaseFirstView();
@@ -535,6 +536,17 @@ const HomePage: React.FC = () => {
       <div className="flex flex-col sm:flex-row items-start sm:items-center border-b justify-between gap-4 py-5 mb-5">
         <h2 className="text-2xl font-semibold text-primary">All Bases</h2>
         <div className="flex items-center gap-3 w-full sm:w-auto">
+          {/* The workspace's Developer: login settings, roles and app users every base shares. Owners and co-owners. */}
+          {isAdmin && selectedWorkspaceId && (
+            <button
+              type="button"
+              onClick={() => navigateTo(`/workspace/${selectedWorkspaceId}/developer`)}
+              className="flex items-center gap-2 px-3 py-2 text-sm border rounded-xl bg-background hover:border-gray-400 transition-all duration-200 whitespace-nowrap"
+            >
+              <Code2 className="w-4 h-4 text-gray-500" />
+              Developer
+            </button>
+          )}
           {/* Search Input */}
           <div className="relative flex-1 sm:flex-none w-72">
             <div className="flex items-center bg-gray-50 border rounded-xl px-3 py-2 focus-within:outline-none focus-within:ring-1 focus-within:ring-(--color-focus-ring) focus-within:border-(--color-focus-ring) outline-none transition-all">

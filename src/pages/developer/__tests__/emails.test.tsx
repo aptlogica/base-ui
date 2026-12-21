@@ -28,6 +28,10 @@ const settings: LoginSettings = {
     templates: [{ kind: 'reset_password', subject: 'Reset', body_html: '{{link}} works for {{expires_in}}', custom: false }],
     user_profile: { first_name_required: false, last_name_required: false, attributes: [] },
     app_access: 'every_app',
+    allowed_origins: [],
+    default_roles: [],
+    anonymous_for_signed_in: true,
+    shared_saved: false,
   },
   base: { redirect_urls: [], allowed_origins: [], default_roles: [], anonymous_for_signed_in: true },
 };
@@ -39,9 +43,14 @@ vi.mock('../../../hooks/useDeveloper', () => {
     useAppUsers: () => ({ data: { items: [user], page: 1, page_size: 20, has_more: false } }),
     useAppUser: () => ({ data: user }),
     useAppRules: () => ({ data: { roles: [{ name: 'authenticated', builtin: true }, { name: 'editor' }, { name: 'viewer' }] } }),
-    useAppUserMutations: () => ({ action: { mutate: action, isPending: false }, roles: idle, apps: idle, create: { mutate: create, isPending: false }, update: idle, remove: idle }),
+    useAppUserMutations: () => ({ action: { mutate: action, isPending: false }, roles: idle, workspaceRoles: idle, apps: idle, create: { mutate: create, isPending: false }, update: idle, remove: idle }),
     useAppAccessImpact: () => ({ data: undefined, isLoading: false }),
     useChangeAppAccess: () => idle,
+    useWorkspaceLoginSettings: () => ({ data: undefined }),
+    useSaveWorkspaceLoginSettings: () => ({ mutate: vi.fn(), isPending: false }),
+    useWorkspaceRoles: () => ({ data: undefined }),
+    useWorkspaceAppAuth: () => ({ data: undefined }),
+    useUserSummary: () => ({ data: undefined }),
     useLoginSettings: () => ({ data: settings }),
     useSaveLoginSettings: () => ({ mutate: save, isPending: false }),
   };
@@ -116,7 +125,11 @@ describe('App users: add with a role', () => {
 
 describe('Login settings: emails', () => {
   it('saves only the changed email settings and previews the lifetime', () => {
-    render(<LoginSettingsScreen baseId="b1" workspaceId="w1" status={status} />);
+    render(
+      <MemoryRouter>
+        <LoginSettingsScreen baseId="b1" workspaceId="w1" status={status} />
+      </MemoryRouter>,
+    );
     fireEvent.click(screen.getByText('Emails'));
     fireEvent.change(screen.getByLabelText('Reset link hours'), { target: { value: '100' } });
     fireEvent.click(screen.getByLabelText('Mark invited users as verified'));

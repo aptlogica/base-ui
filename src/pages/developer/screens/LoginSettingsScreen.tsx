@@ -3,9 +3,17 @@
 // Websites: https://www.aptlogica.com | https://www.serenibase.com
 // Support: support@aptlogica.com | support@serenibase.com
 import React, { useEffect, useMemo, useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Info, Mail, Plus, RotateCcw, Trash2, UserPen } from 'lucide-react';
 import { useToast } from '../../../components/common/Toast';
-import { useLoginSettings, useSaveLoginSettings } from '../../../hooks/useDeveloper';
+import {
+  useLoginSettings,
+  useSaveLoginSettings,
+  useSaveWorkspaceLoginSettings,
+  useWorkspaceAppAuth,
+  useWorkspaceLoginSettings,
+  useWorkspaceRoles,
+} from '../../../hooks/useDeveloper';
 import type {
   AppAuthStatus,
   BaseLoginSettings,
@@ -36,11 +44,15 @@ import {
   iconButtonClass,
   inputClass,
   linkClass,
+  selectClass,
   tableClass,
 } from './ui';
 import { AppAccessCard } from './AppAccessCard';
 
-type Tab = 'signin' | 'emails' | 'profile' | 'base';
+type Tab = 'signin' | 'emails' | 'profile' | 'base' | 'origins';
+
+/** The settings moved from each base to the workspace */
+const SHARED_KEYS = ['allowed_origins', 'default_roles', 'anonymous_for_signed_in'] as const;
 
 const TEMPLATE_TITLES: Record<EmailTemplateKind, { title: string; when: string }> = {
   verify_email: { title: 'Verify email', when: 'Sent after sign-up when email verification is on.' },
@@ -52,26 +64,45 @@ const TEMPLATE_TITLES: Record<EmailTemplateKind, { title: string; when: string }
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
 // Developer › Login settings. Sign-in, emails and the user profile are the workspace's (one app login for every
-// base); redirect addresses and allowed origins belong to this base. One Save sends both parts.
-const LoginSettingsScreen: React.FC<{ baseId: string; workspaceId: string; status: AppAuthStatus }> = ({ baseId, workspaceId, status }) => {
-  const { data, isLoading, error, refetch } = useLoginSettings(baseId);
+// base). With a base: its redirect addresses, and its allowed origins until the workspace sets them for every
+// base. Without a base (the workspace Developer): also the settings moved from each base, and each base's
+// redirect addresses. One Save sends the parts changed.
+const LoginSettingsScreen: React.FC<{ baseId: string; workspaceId: string; status?: AppAuthStatus; workspaceTitle?: string }> = ({
+  baseId,
+  workspaceId,
+  status,
+  workspaceTitle,
+}) => {
+  const workspaceMode = !baseId;
+  const baseQuery = useLoginSettings(baseId);
+  const wsQuery = useWorkspaceLoginSettings(workspaceMode ? workspaceId : '');
+  const { isLoading, error, refetch } = workspaceMode ? wsQuery : baseQuery;
+  const serverWs = workspaceMode ? wsQuery.data : baseQuery.data?.workspace;
+  const serverBase = workspaceMode ? undefined : baseQuery.data?.base;
   const save = useSaveLoginSettings(baseId, workspaceId);
+  const saveWs = useSaveWorkspaceLoginSettings(workspaceId);
   const toast = useToast();
-  const [tab, setTab] = useState<Tab>('signin');
+  const navigate = useNavigate();
+  const [params] = useSearchParams();
+  const [tab, setTab] = useState<Tab>(workspaceMode && params.get('tab') === 'origins' ? 'origins' : 'signin');
   const [ws, setWs] = useState<WorkspaceLoginSettings | null>(null);
   const [base, setBase] = useState<BaseLoginSettings | null>(null);
   const [resets, setResets] = useState<Set<EmailTemplateKind>>(new Set());
+  const title = workspaceTitle ?? status?.workspace_title ?? 'this workspace';
+  const workspaceLogin = `/workspace/${workspaceId}/developer/login`;
 
   useEffect(() => {
-    if (data) {
-      setWs(structuredClone(data.workspace));
-      setBase(structuredClone(data.base));
+    if (serverWs) {
+      setWs(structuredClone(serverWs));
       setResets(new Set());
     }
-  }, [data]);
+  }, [serverWs]);
+  useEffect(() => {
+    if (serverBase) setBase(structuredClone(serverBase));
+  }, [serverBase]);
 
   const workspacePatch = useMemo((): UpdateWorkspaceLoginSettings | undefined => {
-    if (!data || !ws) return undefined;
+    if (!serverWs || !ws) return undefined;
     const patch: UpdateWorkspaceLoginSettings = {};
     const keys = [
       'signup_enabled',
@@ -88,72 +119,81 @@ const LoginSettingsScreen: React.FC<{ baseId: string; workspaceId: string; statu
       'max_devices',
       'access_token_minutes',
     ] as const;
-    for (const k of keys) if (!same(ws[k], data.workspace[k])) (patch as Record<string, unknown>)[k] = ws[k];
-    if (!same(ws.user_profile, data.workspace.user_profile)) patch.user_profile = ws.user_profile;
+    for (const k of keys) if (!same(ws[k], serverWs[k])) (patch as Record<string, unknown>)[k] = ws[k];
+    // Settings moved from each base: only here, and all three together
+    if (workspaceMode && SHARED_KEYS.some((k) => !same(ws[k], serverWs[k]))) {
+      patch.allowed_origins = ws.allowed_origins.filter(Boolean);
+      patch.default_roles = ws.default_roles;
+      patch.anonymous_for_signed_in = ws.anonymous_for_signed_in;
+    }
+    if (!same(ws.user_profile, serverWs.user_profile)) patch.user_profile = ws.user_profile;
     const templates: EmailTemplateUpdate[] = [];
     for (const t of ws.templates) {
-      const before = data.workspace.templates.find((x) => x.kind === t.kind);
+      const before = serverWs.templates.find((x) => x.kind === t.kind);
       if (resets.has(t.kind)) templates.push({ kind: t.kind, subject: '', body_html: '', reset: true });
       else if (!before || before.subject !== t.subject || before.body_html !== t.body_html)
         templates.push({ kind: t.kind, subject: t.subject, body_html: t.body_html });
     }
     if (templates.length) patch.templates = templates;
     return Object.keys(patch).length ? patch : undefined;
-  }, [data, ws, resets]);
+  }, [serverWs, ws, resets, workspaceMode]);
 
   const basePatch = useMemo(() => {
-    if (!data || !base) return undefined;
+    if (!serverBase || !base) return undefined;
     const patch: Partial<BaseLoginSettings> = {};
-    if (!same(base.redirect_urls, data.base.redirect_urls)) patch.redirect_urls = base.redirect_urls.filter(Boolean);
-    if (!same(base.allowed_origins, data.base.allowed_origins)) patch.allowed_origins = base.allowed_origins.filter(Boolean);
+    if (!same(base.redirect_urls, serverBase.redirect_urls)) patch.redirect_urls = base.redirect_urls.filter(Boolean);
+    // Once the workspace sets allowed origins for every base, the base can't (409 set_for_workspace)
+    if (!serverWs?.shared_saved && !same(base.allowed_origins, serverBase.allowed_origins)) patch.allowed_origins = base.allowed_origins.filter(Boolean);
     return Object.keys(patch).length ? patch : undefined;
-  }, [data, base]);
+  }, [serverBase, base, serverWs?.shared_saved]);
 
   const dirty = !!workspacePatch || !!basePatch;
+  const saving = save.isPending || saveWs.isPending;
 
-  const onSave = () =>
-    save.mutate(
-      { workspace: workspacePatch, base: basePatch },
-      { onSuccess: () => toast.success('Login settings saved'), onError: (e) => toast.error((e as Error).message) },
-    );
+  const onSave = () => {
+    const done = { onSuccess: () => toast.success('Login settings saved'), onError: (e: unknown) => toast.error((e as Error).message) };
+    if (workspaceMode) {
+      if (workspacePatch) saveWs.mutate(workspacePatch, done);
+    } else save.mutate({ workspace: workspacePatch, base: basePatch }, done);
+  };
   const onDiscard = () => {
-    if (!data) return;
-    setWs(structuredClone(data.workspace));
-    setBase(structuredClone(data.base));
+    if (serverWs) setWs(structuredClone(serverWs));
+    if (serverBase) setBase(structuredClone(serverBase));
     setResets(new Set());
   };
 
   const setW = <K extends keyof WorkspaceLoginSettings>(k: K, v: WorkspaceLoginSettings[K]) => setWs((cur) => (cur ? { ...cur, [k]: v } : cur));
 
+  const tabs: { key: Tab; label: string }[] = [
+    { key: 'signin', label: 'Sign-in & security' },
+    { key: 'emails', label: 'Emails' },
+    { key: 'profile', label: 'User profile' },
+    workspaceMode ? { key: 'origins', label: 'Redirects & origins' } : { key: 'base', label: 'This base' },
+  ];
+
   return (
     <Screen title="Login settings" intro="How app users sign up and sign in, the emails they get and what their profile holds.">
       {error && <ErrorNote error={error} onRetry={() => void refetch()} />}
-      {isLoading || !ws || !base ? (
+      {isLoading || !ws || (!workspaceMode && !base) ? (
         !error && <Loading />
       ) : (
         <>
-          <Tabs<Tab>
-            tabs={[
-              { key: 'signin', label: 'Sign-in & security' },
-              { key: 'emails', label: 'Emails' },
-              { key: 'profile', label: 'User profile' },
-              { key: 'base', label: `This base` },
-            ]}
-            value={tab}
-            onChange={setTab}
-          />
-          {tab !== 'base' && (
+          <Tabs<Tab> tabs={tabs} value={tab} onChange={setTab} />
+          {tab !== 'base' && tab !== 'origins' && (
             <Note tone="blue" icon={<Info className="w-4 h-4 shrink-0" />}>
-              These settings apply to every base in <b>{status.workspace_title}</b>
-              {status.app_login.other_bases_on > 0 ? ` (${status.app_login.other_bases_on} other base${status.app_login.other_bases_on === 1 ? '' : 's'} use app login)` : ''}:
-              app users have one account for the whole workspace.
+              These settings apply to every base in <b>{title}</b>
+              {status && status.app_login.other_bases_on > 0
+                ? ` (${status.app_login.other_bases_on} other base${status.app_login.other_bases_on === 1 ? '' : 's'} use app login)`
+                : ''}
+              : app users have one account for the whole workspace.
             </Note>
           )}
 
           {tab === 'signin' && (
             <>
               {/* Saved on its own: a stricter value is confirmed first. From the server's copy, so a running job shows. */}
-              <AppAccessCard baseId={baseId} workspaceId={workspaceId} value={data?.workspace.app_access ?? 'every_app'} job={data?.workspace.access_job} />
+              <AppAccessCard baseId={baseId} workspaceId={workspaceId} value={serverWs?.app_access ?? 'every_app'} job={serverWs?.access_job} />
+              {workspaceMode && <DefaultRolesCard workspaceId={workspaceId} ws={ws} saved={!!serverWs?.shared_saved} set={setW} />}
               <SignInTab ws={ws} set={setW} />
             </>
           )}
@@ -171,19 +211,28 @@ const LoginSettingsScreen: React.FC<{ baseId: string; workspaceId: string; statu
                 });
               }}
               onReset={(kind) => {
-                const original = data?.workspace.templates.find((x) => x.kind === kind);
+                const original = serverWs?.templates.find((x) => x.kind === kind);
                 setResets((r) => new Set(r).add(kind));
                 if (original) setWs((cur) => (cur ? { ...cur, templates: cur.templates.map((x) => (x.kind === kind ? { ...original, custom: false } : x)) } : cur));
               }}
             />
           )}
           {tab === 'profile' && <ProfileTab profile={ws.user_profile} onChange={(p) => setW('user_profile', p)} />}
-          {tab === 'base' && <BaseTab base={base} baseTitle={status.base_title} onChange={setBase} />}
+          {tab === 'base' && base && (
+            <BaseTab
+              base={base}
+              baseTitle={status?.base_title ?? 'this base'}
+              originsSetForWorkspace={!!serverWs?.shared_saved}
+              onWorkspace={() => navigate(`${workspaceLogin}?tab=origins`)}
+              onChange={setBase}
+            />
+          )}
+          {tab === 'origins' && <OriginsTab workspaceId={workspaceId} ws={ws} saved={!!serverWs?.shared_saved} set={setW} />}
 
           {dirty && (
             <SaveBar
               text={`Unsaved changes${workspacePatch && basePatch ? ' to the workspace and this base' : workspacePatch ? ' to the workspace' : ' to this base'}`}
-              busy={save.isPending}
+              busy={saving}
               onSave={onSave}
               onDiscard={onDiscard}
             />
@@ -191,6 +240,144 @@ const LoginSettingsScreen: React.FC<{ baseId: string; workspaceId: string; statu
         </>
       )}
     </Screen>
+  );
+};
+
+/** Until the workspace saves the settings moved from each base, each base keeps its own; this says so */
+const NotSavedNote: React.FC<{ saved: boolean }> = ({ saved }) =>
+  saved ? null : (
+    <Note tone="amber">
+      Each base still uses its own value. The values below are proposed from the bases; saving them here applies them to every base, together
+      with the other settings moved from each base.
+    </Note>
+  );
+
+// Workspace Login settings › Default roles: what new users get, and whether Anonymous' rules count for them too
+const DefaultRolesCard: React.FC<{
+  workspaceId: string;
+  ws: WorkspaceLoginSettings;
+  saved: boolean;
+  set: <K extends keyof WorkspaceLoginSettings>(k: K, v: WorkspaceLoginSettings[K]) => void;
+}> = ({ workspaceId, ws, saved, set }) => {
+  const { data: roles } = useWorkspaceRoles(workspaceId);
+  const names = (roles?.roles ?? []).map((r) => r.name);
+  return (
+    <Card title="Default roles" intro="For every base of the workspace. Roles are one list: Roles & rules sets what each role may do in each base.">
+      <NotSavedNote saved={saved} />
+      <div className={saved ? '' : 'mt-4'}>
+        <SettingPair>
+          <SettingRow bare label="New users get" hint="Given in every app when someone signs up or is added. Users who already have an account keep their roles.">
+            {names.length === 0 ? (
+              <span className="text-sm text-secondary">Only Authenticated. Add roles on Roles & rules.</span>
+            ) : (
+              <div className="flex flex-wrap gap-x-4 gap-y-2">
+                {names.map((n) => (
+                  <label key={n} className="flex items-center gap-2 text-sm text-primary">
+                    <input
+                      type="checkbox"
+                      className={checkboxClass}
+                      aria-label={`New users get ${n}`}
+                      checked={ws.default_roles.includes(n)}
+                      onChange={(e) => set('default_roles', e.target.checked ? [...ws.default_roles, n] : ws.default_roles.filter((x) => x !== n))}
+                    />
+                    {n}
+                  </label>
+                ))}
+              </div>
+            )}
+          </SettingRow>
+          <SettingRow
+            bare
+            label="Anonymous rules also apply to signed-in users"
+            hint="On: a signed-in user can do everything Anonymous can, plus what their roles give. Off: only their roles count."
+          >
+            <Toggle label="Anonymous rules also apply to signed-in users" checked={ws.anonymous_for_signed_in} onChange={(v) => set('anonymous_for_signed_in', v)} />
+          </SettingRow>
+        </SettingPair>
+      </div>
+    </Card>
+  );
+};
+
+// Workspace Login settings › Redirects & origins: allowed origins for every base, and each base's redirect addresses
+const OriginsTab: React.FC<{
+  workspaceId: string;
+  ws: WorkspaceLoginSettings;
+  saved: boolean;
+  set: <K extends keyof WorkspaceLoginSettings>(k: K, v: WorkspaceLoginSettings[K]) => void;
+}> = ({ workspaceId, ws, saved, set }) => (
+  <Columns>
+    <Card
+      title={
+        <span className="flex items-center gap-2">
+          Allowed origins <Badge tone="blue">Moved from each base</Badge>
+        </span>
+      }
+      intro="Websites allowed to call the API of any base from a browser (CORS). Leave empty to allow any origin with a public key."
+    >
+      <NotSavedNote saved={saved} />
+      <div className={saved ? '' : 'mt-4'}>
+        <UrlList label="Origin" values={ws.allowed_origins} placeholder="https://app.example.com" check={checkOrigin} onChange={(v) => set('allowed_origins', v)} />
+      </div>
+    </Card>
+    <BaseRedirects workspaceId={workspaceId} />
+  </Columns>
+);
+
+/** Redirect addresses stay per base: pick a base, change its list, save it on its own */
+const BaseRedirects: React.FC<{ workspaceId: string }> = ({ workspaceId }) => {
+  const { data: wsStatus } = useWorkspaceAppAuth(workspaceId);
+  const bases = (wsStatus?.bases ?? []).filter((b) => b.app_login === 'on');
+  const [picked, setPicked] = useState('');
+  const baseId = picked || bases[0]?.base_id || '';
+  const { data } = useLoginSettings(baseId);
+  const save = useSaveLoginSettings(baseId, workspaceId);
+  const toast = useToast();
+  const [urls, setUrls] = useState<string[] | null>(null);
+  useEffect(() => setUrls(data ? [...data.base.redirect_urls] : null), [data]);
+  const changed = !!data && !!urls && !same(urls, data.base.redirect_urls);
+
+  return (
+    <Card title="Redirect addresses" intro="Where links in emails (verify, reset, invite) send users after they confirm. Each base keeps its own.">
+      {bases.length === 0 ? (
+        <p className="text-sm text-secondary">No base has app login on yet.</p>
+      ) : (
+        <div className="flex flex-col gap-3">
+          <select aria-label="Base" className={selectClass} value={baseId} onChange={(e) => setPicked(e.target.value)}>
+            {bases.map((b) => (
+              <option key={b.base_id} value={b.base_id}>
+                {b.title}
+              </option>
+            ))}
+          </select>
+          {!urls ? (
+            <Loading />
+          ) : (
+            <>
+              <UrlList label="Redirect address" values={urls} placeholder="https://app.example.com/auth/callback" check={checkUrl} onChange={setUrls} />
+              {urls.filter(Boolean).length === 0 && <p className="text-xs text-amber-700">Add one before inviting users to this base: the invite link opens it.</p>}
+              {changed && (
+                <div className="flex gap-2">
+                  <Button
+                    variant="primary"
+                    busy={save.isPending}
+                    onClick={() =>
+                      save.mutate(
+                        { base: { redirect_urls: urls.filter(Boolean) } },
+                        { onSuccess: () => toast.success('Redirect addresses saved'), onError: (e) => toast.error((e as Error).message) },
+                      )
+                    }
+                  >
+                    Save addresses
+                  </Button>
+                  <Button onClick={() => setUrls([...(data?.base.redirect_urls ?? [])])}>Discard</Button>
+                </div>
+              )}
+            </>
+          )}
+        </div>
+      )}
+    </Card>
   );
 };
 
@@ -596,7 +783,13 @@ const UrlList: React.FC<{ values: string[]; onChange: (v: string[]) => void; pla
 const checkUrl = (v: string) => (/^https?:\/\/[^\s/]+/.test(v) ? undefined : 'Start with http:// or https://');
 const checkOrigin = (v: string) => (/^https?:\/\/[^\s/]+$/.test(v) ? undefined : 'Scheme and host only, e.g. https://app.example.com');
 
-const BaseTab: React.FC<{ base: BaseLoginSettings; baseTitle: string; onChange: (b: BaseLoginSettings) => void }> = ({ base, baseTitle, onChange }) => (
+const BaseTab: React.FC<{
+  base: BaseLoginSettings;
+  baseTitle: string;
+  originsSetForWorkspace: boolean;
+  onWorkspace: () => void;
+  onChange: (b: BaseLoginSettings) => void;
+}> = ({ base, baseTitle, originsSetForWorkspace, onWorkspace, onChange }) => (
   <Columns>
     <Card
       title="Redirect addresses"
@@ -608,7 +801,19 @@ const BaseTab: React.FC<{ base: BaseLoginSettings; baseTitle: string; onChange: 
       )}
     </Card>
     <Card title="Allowed origins" intro="Websites allowed to call the API from a browser (CORS). Leave empty to allow any origin with a public key.">
-      <UrlList label="Origin" values={base.allowed_origins} placeholder="https://app.example.com" check={checkOrigin} onChange={(v) => onChange({ ...base, allowed_origins: v })} />
+      {originsSetForWorkspace ? (
+        <>
+          <p className="text-sm text-secondary">Set for every base of the workspace:</p>
+          <ul className="mt-2 flex flex-col gap-1 text-sm text-primary">
+            {base.allowed_origins.length === 0 ? <li className="text-secondary">Any origin</li> : base.allowed_origins.map((o) => <li key={o}>{o}</li>)}
+          </ul>
+          <button type="button" className={`${linkClass} mt-3`} onClick={onWorkspace}>
+            Change in the workspace Developer
+          </button>
+        </>
+      ) : (
+        <UrlList label="Origin" values={base.allowed_origins} placeholder="https://app.example.com" check={checkOrigin} onChange={(v) => onChange({ ...base, allowed_origins: v })} />
+      )}
     </Card>
   </Columns>
 );

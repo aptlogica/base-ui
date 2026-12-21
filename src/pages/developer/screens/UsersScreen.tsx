@@ -6,8 +6,28 @@ import React, { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { ChevronLeft, ChevronRight, FlaskConical, Laptop, Mail, Search, UserPen, UserPlus, Users, X } from 'lucide-react';
 import { useToast } from '../../../components/common/Toast';
-import { useAppRules, useAppUser, useAppUserMutations, useAppUsers, useLoginSettings } from '../../../hooks/useDeveloper';
-import type { AppAuthStatus, AppUser, AppUserAction, AppUserDetail, AppUserEmail, AppUserStatus, UserAttribute } from '../../../types/developer';
+import {
+  useAppRules,
+  useAppUser,
+  useAppUserMutations,
+  useAppUsers,
+  useLoginSettings,
+  useUserSummary,
+  useWorkspaceAppAuth,
+  useWorkspaceLoginSettings,
+  useWorkspaceRoles,
+} from '../../../hooks/useDeveloper';
+import type {
+  AppAuthStatus,
+  AppUser,
+  AppUserAction,
+  AppUserBaseSummary,
+  AppUserDetail,
+  AppUserEmail,
+  AppUserStatus,
+  UserAttribute,
+  WorkspaceLoginSettings,
+} from '../../../types/developer';
 import {
   Badge,
   Button,
@@ -49,6 +69,25 @@ const statusHint = (u: Pick<AppUser, 'status' | 'pending_reason'>) => {
 
 const fullName = (u: Pick<AppUser, 'first_name' | 'last_name'>) => [u.first_name, u.last_name].filter(Boolean).join(' ');
 
+/**
+ * The workspace's login settings. With a base they come with the base's (and its default roles are the effective
+ * ones); without one, from the workspace Developer.
+ */
+const useWorkspaceSettings = (workspaceId: string, baseId: string): { ws?: WorkspaceLoginSettings; defaultRoles?: string[]; redirects?: number } => {
+  const { data: base } = useLoginSettings(baseId);
+  const { data: ws } = useWorkspaceLoginSettings(baseId ? '' : workspaceId);
+  if (baseId) return { ws: base?.workspace, defaultRoles: base?.base.default_roles, redirects: base?.base.redirect_urls?.length };
+  return { ws, defaultRoles: ws?.default_roles };
+};
+
+/** The custom roles to pick from: the base's, or the workspace's one list */
+const useRoleNames = (workspaceId: string, baseId: string): { name: string; description?: string }[] => {
+  const { data: rules } = useAppRules(baseId);
+  const { data: wsRoles } = useWorkspaceRoles(baseId ? '' : workspaceId);
+  if (baseId) return (rules?.roles ?? []).filter((r) => !r.builtin);
+  return wsRoles?.roles ?? [];
+};
+
 const useDebounced = <T,>(value: T, ms = 300) => {
   const [v, setV] = useState(value);
   useEffect(() => {
@@ -58,8 +97,17 @@ const useDebounced = <T,>(value: T, ms = 300) => {
   return v;
 };
 
-// Developer › App users: the workspace's app users, with their roles on this base
-const UsersScreen: React.FC<{ baseId: string; workspaceId: string; status: AppAuthStatus }> = ({ baseId, workspaceId, status }) => {
+// Developer › App users: the workspace's app users, with their roles on this base. Without a base (the workspace
+// Developer): their roles in any app, one list of roles for every app, and what they can do in each.
+const UsersScreen: React.FC<{ baseId: string; workspaceId: string; status?: AppAuthStatus; workspaceTitle?: string }> = ({
+  baseId,
+  workspaceId,
+  status,
+  workspaceTitle,
+}) => {
+  const workspaceMode = !baseId;
+  const wsTitle = workspaceTitle ?? status?.workspace_title ?? 'the workspace';
+  const baseTitle = status?.base_title ?? '';
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<AppUserStatus | ''>('');
   const [page, setPage] = useState(1);
@@ -71,13 +119,17 @@ const UsersScreen: React.FC<{ baseId: string; workspaceId: string; status: AppAu
 
   const { data, isLoading, isFetching, error, refetch } = useAppUsers(workspaceId, baseId, { search: q, status: statusFilter, page, page_size: PAGE_SIZE });
   // With App access "every app", access doesn't limit anyone, so "No access" would only confuse
-  const { data: login } = useLoginSettings(baseId);
-  const accessMatters = !!login && login.workspace.app_access !== 'every_app';
+  const { ws: login } = useWorkspaceSettings(workspaceId, baseId);
+  const accessMatters = !!login && login.app_access !== 'every_app';
 
   return (
     <Screen
       title="App users"
-      intro={`People who sign in to your apps. Accounts are shared by every base in ${status.workspace_title}; roles below are for ${status.base_title}.`}
+      intro={
+        workspaceMode
+          ? `People who sign in to the apps of ${wsTitle}. One account and one list of roles for every base; rules set what each role may do in each base.`
+          : `People who sign in to your apps. Accounts are shared by every base in ${wsTitle}; roles below are for ${baseTitle}.`
+      }
       actions={
         <Button variant="primary" icon={<UserPlus className="w-4 h-4" />} onClick={() => setAdding(true)}>
           Add user
@@ -113,7 +165,7 @@ const UsersScreen: React.FC<{ baseId: string; workspaceId: string; status: AppAu
               <tr>
                 <th>User</th>
                 <th>Status</th>
-                <th>Roles on {status.base_title}</th>
+                <th>{workspaceMode ? 'Roles' : `Roles on ${baseTitle}`}</th>
                 <th>Joined</th>
               </tr>
             </thead>
@@ -160,13 +212,13 @@ const UsersScreen: React.FC<{ baseId: string; workspaceId: string; status: AppAu
         </Card>
       )}
 
-      {selected && <UserPanel baseId={baseId} workspaceId={workspaceId} userId={selected} baseTitle={status.base_title} onClose={() => setSelected(null)} />}
+      {selected && <UserPanel baseId={baseId} workspaceId={workspaceId} userId={selected} baseTitle={baseTitle} onClose={() => setSelected(null)} />}
       {adding && (
         <AddUserModal
           baseId={baseId}
           workspaceId={workspaceId}
-          baseTitle={status.base_title}
-          workspaceTitle={status.workspace_title}
+          baseTitle={baseTitle}
+          workspaceTitle={wsTitle}
           onClose={() => setAdding(false)}
           onAdded={(u) => {
             setAdding(false);
@@ -247,8 +299,9 @@ const UserPanel: React.FC<{ baseId: string; workspaceId: string; userId: string;
   baseTitle,
   onClose,
 }) => {
+  const workspaceMode = !baseId;
   const { data: user, isLoading, error } = useAppUser(workspaceId, baseId, userId);
-  const { data: rules } = useAppRules(baseId);
+  const customRoles = useRoleNames(workspaceId, baseId);
   const m = useAppUserMutations(workspaceId, baseId);
   const toast = useToast();
   const navigate = useNavigate();
@@ -259,12 +312,18 @@ const UserPanel: React.FC<{ baseId: string; workspaceId: string; userId: string;
   const run = (action: AppUserAction) =>
     m.action.mutate({ id: userId, action }, { onSuccess: () => toast.success(ACTION_DONE[action]), onError: (e) => toast.error((e as Error).message) });
 
-  const toggleRole = (u: AppUserDetail, role: string, on: boolean) => {
-    const next = on ? [...(u.roles ?? []), role] : (u.roles ?? []).filter((r) => r !== role);
-    m.roles.mutate({ id: userId, roles: next }, { onError: (e) => toast.error((e as Error).message) });
-  };
+  // In the workspace the roles are one list: the user gets the same roles in every app
+  const heldRoles = (u: AppUserDetail) => (workspaceMode ? [...new Set(u.apps.flatMap((a) => a.roles ?? []))] : (u.roles ?? []));
+  const rolesDiffer = (u: AppUserDetail) => workspaceMode && new Set(u.apps.map((a) => [...(a.roles ?? [])].sort().join('|'))).size > 1;
+  const rolesBusy = m.roles.isPending || m.workspaceRoles.isPending;
 
-  const customRoles = (rules?.roles ?? []).filter((r) => !r.builtin);
+  const toggleRole = (u: AppUserDetail, role: string, on: boolean) => {
+    const held = heldRoles(u);
+    const next = on ? [...held, role] : held.filter((r) => r !== role);
+    const onError = (e: unknown) => toast.error((e as Error).message);
+    if (workspaceMode) m.workspaceRoles.mutate({ id: userId, req: { roles: next } }, { onError });
+    else m.roles.mutate({ id: userId, roles: next }, { onError });
+  };
 
   const toggleApp = (u: AppUserDetail, appBaseId: string, on: boolean) => {
     const current = u.apps.filter((a) => a.access).map((a) => a.base_id);
@@ -317,7 +376,9 @@ const UserPanel: React.FC<{ baseId: string; workspaceId: string; userId: string;
               )}
 
               <section>
-                <h3 className="text-xs font-semibold uppercase tracking-wide text-gray-500 mb-2">Apps</h3>
+                <h3 className="text-xs font-semibold uppercase tracking-wide text-gray-500 mb-2">
+                  Apps{workspaceMode && <span className="ml-2 font-normal normal-case tracking-normal">Access per app</span>}
+                </h3>
                 {user.app_access === 'every_app' && (
                   <p className="mb-2 text-xs text-secondary">
                     App access is “Every app”, so this user can sign in to every app. What you tick here counts once you change App access in Login settings.
@@ -338,13 +399,23 @@ const UserPanel: React.FC<{ baseId: string; workspaceId: string; userId: string;
                       />
                       {a.title}
                       {a.base_id === baseId && <span className="text-xs text-secondary">(this base)</span>}
+                      {workspaceMode && a.roles?.length > 0 && <span className="text-xs text-secondary truncate">{a.roles.join(', ')}</span>}
                     </label>
                   ))
                 )}
               </section>
 
               <section>
-                <h3 className="text-xs font-semibold uppercase tracking-wide text-gray-500 mb-2">Roles on {baseTitle}</h3>
+                <h3 className="text-xs font-semibold uppercase tracking-wide text-gray-500 mb-2">
+                  {workspaceMode ? 'Roles' : `Roles on ${baseTitle}`}
+                  {workspaceMode && <span className="ml-2 font-normal normal-case tracking-normal">One list for all bases</span>}
+                </h3>
+                {rolesDiffer(user) && (
+                  <p className="mb-2 text-xs text-amber-700">
+                    This user has different roles in different apps ({user.apps.filter((a) => a.roles?.length).map((a) => `${a.title}: ${a.roles.join(', ')}`).join('; ')}). A change here gives the
+                    same roles in every app.
+                  </p>
+                )}
                 <label className="flex items-center gap-2.5 py-1 text-sm text-primary">
                   <input type="checkbox" className={checkboxClass} checked disabled /> Authenticated <span className="text-xs text-secondary">(every signed-in user)</span>
                 </label>
@@ -353,7 +424,14 @@ const UserPanel: React.FC<{ baseId: string; workspaceId: string; userId: string;
                 ) : (
                   customRoles.map((r) => (
                     <label key={r.name} className="flex items-center gap-2.5 py-1 text-sm text-primary">
-                      <input type="checkbox" className={checkboxClass} disabled={m.roles.isPending} checked={(user.roles ?? []).includes(r.name)} onChange={(e) => toggleRole(user, r.name, e.target.checked)} />
+                      <input
+                        type="checkbox"
+                        className={checkboxClass}
+                        aria-label={`Role ${r.name}`}
+                        disabled={rolesBusy}
+                        checked={heldRoles(user).includes(r.name)}
+                        onChange={(e) => toggleRole(user, r.name, e.target.checked)}
+                      />
                       {r.name}
                       {r.description && <span className="text-xs text-secondary truncate">{r.description}</span>}
                     </label>
@@ -363,11 +441,19 @@ const UserPanel: React.FC<{ baseId: string; workspaceId: string; userId: string;
                   variant="ghost"
                   className="mt-2 -ml-3"
                   icon={<FlaskConical className="w-4 h-4" />}
-                  onClick={() => navigate(`/workspace/${wsParam}/base/${baseId}/developer/test?user=${encodeURIComponent(user.id)}`)}
+                  onClick={() =>
+                    navigate(
+                      workspaceMode
+                        ? `/workspace/${wsParam}/developer/test?user=${encodeURIComponent(user.id)}`
+                        : `/workspace/${wsParam}/base/${baseId}/developer/test?user=${encodeURIComponent(user.id)}`,
+                    )
+                  }
                 >
                   Test as this user
                 </Button>
               </section>
+
+              {workspaceMode && <UserSummarySection workspaceId={workspaceId} userId={user.id} />}
 
               <section>
                 <div className="flex items-center mb-2">
@@ -481,6 +567,48 @@ const UserPanel: React.FC<{ baseId: string; workspaceId: string; userId: string;
   );
 };
 
+/** One line on what a user can do in an app */
+const summaryText = (s: AppUserBaseSummary) => {
+  if (!s.access) return 'No access to this app';
+  if (s.read_write === 0 && s.read_only === 0) return 'No tables';
+  const parts = [];
+  if (s.read_write) parts.push(`Read and write ${s.read_write} table${s.read_write === 1 ? '' : 's'}`);
+  if (s.read_only) parts.push(`${s.read_write ? 'read' : 'Read'} ${s.read_only}${s.read_write ? '' : ` table${s.read_only === 1 ? '' : 's'}`}`);
+  return parts.join(', ') + (s.own ? ' (some only their own rows)' : '');
+};
+
+// Workspace App users › What this user can do: per base, from the rules of the roles they hold there
+const UserSummarySection: React.FC<{ workspaceId: string; userId: string }> = ({ workspaceId, userId }) => {
+  const { data, isLoading, error } = useUserSummary(workspaceId, userId);
+  const { data: wsStatus } = useWorkspaceAppAuth(workspaceId);
+  const apiOff = (wsStatus?.bases ?? []).filter((b) => !b.api_on);
+  return (
+    <section>
+      <h3 className="text-xs font-semibold uppercase tracking-wide text-gray-500 mb-2">What this user can do</h3>
+      {error && <ErrorNote error={error} />}
+      {isLoading ? (
+        <Loading />
+      ) : (
+        <ul className="flex flex-col gap-1.5" aria-label="What this user can do">
+          {(data ?? []).map((s) => (
+            <li key={s.base_id} className="flex items-baseline gap-2 text-sm">
+              <span className="font-medium text-primary shrink-0">{s.title}:</span>
+              <span className={s.access ? 'text-secondary' : 'text-amber-700'}>{summaryText(s)}</span>
+            </li>
+          ))}
+          {apiOff.map((b) => (
+            <li key={b.base_id} className="flex items-baseline gap-2 text-sm">
+              <span className="font-medium text-gray-500 shrink-0">{b.title}:</span>
+              <span className="text-gray-500">API off</span>
+            </li>
+          ))}
+          {!data?.length && !apiOff.length && <li className="text-sm text-secondary">No base of this workspace has its API on.</li>}
+        </ul>
+      )}
+    </section>
+  );
+};
+
 /** Inputs for the custom attributes of the user profile (screen 3b) */
 const AttributeInputs: React.FC<{ attributes: UserAttribute[]; values: Record<string, string[]>; onChange: (v: Record<string, string[]>) => void }> = ({
   attributes,
@@ -522,8 +650,10 @@ const AddUserModal: React.FC<{ baseId: string; workspaceId: string; baseTitle: s
   onClose,
   onAdded,
 }) => {
-  const { data: settings } = useLoginSettings(baseId);
-  const { data: rules } = useAppRules(baseId);
+  const workspaceMode = !baseId;
+  const { ws, defaultRoles, redirects } = useWorkspaceSettings(workspaceId, baseId);
+  const roleNames = useRoleNames(workspaceId, baseId);
+  const { data: wsStatus } = useWorkspaceAppAuth(workspaceMode ? workspaceId : undefined);
   const { create } = useAppUserMutations(workspaceId, baseId);
   const toast = useToast();
   const [invite, setInvite] = useState(true);
@@ -533,11 +663,13 @@ const AddUserModal: React.FC<{ baseId: string; workspaceId: string; baseTitle: s
   const [password, setPassword] = useState('');
   const [attrs, setAttrs] = useState<Record<string, string[]>>({});
   const [roles, setRoles] = useState<string[] | null>(null);
+  const [apps, setApps] = useState<string[]>([]);
 
-  const profile = settings?.workspace.user_profile;
-  const minLength = settings?.workspace.min_password_length ?? 8;
-  const noRedirect = invite && settings && settings.base.redirect_urls.length === 0;
-  const chosenRoles = roles ?? settings?.base.default_roles ?? [];
+  const profile = ws?.user_profile;
+  const minLength = ws?.min_password_length ?? 8;
+  // In the workspace the server finds a base with a redirect address for the invite link
+  const noRedirect = !workspaceMode && invite && redirects === 0;
+  const chosenRoles = roles ?? defaultRoles ?? [];
   const emailOk = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
   const missing =
     !emailOk ||
@@ -555,7 +687,7 @@ const AddUserModal: React.FC<{ baseId: string; workspaceId: string; baseTitle: s
         attributes: Object.keys(attrs).length ? attrs : undefined,
         password: invite ? undefined : password,
         invite,
-        base_id: baseId,
+        ...(workspaceMode ? { base_ids: apps } : { base_id: baseId }),
         roles: chosenRoles,
       },
       {
@@ -612,20 +744,21 @@ const AddUserModal: React.FC<{ baseId: string; workspaceId: string; baseTitle: s
           </Field>
         </div>
         {!invite && (
-          <Field label="Password *" hint={`At least ${minLength} characters${settings?.workspace.require_letter_and_digit ? ', with a letter and a digit' : ''}.`}>
+          <Field label="Password *" hint={`At least ${minLength} characters${ws?.require_letter_and_digit ? ', with a letter and a digit' : ''}.`}>
             <input type="password" autoComplete="new-password" className={inputClass} value={password} onChange={(e) => setPassword(e.target.value)} />
           </Field>
         )}
         {profile && profile.attributes.length > 0 && <AttributeInputs attributes={profile.attributes} values={attrs} onChange={setAttrs} />}
         <fieldset>
-          <legend className="text-sm font-medium text-primary mb-1.5">Roles on {baseTitle}</legend>
-          {(rules?.roles ?? []).filter((r) => !r.builtin).length === 0 ? (
+          <legend className="text-sm font-medium text-primary mb-1.5">
+            {workspaceMode ? 'Roles' : `Roles on ${baseTitle}`}
+            {workspaceMode && <span className="ml-2 text-xs font-normal text-secondary">Apply to every base; each base’s rules set what they allow there</span>}
+          </legend>
+          {roleNames.length === 0 ? (
             <p className="text-sm text-secondary">Only Authenticated. Add custom roles on Roles & rules.</p>
           ) : (
             <div className="flex flex-wrap gap-x-5 gap-y-2">
-              {(rules?.roles ?? [])
-                .filter((r) => !r.builtin)
-                .map((r) => (
+              {roleNames.map((r) => (
                   <label key={r.name} className="flex items-center gap-2.5 text-sm text-primary">
                     <input
                       type="checkbox"
@@ -639,13 +772,49 @@ const AddUserModal: React.FC<{ baseId: string; workspaceId: string; baseTitle: s
             </div>
           )}
         </fieldset>
+        {workspaceMode && (
+          <fieldset>
+            <legend className="text-sm font-medium text-primary mb-1.5">
+              Apps they can use
+              <span className="ml-2 text-xs font-normal text-secondary">
+                {ws?.app_access === 'every_app' ? 'App access is “Every app”: this counts once you change it' : 'None until chosen'}
+              </span>
+            </legend>
+            <div className="flex flex-wrap gap-2">
+              {(wsStatus?.bases ?? []).map((b) => {
+                const on = apps.includes(b.base_id);
+                return (
+                  <button
+                    key={b.base_id}
+                    type="button"
+                    aria-pressed={on}
+                    disabled={!b.api_on}
+                    title={b.api_on ? undefined : 'API off'}
+                    onClick={() => setApps(on ? apps.filter((x) => x !== b.base_id) : [...apps, b.base_id])}
+                    className={`rounded-full border px-3 py-1 text-sm transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
+                      on ? 'border-brand-300 bg-brand-50 text-green-800' : 'text-gray-700 hover:bg-gray-50'
+                    }`}
+                  >
+                    {b.title}
+                    {!b.api_on && <span className="ml-1 text-xs">(API off)</span>}
+                  </button>
+                );
+              })}
+            </div>
+            {invite && (
+              <p className="mt-2 text-xs text-secondary">
+                The invite link opens the redirect address of the first app chosen that has one, else of another base of the workspace.
+              </p>
+            )}
+          </fieldset>
+        )}
       </div>
     </Modal>
   );
 };
 
 const EditUserModal: React.FC<{ workspaceId: string; baseId: string; user: AppUserDetail; onClose: () => void }> = ({ workspaceId, baseId, user, onClose }) => {
-  const { data: settings } = useLoginSettings(baseId);
+  const { ws: settings } = useWorkspaceSettings(workspaceId, baseId);
   const { update } = useAppUserMutations(workspaceId, baseId);
   const toast = useToast();
   const [email, setEmail] = useState(user.email);
@@ -699,7 +868,7 @@ const EditUserModal: React.FC<{ workspaceId: string; baseId: string; user: AppUs
             <input className={inputClass} value={last} onChange={(e) => setLast(e.target.value)} />
           </Field>
         </div>
-        {settings && settings.workspace.user_profile.attributes.length > 0 && <AttributeInputs attributes={settings.workspace.user_profile.attributes} values={attrs} onChange={setAttrs} />}
+        {settings && settings.user_profile.attributes.length > 0 && <AttributeInputs attributes={settings.user_profile.attributes} values={attrs} onChange={setAttrs} />}
       </div>
     </Modal>
   );

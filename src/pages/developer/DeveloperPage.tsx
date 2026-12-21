@@ -5,6 +5,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
+  Building2,
   Code2,
   LayoutDashboard,
   KeyRound,
@@ -199,10 +200,15 @@ const DeveloperPage: React.FC<{ onClose: () => void }> = ({ onClose }) => {
               {baseApiOn && <StatusPill on={appLoginOn} label={appLoginOn ? 'App login on' : 'App login off'} />}
             </div>
           )}
+          {status && !forbidden && (
+            <Button className="ml-auto" icon={<Building2 className="w-4 h-4" />} onClick={() => navigate(`/workspace/${workspaceId}/developer`)}>
+              Workspace settings
+            </Button>
+          )}
           <button
             type="button"
             onClick={onClose}
-            className="ml-auto w-8 h-8 rounded-xl hover:bg-gray-100 flex items-center justify-center transition-colors shrink-0"
+            className={`${status && !forbidden ? '' : 'ml-auto '}w-8 h-8 rounded-xl hover:bg-gray-100 flex items-center justify-center transition-colors shrink-0`}
             aria-label="Close"
           >
             <X className="text-(--text-color-tertiary) h-5 w-5" />
@@ -269,7 +275,7 @@ const DeveloperPage: React.FC<{ onClose: () => void }> = ({ onClose }) => {
   );
 };
 
-const StatusPill: React.FC<{ on: boolean; label: string }> = ({ on, label }) => (
+export const StatusPill: React.FC<{ on: boolean; label: string }> = ({ on, label }) => (
   <span
     className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium whitespace-nowrap ring-1 ring-inset ${
       on ? 'bg-brand-50 text-green-700 ring-brand-300' : 'bg-gray-100 text-gray-600 ring-gray-200'
@@ -311,7 +317,7 @@ const ScreenFor: React.FC<{ screen: DeveloperScreen; baseId: string; workspaceId
   }
 };
 
-const NoAccess: React.FC<{ onClose: () => void }> = ({ onClose }) => (
+export const NoAccess: React.FC<{ onClose: () => void; workspace?: boolean }> = ({ onClose, workspace }) => (
   <div className="flex-1 flex items-center justify-center p-8">
     <div className="max-w-md text-center">
       <div className="mx-auto mb-4 w-12 h-12 rounded-full bg-gray-100 flex items-center justify-center">
@@ -319,7 +325,8 @@ const NoAccess: React.FC<{ onClose: () => void }> = ({ onClose }) => (
       </div>
       <h2 className="text-[15px] font-semibold text-primary">Only owners and co-owners</h2>
       <p className="mt-1 text-sm text-secondary">
-        The Developer section manages this base’s API, app login and access rules. Ask an owner of the workspace for access.
+        The Developer section manages {workspace ? 'the app login of this workspace' : 'this base’s API, app login and access rules'}. Ask an owner of the
+        workspace for access.
       </p>
       <Button className="mt-5" onClick={onClose}>
         Close

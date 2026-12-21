@@ -69,15 +69,6 @@ Errors become `DeveloperApiError(message, code, status)`. The message is sereni-
 
 When the SDK gains these methods, swap `developerService` to use them. The hooks and screens don't change.
 
-## Mock mode
-
-Set `VITE_DEVELOPER_MOCK=true` to answer every call from memory:
-
-- Turning on takes 1.5 s.
-- After turning on, one table ("Suppliers") is pending until you press "Sync now".
-
-Use it to try the screens without sereni-auth.
-
 ## Checklist keys
 
 The server sends `checklist[]` with `key`, `done`, `pending` and `detail`. The screen maps each key to a title and a link (`STEPS` in `OverviewScreen.tsx`):

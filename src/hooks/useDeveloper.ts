@@ -24,6 +24,8 @@ import type {
   UpdateBaseLoginSettings,
   UpdateStorageRequest,
   UpdateWorkspaceLoginSettings,
+  WorkspaceRoles,
+  WorkspaceUserRolesRequest,
 } from '../types/developer';
 
 export const developerKeys = {
@@ -68,6 +70,28 @@ export const devKeys = {
   user: (baseId: string, userId: string) => ['developer', 'users', baseId, 'one', userId] as const,
   logs: (baseId: string) => ['developer', 'logs', baseId] as const,
   storage: (baseId: string) => ['developer', 'storage', baseId] as const,
+};
+
+/** Keys of the workspace Developer. Users of the whole workspace share the users key, with "ws:" before the ID. */
+export const wsKeys = {
+  appAuth: (workspaceId: string) => ['developer', 'ws-app-auth', workspaceId] as const,
+  login: (workspaceId: string) => ['developer', 'login', `ws:${workspaceId}`] as const,
+  roles: (workspaceId: string) => ['developer', 'ws-roles', workspaceId] as const,
+  summary: (workspaceId: string, userId: string) => ['developer', 'users', `ws:${workspaceId}`, 'summary', userId] as const,
+};
+
+/** The users key of a base, or of the whole workspace when there is no base */
+const usersScope = (workspaceId: string, baseId: string) => baseId || `ws:${workspaceId}`;
+
+/**
+ * Roles, default roles and the other settings moved from each base belong to the workspace: a change to them
+ * marks every base's rules, login settings and users stale, and the workspace's roles.
+ */
+const useWorkspaceStale = () => {
+  const qc = useQueryClient();
+  return () => {
+    for (const part of ['rules', 'login', 'users', 'ws-roles', 'app-auth']) void qc.invalidateQueries({ queryKey: ['developer', part] });
+  };
 };
 
 const useStale = (baseId: string) => {
@@ -128,7 +152,9 @@ export const useChangeAppAccess = (baseId: string, workspaceId: string) => {
         app_access: value,
         ...(giveCurrentUsersAccess && { give_current_users_access: true }),
       }),
-    onSettled: () => stale(devKeys.login(baseId), devKeys.users(baseId)),
+    onSettled: () => {
+      stale(devKeys.login(baseId), wsKeys.login(workspaceId), ['developer', 'users'], wsKeys.roles(workspaceId));
+    },
   });
 };
 
@@ -141,9 +167,75 @@ export const useSaveLoginSettings = (baseId: string, workspaceId: string) => {
       if (req.workspace) await developerService.updateWorkspaceLoginSettings(workspaceId, req.workspace);
       if (req.base) await developerService.updateBaseLoginSettings(baseId, req.base);
     },
-    onSettled: () => stale(devKeys.login(baseId), devKeys.rules(baseId)),
+    onSettled: () => stale(devKeys.login(baseId), devKeys.rules(baseId), wsKeys.login(workspaceId)),
   });
 };
+
+// ---- Workspace Developer ----
+
+export const useWorkspaceAppAuth = (workspaceId: string | undefined) =>
+  useQuery({
+    queryKey: wsKeys.appAuth(workspaceId ?? ''),
+    queryFn: () => developerService.getWorkspaceAppAuth(workspaceId as string),
+    enabled: !!workspaceId,
+    staleTime: 15_000,
+  });
+
+export const useWorkspaceLoginSettings = (workspaceId: string) =>
+  useQuery({
+    queryKey: wsKeys.login(workspaceId),
+    queryFn: () => developerService.getWorkspaceLoginSettings(workspaceId),
+    enabled: !!workspaceId,
+    refetchInterval: (q) => (q.state.data?.access_job?.state === 'running' ? 3_000 : false),
+  });
+
+/** Saves workspace login settings. Sending any of the settings moved from each base saves all three for every base. */
+export const useSaveWorkspaceLoginSettings = (workspaceId: string) => {
+  const stale = useWorkspaceStale();
+  return useMutation({
+    mutationFn: (req: UpdateWorkspaceLoginSettings) => developerService.updateWorkspaceLoginSettings(workspaceId, req),
+    onSettled: stale,
+  });
+};
+
+export const useWorkspaceRoles = (workspaceId: string) =>
+  useQuery({
+    queryKey: wsKeys.roles(workspaceId),
+    queryFn: () => developerService.listWorkspaceRoles(workspaceId),
+    enabled: !!workspaceId,
+  });
+
+/** Create, rename and delete run in every app of the workspace */
+export const useWorkspaceRoleMutations = (workspaceId: string) => {
+  const qc = useQueryClient();
+  const stale = useWorkspaceStale();
+  const done = (roles: WorkspaceRoles) => {
+    stale();
+    qc.setQueryData(wsKeys.roles(workspaceId), roles);
+  };
+  return {
+    create: useMutation({
+      mutationFn: ({ name, description }: { name: string; description?: string }) =>
+        developerService.createWorkspaceRole(workspaceId, name, description),
+      onSuccess: done,
+    }),
+    update: useMutation({
+      mutationFn: ({ role, name, description }: { role: string; name?: string; description?: string }) =>
+        developerService.updateWorkspaceRole(workspaceId, role, { name, description }),
+      onSuccess: done,
+    }),
+    remove: useMutation({ mutationFn: (role: string) => developerService.deleteWorkspaceRole(workspaceId, role), onSuccess: done }),
+    sync: useMutation({ mutationFn: () => developerService.syncWorkspaceRoles(workspaceId), onSuccess: done }),
+  };
+};
+
+/** What a user can do in each app of the workspace */
+export const useUserSummary = (workspaceId: string, userId: string | null) =>
+  useQuery({
+    queryKey: wsKeys.summary(workspaceId, userId ?? ''),
+    queryFn: () => developerService.userSummary(workspaceId, userId as string),
+    enabled: !!workspaceId && !!userId,
+  });
 
 // ---- Screen 4: Roles & rules ----
 
@@ -220,9 +312,11 @@ export const useGiveRole = (workspaceId: string, baseId: string) => {
 export const useRoleMutations = (baseId: string) => {
   const qc = useQueryClient();
   const stale = useStale(baseId);
+  const wsStale = useWorkspaceStale();
+  // Roles are the workspace's: the change reaches every base
   const done = (rules: AppRules) => {
+    wsStale();
     qc.setQueryData(devKeys.rules(baseId), rules);
-    stale(devKeys.login(baseId), devKeys.users(baseId));
   };
   return {
     create: useMutation({
@@ -238,24 +332,25 @@ export const useRoleMutations = (baseId: string) => {
     /** Default roles and "Anonymous rules also apply to signed-in users" are base login settings */
     settings: useMutation({
       mutationFn: (req: UpdateBaseLoginSettings) => developerService.updateBaseLoginSettings(baseId, req),
-      onSuccess: () => stale(devKeys.rules(baseId), devKeys.login(baseId)),
+      onSuccess: () => stale(devKeys.rules(baseId), devKeys.login(baseId), ['developer', 'ws-roles']),
     }),
   };
 };
 
 // ---- Screen 5: App users ----
 
+/** baseId '' lists the users of the whole workspace, with their roles in any app */
 export const useAppUsers = (workspaceId: string, baseId: string, q: AppUserQuery) =>
   useQuery({
-    queryKey: [...devKeys.users(baseId), q],
+    queryKey: [...devKeys.users(usersScope(workspaceId, baseId)), q],
     queryFn: () => developerService.listUsers(workspaceId, baseId, q),
-    enabled: !!workspaceId && !!baseId,
+    enabled: !!workspaceId,
     placeholderData: keepPreviousData,
   });
 
 export const useAppUser = (workspaceId: string, baseId: string, userId: string | null) =>
   useQuery({
-    queryKey: devKeys.user(baseId, userId ?? ''),
+    queryKey: devKeys.user(usersScope(workspaceId, baseId), userId ?? ''),
     queryFn: () => developerService.getUser(workspaceId, baseId, userId as string),
     enabled: !!userId,
     // An email is usually sent within seconds; one being retried can take over an hour
@@ -268,7 +363,9 @@ export const useAppUser = (workspaceId: string, baseId: string, userId: string |
 
 export const useAppUserMutations = (workspaceId: string, baseId: string) => {
   const qc = useQueryClient();
-  const refresh = () => void qc.invalidateQueries({ queryKey: devKeys.users(baseId) });
+  const scope = usersScope(workspaceId, baseId);
+  // A user is the workspace's: the lists of every base and of the workspace change
+  const refresh = () => void qc.invalidateQueries({ queryKey: ['developer', 'users'] });
   return {
     create: useMutation({ mutationFn: (req: CreateAppUserRequest) => developerService.createUser(workspaceId, req), onSuccess: refresh }),
     update: useMutation({
@@ -279,14 +376,22 @@ export const useAppUserMutations = (workspaceId: string, baseId: string) => {
     action: useMutation({
       mutationFn: ({ id, action }: { id: string; action: AppUserAction }) => developerService.userAction(workspaceId, baseId, id, action),
       onSuccess: (user) => {
-        qc.setQueryData(devKeys.user(baseId, user.id), user);
+        qc.setQueryData(devKeys.user(scope, user.id), user);
         refresh();
       },
     }),
     roles: useMutation({
       mutationFn: ({ id, roles }: { id: string; roles: string[] }) => developerService.setUserRoles(baseId, id, roles),
       onSuccess: (user) => {
-        qc.setQueryData(devKeys.user(baseId, user.id), user);
+        qc.setQueryData(devKeys.user(scope, user.id), user);
+        refresh();
+      },
+    }),
+    /** The user's roles, one list, in every app or in the apps listed */
+    workspaceRoles: useMutation({
+      mutationFn: ({ id, req }: { id: string; req: WorkspaceUserRolesRequest }) => developerService.setWorkspaceUserRoles(workspaceId, id, req),
+      onSuccess: (user) => {
+        qc.setQueryData(devKeys.user(scope, user.id), user);
         refresh();
       },
     }),
@@ -294,7 +399,7 @@ export const useAppUserMutations = (workspaceId: string, baseId: string) => {
     apps: useMutation({
       mutationFn: ({ id, baseIds }: { id: string; baseIds: string[] }) => developerService.setUserApps(workspaceId, id, baseIds),
       onSuccess: (user) => {
-        qc.setQueryData(devKeys.user(baseId, user.id), user);
+        qc.setQueryData(devKeys.user(scope, user.id), user);
         refresh();
       },
     }),

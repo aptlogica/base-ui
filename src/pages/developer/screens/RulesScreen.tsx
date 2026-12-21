@@ -6,8 +6,18 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { ArrowRight, Check, ChevronDown, FolderOpen, Lock, MoreHorizontal, Pencil, Plus, Search, ShieldCheck, Table2, Trash2, UserRound, UserRoundCheck } from 'lucide-react';
 import { useToast } from '../../../components/common/Toast';
-import { useAppRules, useGiveRole, useRoleMembers, useRoleMutations, useSaveRules, useSyncAppAuth, type RoleMembers } from '../../../hooks/useDeveloper';
-import type { AppAuthStatus, AppRole, AppRules, AppUser, RuleCell, RuleChange, RuleTarget, Scope } from '../../../types/developer';
+import {
+  useAppRules,
+  useGiveRole,
+  useLoginSettings,
+  useRoleMembers,
+  useRoleMutations,
+  useSaveRules,
+  useSaveWorkspaceLoginSettings,
+  useSyncAppAuth,
+  type RoleMembers,
+} from '../../../hooks/useDeveloper';
+import type { AppAuthStatus, AppRole, AppRules, AppUser, RuleCell, RuleChange, RuleTarget, Scope, UpdateBaseLoginSettings } from '../../../types/developer';
 import {
   Badge,
   Button,
@@ -62,6 +72,12 @@ const RulesScreen: React.FC<{ baseId: string; workspaceId: string; status: AppAu
   const save = useSaveRules(baseId);
   const roles = useRoleMutations(baseId);
   const sync = useSyncAppAuth(baseId);
+  // Once the workspace saved default roles and the Anonymous setting for every base, they are changed there
+  const { data: login } = useLoginSettings(baseId);
+  const sharedSaved = !!login?.workspace.shared_saved;
+  const saveWs = useSaveWorkspaceLoginSettings(workspaceId);
+  const settingBusy = roles.settings.isPending || saveWs.isPending;
+  const everyBase = sharedSaved ? ' This applies to every base of the workspace.' : '';
   const toast = useToast();
   const navigate = useNavigate();
   const [params] = useSearchParams();
@@ -89,8 +105,11 @@ const RulesScreen: React.FC<{ baseId: string; workspaceId: string; status: AppAu
       onError: (e) => toast.error((e as Error).message),
     });
 
-  const setSetting = (req: Parameters<typeof roles.settings.mutate>[0], ok: string) =>
-    roles.settings.mutate(req, { onSuccess: () => toast.success(ok), onError: (e) => toast.error((e as Error).message) });
+  const setSetting = (req: UpdateBaseLoginSettings, ok: string) => {
+    const done = { onSuccess: () => toast.success(ok), onError: (e: unknown) => toast.error((e as Error).message) };
+    if (sharedSaved) saveWs.mutate({ default_roles: req.default_roles, anonymous_for_signed_in: req.anonymous_for_signed_in }, done);
+    else roles.settings.mutate(req, done);
+  };
 
   const setDefault = (name: string, on: boolean) => {
     const current = rules?.settings.default_roles ?? [];
@@ -131,7 +150,7 @@ const RulesScreen: React.FC<{ baseId: string; workspaceId: string; status: AppAu
     <Screen
       fill
       title="Roles & rules"
-      intro="Pick a role to set what it can reach. A table no role may read stays locked for app users; secret keys are not limited by rules."
+      intro="Pick a role to set what it can reach. Roles are one list for the workspace: a new role reaches every base, with its own rules in each. A table no role may read stays locked for app users; secret keys are not limited by rules."
       actions={
         <Button variant="primary" icon={<Plus className="w-4 h-4" />} onClick={() => setRoleModal({})}>
           New role
@@ -176,9 +195,9 @@ const RulesScreen: React.FC<{ baseId: string; workspaceId: string; status: AppAu
               {role.name === 'anonymous' && (
                 <SwitchBanner
                   label="Anonymous rules also apply to signed-in users"
-                  hint="On: a signed-in user can do everything Anonymous can, plus what their roles give. Off: only their roles count."
+                  hint={`On: a signed-in user can do everything Anonymous can, plus what their roles give. Off: only their roles count.${everyBase}`}
                   checked={rules.settings.anonymous_for_signed_in}
-                  disabled={roles.settings.isPending}
+                  disabled={settingBusy}
                   onChange={(on) =>
                     setSetting({ anonymous_for_signed_in: on }, on ? 'Signed-in users also get Anonymous’ rules' : 'Signed-in users get only their own roles’ rules')
                   }
@@ -188,12 +207,12 @@ const RulesScreen: React.FC<{ baseId: string; workspaceId: string; status: AppAu
                 <SwitchBanner
                   label="New users get this role"
                   hint={
-                    role.default
+                    (role.default
                       ? `Everyone who signs up from now on gets ${role.name} automatically. Users who already have an account keep their current roles.`
-                      : `Turn on to give ${role.name} to everyone who signs up from then on.`
+                      : `Turn on to give ${role.name} to everyone who signs up from then on.`) + everyBase
                   }
                   checked={role.default}
-                  disabled={roles.settings.isPending}
+                  disabled={settingBusy}
                   onChange={(on) => setDefault(role.name, on)}
                   action={
                     role.default && members?.complete && members.without.length > 0 ? (

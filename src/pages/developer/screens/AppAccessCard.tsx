@@ -17,8 +17,7 @@ const CHOICES: { value: AppAccess; label: string; hint: string; unavailable?: st
   {
     value: 'with_role',
     label: 'Only apps where the user has a role',
-    hint: 'Users can sign in to an app where they have a role or were given access.',
-    unavailable: 'Comes with workspace roles.',
+    hint: 'Users can sign in to an app where they have a role or were given access. Works while the workspace has fewer than 20 roles.',
   },
   { value: 'chosen', label: 'Only apps the user was given', hint: 'Users can sign in only to the apps you give them on App users, or the app they signed up in.' },
 ];

@@ -36,7 +36,8 @@ import NotFoundPage from './pages/NotFoundPage';
 import TableSettingsPage from './pages/TableSettingsPage';
 import ExportDownloadPage from './pages/ExportDownloadPage';
 import DeveloperPage from './pages/developer/DeveloperPage';
-import { DEVELOPER_ROUTE, useDeveloperPopup } from './hooks/useDeveloperPopup';
+import WorkspaceDeveloperPage from './pages/developer/WorkspaceDeveloperPage';
+import { DEVELOPER_ROUTE, WORKSPACE_DEVELOPER_ROUTE, useDeveloperPopup } from './hooks/useDeveloperPopup';
 import ApiDocsPage from './pages/ApiDocsPage';
 import { useClientHeaders } from './hooks/useClientHeaders';
 import { RouteContextProvider } from './contexts/RouteContext';
@@ -407,6 +408,7 @@ const AppRoutes = () => {
       {developer.isOpen && (
         <Routes>
           <Route path={DEVELOPER_ROUTE} element={<PrivateRoute><DeveloperPage onClose={developer.close} /></PrivateRoute>} />
+          <Route path={WORKSPACE_DEVELOPER_ROUTE} element={<PrivateRoute><WorkspaceDeveloperPage onClose={developer.close} /></PrivateRoute>} />
         </Routes>
       )}
     </>

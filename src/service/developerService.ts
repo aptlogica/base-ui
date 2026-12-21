@@ -6,8 +6,6 @@
 // Developer section: calls to sereni-base's /base/{id}/app-auth routes. The SDK has no methods for them yet
 // and keeps its HTTP client private, so this is a small axios client with the same base URL, token and
 // workspace/base headers as the SDK client.
-//
-// VITE_DEVELOPER_MOCK=true answers from memory instead, so the screens can be tried without sereni-auth.
 
 import axios, { AxiosError } from 'axios';
 import { getStoredToken } from './clientService';
@@ -24,6 +22,7 @@ import type {
   AppRules,
   AppUser,
   AppUserAction,
+  AppUserBaseSummary,
   AppUserDetail,
   AppUserPage,
   AppUserQuery,
@@ -37,11 +36,13 @@ import type {
   UpdateBaseLoginSettings,
   UpdateStorageRequest,
   UpdateWorkspaceLoginSettings,
+  WorkspaceAppAuth,
+  WorkspaceLoginSettings,
+  WorkspaceRoles,
+  WorkspaceUserRolesRequest,
 } from '../types/developer';
-import { developerMock as mock } from './developerMock';
 
 const API_BASE_URL = (import.meta as any).env?.VITE_API_BASE_URL || '';
-const MOCK = String((import.meta as any).env?.VITE_DEVELOPER_MOCK ?? '') === 'true';
 
 const http = axios.create({ baseURL: `${API_BASE_URL}/api/v1`, timeout: 60_000 });
 
@@ -50,7 +51,10 @@ http.interceptors.request.use(async (config) => {
   if (token) config.headers.set('Authorization', `Bearer ${token}`);
   const { selectedWorkspaceId, selectedBaseId } = useNavigationStore.getState();
   config.headers.set('workspace', selectedWorkspaceId ?? '');
-  config.headers.set('base', selectedBaseId ?? '');
+  // A /base/{id} route is checked against the base header: the workspace Developer calls several bases, so the
+  // base named in the address wins over the selected one
+  const inUrl = /^\/base\/([^/?]+)/.exec(config.url ?? '')?.[1];
+  config.headers.set('base', inUrl ? decodeURIComponent(inUrl) : (selectedBaseId ?? ''));
   return config;
 });
 
@@ -105,94 +109,110 @@ export const resendMemberInviteService = (userId: string): Promise<void> => call
 export const developerService = {
   // ---- Screen 1: Overview ----
   /** GET /base/{id}/app-auth: the Overview switch, checklist and warnings */
-  getAppAuth: (baseId: string): Promise<AppAuthStatus> => (MOCK ? mock.get(baseId) : call('get', `${b(baseId)}/app-auth`)),
+  getAppAuth: (baseId: string): Promise<AppAuthStatus> => call('get', `${b(baseId)}/app-auth`),
   /** POST /base/{id}/app-auth: turn the API on with app login. Safe to repeat ("Try again") */
-  enableAppAuth: (baseId: string): Promise<AppAuthStatus> => (MOCK ? mock.enable(baseId) : call('post', `${b(baseId)}/app-auth`)),
+  enableAppAuth: (baseId: string): Promise<AppAuthStatus> => call('post', `${b(baseId)}/app-auth`),
   /** DELETE /base/{id}/app-auth: turn the API off; keys, roles and rules are kept */
   disableAppAuth: (baseId: string): Promise<AppAuthStatus> =>
-    MOCK ? mock.disable(baseId) : call('delete', `${b(baseId)}/app-auth`),
+    call('delete', `${b(baseId)}/app-auth`),
   /** POST /base/{id}/app-auth/sync: send every table's access rules to the login service again */
-  syncAppAuth: (baseId: string): Promise<AppAuthStatus> => (MOCK ? mock.sync(baseId) : call('post', `${b(baseId)}/app-auth/sync`)),
+  syncAppAuth: (baseId: string): Promise<AppAuthStatus> => call('post', `${b(baseId)}/app-auth/sync`),
 
   // ---- Screen 2: API keys ----
-  listKeys: (baseId: string): Promise<ApiKey[]> => (MOCK ? mock.listKeys() : call('get', `${b(baseId)}/api-keys`)),
+  listKeys: (baseId: string): Promise<ApiKey[]> => call('get', `${b(baseId)}/api-keys`),
   /** The answer carries the full key once */
   createKey: (baseId: string, req: CreateApiKeyRequest): Promise<CreatedApiKey> =>
-    MOCK ? mock.createKey(req) : call('post', `${b(baseId)}/api-keys`, req),
+    call('post', `${b(baseId)}/api-keys`, req),
   revokeKey: (baseId: string, keyId: string): Promise<ApiKey> =>
-    MOCK ? mock.revokeKey(keyId) : call('post', `${b(baseId)}/api-keys/${encodeURIComponent(keyId)}/revoke`),
+    call('post', `${b(baseId)}/api-keys/${encodeURIComponent(keyId)}/revoke`),
 
   // ---- Screen 3 and 3b: Login settings ----
   /** Workspace settings (shared by every base) and this base's own */
   getLoginSettings: (baseId: string): Promise<LoginSettings> =>
-    MOCK ? mock.getLogin() : call('get', `${b(baseId)}/app-auth/settings`),
+    call('get', `${b(baseId)}/app-auth/settings`),
   /** PATCH /workspace/{ws}/app-auth/settings: applies to every base of the workspace */
   updateWorkspaceLoginSettings: (workspaceId: string, req: UpdateWorkspaceLoginSettings): Promise<LoginSettings['workspace']> =>
-    MOCK ? mock.updateWorkspaceLogin(req) : call('patch', `${w(workspaceId)}/app-auth/settings`, req),
+    call('patch', `${w(workspaceId)}/app-auth/settings`, req),
   /** GET /workspace/{ws}/app-auth/app-access/impact: who a stricter App access would lock out */
   appAccessImpact: (workspaceId: string, value: AppAccess): Promise<AppAccessImpact> =>
-    MOCK ? mock.appAccessImpact(value) : call('get', `${w(workspaceId)}/app-auth/app-access/impact`, undefined, { value }),
+    call('get', `${w(workspaceId)}/app-auth/app-access/impact`, undefined, { value }),
   /** PATCH /base/{id}/app-auth/settings: this base only */
   updateBaseLoginSettings: (baseId: string, req: UpdateBaseLoginSettings): Promise<LoginSettings['base']> =>
-    MOCK ? mock.updateBaseLogin(req) : call('patch', `${b(baseId)}/app-auth/settings`, req),
+    call('patch', `${b(baseId)}/app-auth/settings`, req),
 
   // ---- Screen 4 and 4b: Roles & rules ----
-  getRules: (baseId: string): Promise<AppRules> => (MOCK ? mock.getRules() : call('get', `${b(baseId)}/app-rules`)),
+  getRules: (baseId: string): Promise<AppRules> => call('get', `${b(baseId)}/app-rules`),
   /** Applies the changed cells at once and answers with the new grid */
   updateRules: (baseId: string, changes: RuleChange[]): Promise<AppRules> =>
-    MOCK ? mock.updateRules(changes) : call('put', `${b(baseId)}/app-rules`, { changes }),
+    call('put', `${b(baseId)}/app-rules`, { changes }),
   createRole: (baseId: string, name: string, description?: string): Promise<AppRules> =>
-    MOCK ? mock.createRole(name, description) : call('post', `${b(baseId)}/app-roles`, { name, description }),
+    call('post', `${b(baseId)}/app-roles`, { name, description }),
   updateRole: (baseId: string, role: string, req: { name?: string; description?: string }): Promise<AppRules> =>
-    MOCK ? mock.updateRole(role, req) : call('patch', `${b(baseId)}/app-roles/${encodeURIComponent(role)}`, req),
+    call('patch', `${b(baseId)}/app-roles/${encodeURIComponent(role)}`, req),
   deleteRole: (baseId: string, role: string): Promise<AppRules> =>
-    MOCK ? mock.deleteRole(role) : call('delete', `${b(baseId)}/app-roles/${encodeURIComponent(role)}`),
+    call('delete', `${b(baseId)}/app-roles/${encodeURIComponent(role)}`),
 
   // ---- Screen 5: App users (workspace-wide; roles are per base) ----
   listUsers: (workspaceId: string, baseId: string, q: AppUserQuery): Promise<AppUserPage> =>
-    MOCK ? mock.listUsers(q) : call('get', `${w(workspaceId)}/app-users`, undefined, { ...q, base_id: baseId }),
+    call('get', `${w(workspaceId)}/app-users`, undefined, { ...q, base_id: baseId }),
   getUser: (workspaceId: string, baseId: string, userId: string): Promise<AppUserDetail> =>
-    MOCK ? mock.getUser(userId) : call('get', `${w(workspaceId)}/app-users/${u(userId)}`, undefined, { base_id: baseId }),
+    call('get', `${w(workspaceId)}/app-users/${u(userId)}`, undefined, { base_id: baseId }),
   createUser: (workspaceId: string, req: CreateAppUserRequest): Promise<AppUserDetail> =>
-    MOCK ? mock.createUser(req) : call('post', `${w(workspaceId)}/app-users`, req),
+    call('post', `${w(workspaceId)}/app-users`, req),
   updateUser: (workspaceId: string, baseId: string, userId: string, req: UpdateAppUserRequest): Promise<AppUser> =>
-    MOCK ? mock.updateUser(userId, req) : call('patch', `${w(workspaceId)}/app-users/${u(userId)}`, req, { base_id: baseId }),
+    call('patch', `${w(workspaceId)}/app-users/${u(userId)}`, req, { base_id: baseId }),
   deleteUser: (workspaceId: string, userId: string): Promise<void> =>
-    MOCK ? mock.deleteUser(userId) : call('delete', `${w(workspaceId)}/app-users/${u(userId)}`),
+    call('delete', `${w(workspaceId)}/app-users/${u(userId)}`),
   userAction: (workspaceId: string, baseId: string, userId: string, action: AppUserAction): Promise<AppUserDetail> =>
-    MOCK
-      ? mock.userAction(userId, action)
-      : call('post', `${w(workspaceId)}/app-users/${u(userId)}/${action}`, undefined, { base_id: baseId }),
+    call('post', `${w(workspaceId)}/app-users/${u(userId)}/${action}`, undefined, { base_id: baseId }),
   /** PUT /workspace/{ws}/app-users/{uid}/apps: the full list of bases whose app the user may use */
   setUserApps: (workspaceId: string, userId: string, baseIds: string[]): Promise<AppUserDetail> =>
-    MOCK ? mock.setUserApps(userId, baseIds) : call('put', `${w(workspaceId)}/app-users/${u(userId)}/apps`, { base_ids: baseIds }),
+    call('put', `${w(workspaceId)}/app-users/${u(userId)}/apps`, { base_ids: baseIds }),
   /** PUT /base/{id}/app-users/{uid}/roles: the user's full list of roles on this base */
   setUserRoles: (baseId: string, userId: string, roles: string[]): Promise<AppUserDetail> =>
-    MOCK ? mock.setUserRoles(userId, roles) : call('put', `${b(baseId)}/app-users/${u(userId)}/roles`, { roles }),
+    call('put', `${b(baseId)}/app-users/${u(userId)}/roles`, { roles }),
+
+  // ---- Workspace Developer ----
+  /** GET /workspace/{ws}/app-auth: the workspace's app login and each base's API and app login */
+  getWorkspaceAppAuth: (workspaceId: string): Promise<WorkspaceAppAuth> => call('get', `${w(workspaceId)}/app-auth`),
+  /** GET /workspace/{ws}/app-auth/settings: the workspace's login settings, with the ones moved from each base */
+  getWorkspaceLoginSettings: (workspaceId: string): Promise<WorkspaceLoginSettings> => call('get', `${w(workspaceId)}/app-auth/settings`),
+  /** The workspace's one list of roles; each app holds a copy */
+  listWorkspaceRoles: (workspaceId: string): Promise<WorkspaceRoles> => call('get', `${w(workspaceId)}/app-roles`),
+  createWorkspaceRole: (workspaceId: string, name: string, description?: string): Promise<WorkspaceRoles> =>
+    call('post', `${w(workspaceId)}/app-roles`, { name, description }),
+  updateWorkspaceRole: (workspaceId: string, role: string, req: { name?: string; description?: string }): Promise<WorkspaceRoles> =>
+    call('patch', `${w(workspaceId)}/app-roles/${encodeURIComponent(role)}`, req),
+  deleteWorkspaceRole: (workspaceId: string, role: string): Promise<WorkspaceRoles> =>
+    call('delete', `${w(workspaceId)}/app-roles/${encodeURIComponent(role)}`),
+  /** POST /workspace/{ws}/app-roles/sync: adds each role to the apps that miss it */
+  syncWorkspaceRoles: (workspaceId: string): Promise<WorkspaceRoles> => call('post', `${w(workspaceId)}/app-roles/sync`),
+  /** PUT /workspace/{ws}/app-users/{uid}/roles: the user's full list of roles, in every app or in base_ids */
+  setWorkspaceUserRoles: (workspaceId: string, userId: string, req: WorkspaceUserRolesRequest): Promise<AppUserDetail> =>
+    call('put', `${w(workspaceId)}/app-users/${u(userId)}/roles`, req),
+  /** GET /workspace/{ws}/app-users/{uid}/summary: what the user can do in each app */
+  userSummary: (workspaceId: string, userId: string): Promise<AppUserBaseSummary[]> =>
+    call('get', `${w(workspaceId)}/app-users/${u(userId)}/summary`),
 
   // ---- Screen 6: Test as user ----
   testAccess: (baseId: string, req: AccessTestRequest): Promise<AccessTestResult> =>
-    MOCK ? mock.testAccess(req) : call('post', `${b(baseId)}/app-rules/test`, req),
+    call('post', `${b(baseId)}/app-rules/test`, req),
 
   // ---- Screen 7: Logs & usage (the base API log routes) ----
   listLogs: (baseId: string, f: ApiLogFilter): Promise<ApiLogPage> =>
-    MOCK ? mock.listLogs(f) : call('get', `${b(baseId)}/api/logs`, undefined, { ...f }),
+    call('get', `${b(baseId)}/api/logs`, undefined, { ...f }),
   countLogs: (baseId: string, f: ApiLogFilter): Promise<number> =>
-    MOCK
-      ? mock.countLogs(f)
-      : call<{ count: number }>('get', `${b(baseId)}/api/logs/count`, undefined, { ...f, limit: undefined, cursor: undefined }).then(
+    call<{ count: number }>('get', `${b(baseId)}/api/logs/count`, undefined, { ...f, limit: undefined, cursor: undefined }).then(
           (r) => r?.count ?? 0,
         ),
 
   // ---- Screen 8: Storage API ----
-  getStorage: (baseId: string): Promise<StorageSettings> => (MOCK ? mock.getStorage() : call('get', `${b(baseId)}/app-storage`)),
+  getStorage: (baseId: string): Promise<StorageSettings> => call('get', `${b(baseId)}/app-storage`),
   updateStorage: (baseId: string, req: UpdateStorageRequest): Promise<StorageSettings> =>
-    MOCK ? mock.updateStorage(req) : call('patch', `${b(baseId)}/app-storage`, req),
+    call('patch', `${b(baseId)}/app-storage`, req),
   createFolder: (baseId: string, name: string): Promise<StorageSettings> =>
-    MOCK ? mock.createFolder(name) : call('post', `${b(baseId)}/app-storage/folders`, { name }),
+    call('post', `${b(baseId)}/app-storage/folders`, { name }),
   /** A folder with files is refused (409 folder_not_empty) unless force is set, which deletes the files too */
   deleteFolder: (baseId: string, name: string, force = false): Promise<StorageSettings> =>
-    MOCK
-      ? mock.deleteFolder(name, force)
-      : call('delete', `${b(baseId)}/app-storage/folders/${encodeURIComponent(name)}`, undefined, force ? { force: true } : undefined),
+    call('delete', `${b(baseId)}/app-storage/folders/${encodeURIComponent(name)}`, undefined, force ? { force: true } : undefined),
 };
