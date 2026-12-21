@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import DeveloperPage from '../DeveloperPage';
-import { DEVELOPER_ROUTE, useDeveloperPopup } from '../../../hooks/useDeveloperPopup';
+import { DEVELOPER_ROUTE, WORKSPACE_DEVELOPER_ROUTE, useDeveloperPopup } from '../../../hooks/useDeveloperPopup';
 import { useNavigationStore } from '../../../stores/navigationStore';
 import { useWorkspaceAccess } from '../../../hooks/useWorkspaceAccess';
 
@@ -19,11 +19,7 @@ vi.mock('../../../hooks/useDeveloper', () => ({
 vi.mock('../../../service/developerService', () => ({ DeveloperApiError: class extends Error {} }));
 vi.mock('../screens/OverviewScreen', () => ({ default: () => <div>overview screen</div> }));
 vi.mock('../screens/KeysScreen', () => ({ default: () => <div role="dialog">keys dialog</div> }));
-vi.mock('../screens/LoginSettingsScreen', () => ({ default: () => <input aria-label="field" /> }));
-vi.mock('../screens/RulesScreen', () => ({ default: () => null }));
-vi.mock('../screens/UsersScreen', () => ({ default: () => null }));
-vi.mock('../screens/TestAsUserScreen', () => ({ default: () => null }));
-vi.mock('../screens/LogsScreen', () => ({ default: () => null }));
+vi.mock('../screens/LogsScreen', () => ({ default: () => <input aria-label="field" /> }));
 vi.mock('../screens/StorageScreen', () => ({ default: () => null }));
 vi.mock('../screens/DocumentationScreen', () => ({ default: () => null }));
 vi.mock('../../../components/platform/docs/ApiDocsView', () => ({ default: () => null }));
@@ -43,6 +39,16 @@ const Behind = () => {
   );
 };
 
+const WorkspaceAt = () => {
+  const { pathname, search } = useLocation();
+  return (
+    <div>
+      workspace developer {pathname}
+      {search}
+    </div>
+  );
+};
+
 const App = () => {
   const { isOpen, pageBehind, close } = useDeveloperPopup();
   return (
@@ -53,6 +59,7 @@ const App = () => {
       {isOpen && (
         <Routes>
           <Route path={DEVELOPER_ROUTE} element={<DeveloperPage onClose={close} />} />
+          <Route path={WORKSPACE_DEVELOPER_ROUTE} element={<WorkspaceAt />} />
         </Routes>
       )}
     </>
@@ -84,7 +91,7 @@ describe('Developer popup', () => {
     expect(screen.getByText(`behind ${VIEW}?q=1`)).toBeInTheDocument();
 
     // Still the same page behind after changing screens
-    fireEvent.click(screen.getByRole('button', { name: 'Login settings' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Logs & usage' }));
     fireEvent.click(screen.getByRole('button', { name: 'Close' }));
     expect(popup()).not.toBeInTheDocument();
     expect(screen.getByText(`behind ${VIEW}?q=1`)).toBeInTheDocument();
@@ -113,12 +120,30 @@ describe('Developer popup', () => {
     fireEvent.keyDown(document.body, { key: 'Escape' });
     expect(popup()).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Login settings' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Logs & usage' }));
     fireEvent.keyDown(screen.getByLabelText('field'), { key: 'Escape' });
     expect(popup()).toBeInTheDocument();
 
     fireEvent.keyDown(document.body, { key: 'Escape' });
     expect(popup()).not.toBeInTheDocument();
+  });
+
+  it('has no Users & access: those screens are the workspace’s, and old links open them there', () => {
+    renderAt(DEV);
+    expect(screen.queryByText('Users & access')).not.toBeInTheDocument();
+    for (const name of ['Login settings', 'Roles & rules', 'App users', 'Test as user']) {
+      expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
+    }
+  });
+
+  it.each([
+    ['login', '/workspace/w1/developer/login'],
+    ['users', '/workspace/w1/developer/users'],
+    ['test', '/workspace/w1/developer/test?base=b1'],
+    ['rules?tab=folder', '/workspace/w1/developer/rules?tab=rules&base=b1&kind=folder'],
+  ])('sends the base’s old %s screen to the workspace', (from, to) => {
+    renderAt(`${DEV}/${from}`);
+    expect(screen.getByText(`workspace developer ${to}`)).toBeInTheDocument();
   });
 
   it('tells people who are not owners, with a way to close', () => {

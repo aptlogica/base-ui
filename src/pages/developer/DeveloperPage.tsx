@@ -3,16 +3,12 @@
 // Websites: https://www.aptlogica.com | https://www.serenibase.com
 // Support: support@aptlogica.com | support@serenibase.com
 import React, { useEffect, useRef, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   Building2,
   Code2,
   LayoutDashboard,
   KeyRound,
-  LogIn,
-  ShieldCheck,
-  Users,
-  FlaskConical,
   Activity,
   FolderOpen,
   Lock,
@@ -31,10 +27,6 @@ import { Loader } from '../../components/ui/Loader';
 import type { AppAuthStatus, DeveloperScreen } from '../../types/developer';
 import OverviewScreen from './screens/OverviewScreen';
 import KeysScreen from './screens/KeysScreen';
-import LoginSettingsScreen from './screens/LoginSettingsScreen';
-import RulesScreen from './screens/RulesScreen';
-import UsersScreen from './screens/UsersScreen';
-import TestAsUserScreen from './screens/TestAsUserScreen';
 import LogsScreen from './screens/LogsScreen';
 import StorageScreen from './screens/StorageScreen';
 import DocumentationScreen from './screens/DocumentationScreen';
@@ -58,15 +50,6 @@ const MENU: { title: string; items: MenuItem[] }[] = [
       { key: 'keys', label: 'API keys', icon: KeyRound },
       { key: 'docs', label: 'Documentation', icon: BookOpen },
       { key: 'reference', label: 'API reference', icon: FileCode2 },
-    ],
-  },
-  {
-    title: 'Users & access',
-    items: [
-      { key: 'login', label: 'Login settings', icon: LogIn },
-      { key: 'rules', label: 'Roles & rules', icon: ShieldCheck },
-      { key: 'users', label: 'App users', icon: Users },
-      { key: 'test', label: 'Test as user', icon: FlaskConical },
     ],
   },
   {
@@ -104,11 +87,31 @@ const LOCK_HINT: Record<Needs, string> = {
 };
 const isScreen = (value?: string): value is DeveloperScreen => ALL_ITEMS.some((i) => i.key === value);
 
+// Users & access belong to the workspace's Developer: one login, one list of roles and one set of app users for
+// every base. Links to the base's old screens open the workspace's, with this base picked where it matters.
+const movedToWorkspace = (screen: string | undefined, workspaceId: string, baseId: string, params: URLSearchParams): string | null => {
+  const ws = `/workspace/${workspaceId}/developer`;
+  const base = encodeURIComponent(baseId);
+  switch (screen) {
+    case 'login':
+      return `${ws}/login`;
+    case 'rules':
+      return `${ws}/rules?tab=rules&base=${base}${params.get('tab') === 'folder' ? '&kind=folder' : ''}`;
+    case 'users':
+      return `${ws}/users`;
+    case 'test':
+      return `${ws}/test?base=${base}`;
+    default:
+      return null;
+  }
+};
+
 // Developer section of a base: its API, app login and access rules. Owners and co-owners only.
 // A large popup over the page it was opened from (useDeveloperPopup).
 // Route: /workspace/:workspaceId/base/:baseId/developer/:screen?
 const DeveloperPage: React.FC<{ onClose: () => void }> = ({ onClose }) => {
   const { workspaceId, baseId, screen: screenParam } = useParams();
+  const [params] = useSearchParams();
   const navigate = useNavigate();
   const popupRef = useRef<HTMLDivElement>(null);
 
@@ -174,6 +177,9 @@ const DeveloperPage: React.FC<{ onClose: () => void }> = ({ onClose }) => {
   const forbidden = (!workspacesLoading && !isAdmin) || (error instanceof DeveloperApiError && error.status === 403);
 
   const loading = !ready || (allowed && isLoading && !error);
+
+  const moved = movedToWorkspace(screenParam, workspaceId as string, baseId as string, params);
+  if (moved) return <Navigate to={moved} replace />;
 
   return (
     <div className="bg-modal-backdrop z-1000!">
@@ -300,14 +306,6 @@ const ScreenFor: React.FC<{ screen: DeveloperScreen; baseId: string; workspaceId
       return <KeysScreen {...props} />;
     case 'docs':
       return <DocumentationScreen {...props} />;
-    case 'login':
-      return <LoginSettingsScreen {...props} />;
-    case 'rules':
-      return <RulesScreen {...props} />;
-    case 'users':
-      return <UsersScreen {...props} />;
-    case 'test':
-      return <TestAsUserScreen {...props} />;
     case 'logs':
       return <LogsScreen {...props} />;
     case 'storage':

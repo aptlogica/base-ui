@@ -81,7 +81,7 @@ const RulesScreen: React.FC<{ baseId: string; workspaceId: string; status: AppAu
   const toast = useToast();
   const navigate = useNavigate();
   const [params] = useSearchParams();
-  const [tab, setTab] = useState<Kind>(params.get('tab') === 'folder' ? 'folder' : 'table');
+  const [tab, setTab] = useState<Kind>(params.get('tab') === 'folder' || params.get('kind') === 'folder' ? 'folder' : 'table');
   const [picked, setPicked] = useState<string | null>(null);
   const [draft, setDraft] = useState<Draft>({});
   const [roleModal, setRoleModal] = useState<{ role?: AppRole } | null>(null);
