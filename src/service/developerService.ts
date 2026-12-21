@@ -175,6 +175,10 @@ export const developerService = {
   // ---- Workspace Developer ----
   /** GET /workspace/{ws}/app-auth: the workspace's app login and each base's API and app login */
   getWorkspaceAppAuth: (workspaceId: string): Promise<WorkspaceAppAuth> => call('get', `${w(workspaceId)}/app-auth`),
+  /** POST /workspace/{ws}/app-auth: turns app login on for the workspace (its realm, no applications) */
+  enableWorkspaceAppAuth: (workspaceId: string): Promise<WorkspaceAppAuth> => call('post', `${w(workspaceId)}/app-auth`),
+  /** DELETE /workspace/{ws}/app-auth: turns it off; every base API of the workspace then refuses requests */
+  disableWorkspaceAppAuth: (workspaceId: string): Promise<WorkspaceAppAuth> => call('delete', `${w(workspaceId)}/app-auth`),
   /** GET /workspace/{ws}/app-auth/settings: the workspace's login settings, with the ones moved from each base */
   getWorkspaceLoginSettings: (workspaceId: string): Promise<WorkspaceLoginSettings> => call('get', `${w(workspaceId)}/app-auth/settings`),
   /** The workspace's one list of roles; each app holds a copy */

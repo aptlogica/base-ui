@@ -205,6 +205,20 @@ export const useWorkspaceRoles = (workspaceId: string) =>
     enabled: !!workspaceId,
   });
 
+/**
+ * Turns app login on or off for the workspace. Every base's Overview shows it, so all Developer data is
+ * marked stale.
+ */
+export const useSwitchWorkspaceAppAuth = (workspaceId: string) => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (on: boolean) =>
+      on ? developerService.enableWorkspaceAppAuth(workspaceId) : developerService.disableWorkspaceAppAuth(workspaceId),
+    onSuccess: (status) => qc.setQueryData(wsKeys.appAuth(workspaceId), status),
+    onSettled: () => qc.invalidateQueries({ queryKey: ['developer'] }),
+  });
+};
+
 /** Create, rename and delete run in every app of the workspace */
 export const useWorkspaceRoleMutations = (workspaceId: string) => {
   const qc = useQueryClient();

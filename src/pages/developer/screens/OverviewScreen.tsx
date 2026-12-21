@@ -41,6 +41,7 @@ const OverviewScreen: React.FC<Props> = ({ baseId, status }) => {
   const sync = useSyncAppAuth(baseId);
   const enableBaseApi = useEnableBaseApi();
   const queryClient = useQueryClient();
+  const navigate = useNavigate();
   const toast = useToast();
   const [confirmOff, setConfirmOff] = useState(false);
 
@@ -79,9 +80,17 @@ const OverviewScreen: React.FC<Props> = ({ baseId, status }) => {
   const state = enable.isPending ? 'enabling' : status.state;
   const appLoginOn = state === 'on';
   const baseApiOn = appLoginOn || status.api.enabled;
+  // The workspace's Developer turns app login on first; each base then adds its app
+  const workspaceOff = status.configured && status.app_login.status !== 'on';
+  const openWorkspace = () => navigate(`/workspace/${status.workspace_id}/developer`);
 
   return (
     <Screen title="Overview" intro={`Developer tools for the ${status.base_title} base: its API, app login and access rules.`}>
+      {workspaceOff && baseApiOn && (
+        <Note action={<Button onClick={openWorkspace}>Open workspace</Button>}>
+          App login is off for {status.workspace_title}, so this base’s API refuses every request, secret keys included.
+        </Note>
+      )}
       {state === 'enabling' && <TurningOnCard status={status} />}
       {state === 'failed' && (
         <FailedCard
@@ -99,7 +108,14 @@ const OverviewScreen: React.FC<Props> = ({ baseId, status }) => {
 
       {/* Nothing on yet */}
       {state === 'off' && !baseApiOn && (
-        <TurnOnCard status={status} onTurnOn={turnOn} onTurnOnBaseApi={turnOnBaseApi} turningOnBaseApi={enableBaseApi.isPending} />
+        <TurnOnCard
+          status={status}
+          onTurnOn={turnOn}
+          onTurnOnBaseApi={turnOnBaseApi}
+          turningOnBaseApi={enableBaseApi.isPending}
+          workspaceOff={workspaceOff}
+          onOpenWorkspace={openWorkspace}
+        />
       )}
 
       {baseApiOn && state !== 'enabling' && (
@@ -110,7 +126,9 @@ const OverviewScreen: React.FC<Props> = ({ baseId, status }) => {
       )}
 
       {/* The base API is on, app login is not */}
-      {state === 'off' && baseApiOn && <TurnOnCard status={status} onTurnOn={turnOn} />}
+      {state === 'off' && baseApiOn && (
+        <TurnOnCard status={status} onTurnOn={turnOn} workspaceOff={workspaceOff} onOpenWorkspace={openWorkspace} />
+      )}
 
       {appLoginOn && (
         <>
@@ -186,8 +204,8 @@ const TurnOnPoints: React.FC<{ status: AppAuthStatus }> = ({ status }) => {
   const points = [
     'Two built-in roles are added: Anonymous and Authenticated. Every table starts locked until you set rules.',
     loginShared
-      ? `App login is already set up for ${status.workspace_title}. App users get one account for every base of the workspace.`
-      : `If no other base in ${status.workspace_title} uses app login yet, it’s set up now. App users get one account for every base of the workspace.`,
+      ? `${status.base_title} becomes an app of ${status.workspace_title}. App users sign in with one account for every base of the workspace.`
+      : `App login must be on for ${status.workspace_title} first. App users then sign in with one account for every base of the workspace.`,
     'Next, make a public key for your app and a secret key for your server on API keys.',
     'You can turn it off any time. Your data, keys and rules are kept.',
   ];
@@ -209,7 +227,10 @@ const TurnOnCard: React.FC<{
   // Only while the base API is off: turns it on without app login
   onTurnOnBaseApi?: () => void;
   turningOnBaseApi?: boolean;
-}> = ({ status, onTurnOn, onTurnOnBaseApi, turningOnBaseApi }) => {
+  // App login is off for the workspace: the base can't turn its API on yet
+  workspaceOff?: boolean;
+  onOpenWorkspace?: () => void;
+}> = ({ status, onTurnOn, onTurnOnBaseApi, turningOnBaseApi, workspaceOff, onOpenWorkspace }) => {
   // The base API can already be on; this card then only adds app login
   const baseApiOn = status.api.enabled;
   return (
@@ -231,11 +252,16 @@ const TurnOnCard: React.FC<{
               Turn on base API only
             </Button>
           )}
-          <Button variant="primary" className="h-11! px-6!" onClick={onTurnOn} disabled={!status.configured}>
+          <Button variant="primary" className="h-11! px-6!" onClick={onTurnOn} disabled={!status.configured || workspaceOff}>
             {baseApiOn ? 'Turn on app login' : 'Turn on API'}
           </Button>
         </div>
       </div>
+      {workspaceOff && (
+        <Note tone="blue" action={onOpenWorkspace && <Button onClick={onOpenWorkspace}>Open workspace</Button>}>
+          Turn on app login for {status.workspace_title} first, in the workspace’s Developer. Then this base can turn its API on.
+        </Note>
+      )}
       {!status.configured && (
         <Note>
           App login (SERENI-AUTH) is not configured on this server. Ask your administrator.
@@ -249,7 +275,7 @@ const TurnOnCard: React.FC<{
 
 const TurningOnCard: React.FC<{ status: AppAuthStatus }> = ({ status }) => {
   const steps = [
-    `App login for ${status.workspace_title}`,
+    `An app for ${status.base_title}`,
     'Built-in roles',
     `Access rules for ${status.grants.tables} ${status.grants.tables === 1 ? 'table' : 'tables'}`,
   ];

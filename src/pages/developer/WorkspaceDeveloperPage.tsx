@@ -46,7 +46,7 @@ const MENU: { title: string; items: { key: WorkspaceScreen; label: string; icon:
 
 const SCREENS = MENU.flatMap((g) => g.items.map((i) => i.key));
 const isScreen = (v?: string): v is WorkspaceScreen => SCREENS.includes(v as WorkspaceScreen);
-/** Users & access need the workspace's app login, which the first base to turn it on sets up */
+/** Users & access need the workspace's app login, which Overview turns on */
 const needsAppLogin = (s: WorkspaceScreen) => s !== 'overview' && s !== 'docs';
 
 // Developer section of the workspace: the settings, roles and app users every base shares, and each base's

@@ -2,13 +2,13 @@
 // SPDX-License-Identifier: MIT
 // Websites: https://www.aptlogica.com | https://www.serenibase.com
 // Support: support@aptlogica.com | support@serenibase.com
-import React from 'react';
+import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ArrowRight } from 'lucide-react';
 import { useToast } from '../../../components/common/Toast';
-import { useWorkspaceLoginSettings, useWorkspaceRoleMutations, useWorkspaceRoles } from '../../../hooks/useDeveloper';
+import { useSwitchWorkspaceAppAuth, useWorkspaceLoginSettings, useWorkspaceRoleMutations, useWorkspaceRoles } from '../../../hooks/useDeveloper';
 import type { WorkspaceAppAuth } from '../../../types/developer';
-import { Badge, Button, Card, Columns, Note, Screen, bleedTableClass, linkClass, type Tone } from './ui';
+import { Badge, Button, Card, Columns, ConfirmModal, Note, Screen, bleedTableClass, linkClass, type Tone } from './ui';
 
 const LOGIN: Record<string, { label: string; tone: Tone }> = {
   on: { label: 'On', tone: 'green' },
@@ -35,10 +35,7 @@ const WorkspaceOverviewScreen: React.FC<{ workspaceId: string; status: Workspace
       intro={`App users of ${status.workspace_title} have one account, one list of roles and one set of login settings for every base. Each base keeps its own API, keys and rules.`}
     >
       {!status.configured && <Note>This server has no login service, so app login can’t be turned on. Bases can still turn their API on.</Note>}
-      {status.state === 'failed' && <Note>App login could not be set up: {status.last_error || 'the login service could not be reached'}.</Note>}
-      {status.configured && status.state === 'off' && (
-        <Note tone="blue">App login is off. Turn it on in a base’s Overview: the first base sets it up for the whole workspace.</Note>
-      )}
+      {status.configured && <AppLoginCard workspaceId={workspaceId} status={status} />}
 
       <Card title="Bases" intro="Open a base’s Developer for its API keys, rules, logs and storage.">
         <div className="-mx-6 -mb-6">
@@ -127,6 +124,72 @@ const WorkspaceOverviewScreen: React.FC<{ workspaceId: string; status: Workspace
         </Columns>
       )}
     </Screen>
+  );
+};
+
+// The workspace's switch: on makes its realm in the login service, with no apps yet. Each base then turns its API
+// on, which adds the base's app. Off stops sign-in and every base API of the workspace, secret keys included.
+const AppLoginCard: React.FC<{ workspaceId: string; status: WorkspaceAppAuth }> = ({ workspaceId, status }) => {
+  const toast = useToast();
+  const sw = useSwitchWorkspaceAppAuth(workspaceId);
+  const [confirmOff, setConfirmOff] = useState(false);
+  const state = sw.isPending && sw.variables ? 'enabling' : status.state;
+  const on = state === 'on';
+  const basesOn = status.bases.filter((b) => b.api_on).length;
+
+  const turn = (value: boolean) => {
+    setConfirmOff(false);
+    sw.mutate(value, {
+      onSuccess: () => toast.success(value ? `App login is on for ${status.workspace_title}` : `App login is off for ${status.workspace_title}`),
+      onError: (e) => toast.error((e as Error).message),
+    });
+  };
+
+  return (
+    <Card
+      title={
+        <span className="inline-flex items-center gap-2">
+          App login <Badge tone={loginOf(state).tone}>{loginOf(state).label}</Badge>
+        </span>
+      }
+      intro={
+        on
+          ? `App users of ${status.workspace_title} can sign in. Turn on the API in each base that your apps use.`
+          : `Turn it on first: it sets up sign-in for ${status.workspace_title}, with no apps yet. Then turn on the API in each base your apps use; each base becomes an app.`
+      }
+      actions={
+        on ? (
+          <Button busy={sw.isPending} onClick={() => setConfirmOff(true)}>
+            Turn off
+          </Button>
+        ) : (
+          <Button variant="primary" busy={sw.isPending} onClick={() => turn(true)}>
+            {state === 'failed' ? 'Try again' : 'Turn on app login'}
+          </Button>
+        )
+      }
+    >
+      {state === 'failed' && <Note>App login could not be set up: {status.last_error || 'the login service could not be reached'}.</Note>}
+      {state === 'off' && basesOn > 0 && (
+        <Note>
+          {basesOn === 1 ? '1 base has its API on, but it' : `${basesOn} bases have their API on, but they`} refuse every request while app login is off,
+          secret keys included.
+        </Note>
+      )}
+      {on && status.realm_id && (
+        <p className="text-sm text-secondary">
+          Login ID <span className="font-mono text-primary">{status.realm_id}</span>
+        </p>
+      )}
+      <ConfirmModal
+        isOpen={confirmOff}
+        title={`Turn off app login for ${status.workspace_title}?`}
+        message="App users can’t sign in, and every base API of the workspace refuses requests, secret keys included. Users, roles, rules and settings are kept for when you turn it on again."
+        confirmLabel="Turn off app login"
+        onClose={() => setConfirmOff(false)}
+        onConfirm={() => turn(false)}
+      />
+    </Card>
   );
 };
 

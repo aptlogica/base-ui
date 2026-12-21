@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - Initial open-source hygiene files added.
 
 ### Changed
+- Developer: app login is turned on for the whole workspace first, with "Turn on app login" on the workspace Developer's Overview. It sets up sign-in for the workspace without any app. Each base then turns its API on in its own Overview, which adds the base as an app; until the workspace is on, "Turn on API" is disabled and links to the workspace. "Turn off" on the workspace stops sign-in and every base API of the workspace, secret keys included, and keeps users, roles, rules and settings. Needs the matching sereni-base.
 - Stored files are private, and their links now expire after 1 to 2 hours. Files are compared by `id`, not `url`, and "Copy link" in the attachment preview says how long the link works. Needs the matching sereni-base.
 - Developer › Storage API: the largest file is 32 MB (it was 1024). Folders show how many files they have. Deleting a folder that has files asks a second time, then deletes them too. The User guide no longer says that file requests are not available.
 - Developer › Roles & rules: pick a role on the left and set its rules on the right, instead of one wide grid. Roles show how many users and tables they have; "New users get this role" is a switch, and the role can also be given to users who have none yet. Tables can be searched, filtered to those with access, and ticked to set several at once.
