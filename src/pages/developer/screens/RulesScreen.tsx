@@ -313,8 +313,11 @@ const RoleList: React.FC<{
 }> = ({ roles, selected, members, tables, onSelect }) => {
   const [search, setSearch] = useState('');
   const selectedRef = useRef<HTMLButtonElement>(null);
-  // A role just added or renamed can be below the fold
-  useEffect(() => selectedRef.current?.scrollIntoView?.({ block: 'nearest' }), [selected]);
+  // A role just added or renamed can be below the fold. Braces matter: newer browsers return a Promise from
+  // scrollIntoView, and React would call that as the effect's cleanup on unmount ("… is not a function").
+  useEffect(() => {
+    selectedRef.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [selected]);
   const q = search.trim().toLowerCase();
   const shown = roles.filter((r) => roleLabel(r.name).toLowerCase().includes(q));
   const who = (r: AppRole) => {
