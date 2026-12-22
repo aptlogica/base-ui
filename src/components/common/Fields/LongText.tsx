@@ -58,6 +58,352 @@ interface LongTextProps {
   };
 }
 
+type LinkEditData = { link: HTMLAnchorElement | null; text: string; url: string; isEditing: boolean };
+
+const EMPTY_LINK_EDIT_DATA: LinkEditData = { link: null, text: '', url: '', isEditing: false };
+
+const MAXIMIZE_BUTTON_CLASS = 'mx-2 w-8 h-7 text-gray-400 flex items-center justify-center rounded-lg border shadow-xs hover:bg-gray-200 transition-colors z-0';
+const LINK_ACTION_CLASS = 'flex items-center gap-1.5 px-2 py-1 text-xs rounded-xl transition-colors';
+
+const cursorClass = (readOnly: boolean) => (readOnly ? 'cursor-default' : 'cursor-text');
+
+const FieldLabel: React.FC<{ label?: string; required: boolean }> = ({ label, required }) => {
+  if (!label) return null;
+  return (
+    <label className="field-component-label">
+      {label}
+      {required && <span className="field-component-required">*</span>}
+    </label>
+  );
+};
+
+const FieldMessages: React.FC<{ error: string | null; helperText?: string; allowEdit: boolean }> = ({ error, helperText, allowEdit }) => {
+  if (!allowEdit) return null;
+  return (
+    <>
+      {error && (
+        <div className="mt-1.5 text-red-500 cursor-default">
+          {error}
+        </div>
+      )}
+      {helperText && (
+        <p className="text-xs text-gray-500 mt-1">{helperText}</p>
+      )}
+    </>
+  );
+};
+
+interface InlinePlainTextEditorProps {
+  value: string;
+  placeholder: string;
+  readOnly: boolean;
+  disabled: boolean;
+  hasError: boolean;
+  className: string;
+  onChange: React.ChangeEventHandler<HTMLTextAreaElement>;
+  onBlur: React.FocusEventHandler<HTMLTextAreaElement>;
+}
+
+const InlinePlainTextEditor: React.FC<InlinePlainTextEditorProps> = ({ value, placeholder, readOnly, disabled, hasError, className, onChange, onBlur }) => (
+  <textarea
+    value={value}
+    onChange={onChange}
+    onBlur={onBlur}
+    onKeyDown={(e) => e.stopPropagation()}
+    placeholder={placeholder || 'Start typing...'}
+    readOnly={readOnly}
+    disabled={disabled}
+    rows={3}
+    className={`w-full field-component-border bg-(--color-alpha-white) px-3 py-2 text-xs leading-5 wrap-anywhere text-(--color-text-primary) focus:outline-none focus:border-brand-600 transition-colors resize-y ${cursorClass(readOnly)} ${hasError ? 'border-red-500' : ''} ${className}`}
+  />
+);
+
+interface InlineRichTextEditorProps {
+  readOnly: boolean;
+  hasError: boolean;
+  className: string;
+  toolbar: React.ReactNode;
+  renderEditor: (editorClassName: string) => React.ReactNode;
+  editorStyles: React.ReactNode;
+}
+
+const InlineRichTextEditor: React.FC<InlineRichTextEditorProps> = ({ readOnly, hasError, className, toolbar, renderEditor, editorStyles }) => (
+  <div className={`w-full min-w-0 field-component-border bg-(--color-alpha-white) overflow-hidden transition-colors focus-within:border-brand-600 ${hasError ? 'border-red-500' : ''} ${className}`}>
+    {!readOnly && (
+      <div className="flex flex-wrap items-center gap-0.5 px-1.5 py-1 border-b">
+        {toolbar}
+      </div>
+    )}
+    {/* 3 rows of text: 3 x 1.25rem line height + 1rem vertical padding */}
+    {renderEditor(`w-full h-19 min-h-19 px-3 py-2 text-xs leading-5 wrap-anywhere text-(--color-text-primary) overflow-y-auto resize-y ${cursorClass(readOnly)}`)}
+    {editorStyles}
+  </div>
+);
+
+interface PreviewInputProps {
+  value: string;
+  placeholder: string;
+  readOnly: boolean;
+  disabled: boolean;
+  isBorder: boolean;
+  hideMaximizeButton: boolean;
+  hasError: boolean;
+  className: string;
+  onChange: React.ChangeEventHandler<HTMLInputElement>;
+  onBlur: () => void;
+  onOpen: () => void;
+}
+
+// Single-line preview of the value, with a button that opens the full editor modal
+const PreviewInput: React.FC<PreviewInputProps> = ({ value, placeholder, readOnly, disabled, isBorder, hideMaximizeButton, hasError, className, onChange, onBlur, onOpen }) => {
+  const isMuted = disabled || readOnly;
+  return (
+    <div className={`relative flex items-center ${className} ${isBorder ? "field-component-border" : ""}`}>
+      <input
+        type="text"
+        value={value}
+        onChange={onChange}
+        onBlur={onBlur}
+        placeholder={placeholder}
+        disabled={false}
+        className={`field-component ${hasError ? 'border-red-500 bg-red-50' : ''
+          } ${isMuted ? 'text-gray-400 cursor-not-allowed' : 'text-gray-900'} truncate`}
+        readOnly
+        style={{ cursor: readOnly ? 'default' : 'pointer' }}
+        onDoubleClick={readOnly ? undefined : onOpen}
+      />
+      {!hideMaximizeButton && (
+        <button
+          type="button"
+          onClick={(e) => { e.stopPropagation(); onOpen(); }}
+          className={MAXIMIZE_BUTTON_CLASS}
+          tabIndex={-1}
+          // Read-only users can still open the modal to view the full content
+          disabled={!readOnly && disabled}
+          title={readOnly ? 'View full content' : undefined}
+        >
+          <Maximize2 className="w-4 h-4" />
+        </button>
+      )}
+    </div>
+  );
+};
+
+interface LongTextModalProps {
+  modalRef: React.Ref<HTMLDivElement>;
+  richText: boolean;
+  readOnly: boolean;
+  disabled: boolean;
+  placeholder: string;
+  value: string;
+  onChange: React.ChangeEventHandler<HTMLTextAreaElement>;
+  onClose: () => void;
+  onSave: () => void;
+  toolbar: React.ReactNode;
+  renderEditor: (editorClassName: string) => React.ReactNode;
+  editorStyles: React.ReactNode;
+}
+
+const LongTextModal: React.FC<LongTextModalProps> = ({ modalRef, richText, readOnly, disabled, placeholder, value, onChange, onClose, onSave, toolbar, renderEditor, editorStyles }) => createPortal(
+  <div className="fixed inset-0 z-9999 flex items-center justify-center p-4" onContextMenu={(e) => e.preventDefault()}> {/* NOSONAR */}
+    {/* Backdrop */}
+    <div className="absolute inset-0 backdrop-blur-sm bg-opacity-40" onClick={onClose} /> {/* NOSONAR */}
+    {/* Modal Content */}
+    <div ref={modalRef} className="relative bg-(--color-card) border rounded-xl shadow-xl w-full max-w-5xl h-[85vh] p-6 flex flex-col z-10 overflow-hidden">
+      <div className="flex items-center mb-4 shrink-0">
+        <AlignLeft className="w-8 h-8 rounded icon-primary p-1 mr-2" />
+        <span className="text-lg font-medium text-secondary">Long Text</span>
+        {richText && !readOnly && (
+          <div className="flex items-center gap-1 ml-4 px-2 py-1 bg-gray-100 rounded-xl">
+            {toolbar}
+          </div>
+        )}
+        <button
+          type="button"
+          onClick={onClose}
+          className="ml-auto text-gray-400 hover:text-gray-600 transition-colors text-xl font-bold"
+          aria-label="Close"
+        >
+          <X className="w-5 h-5 mr-3" />
+        </button>
+      </div>
+      {richText ? (
+        <div className="w-full flex-1 flex flex-col min-h-0">
+          {renderEditor("w-full flex-1 min-h-0 wrap-anywhere bg-(--background) border rounded-xl p-3 text-sm text-(--color-text-primary) focus:outline-none focus:border-brand-600 transition-all overflow-y-auto")}
+          {editorStyles}
+        </div>
+      ) : (
+        <textarea
+          value={value}
+          onChange={onChange}
+          onKeyDown={(e) => e.stopPropagation()}
+          className="w-full flex-1 min-h-0 bg-(--background) border rounded-xl p-3 text-sm text-secondary focus:outline-none focus:border-brand-600 transition-all resize-vertical"
+          placeholder={placeholder}
+          disabled={disabled || readOnly}
+        />
+      )}
+      <div className="flex justify-end gap-2 mt-4 shrink-0">
+        <button
+          type='button'
+          onClick={onClose}
+          className="px-16 py-2 rounded-xl border bg-card hover:bg-gray-50 focus:ring-1 focus:ring-gray-500 transition-all disabled:opacity-50 text-gray-700"
+        >
+          Close
+        </button>
+        {!readOnly && (
+          <button
+            type='button'
+            onClick={onSave}
+            className="px-16 py-2 text-sm font-medium btn-primary transition-colors"
+          >
+            Save
+          </button>
+        )}
+      </div>
+    </div>
+  </div>,
+  document.body
+);
+
+interface LinkEditFormProps {
+  data: LinkEditData;
+  onDataChange: (data: LinkEditData) => void;
+  onSave: () => void;
+  onCancel: () => void;
+}
+
+// Edit mode, or creating a new link
+const LinkEditForm: React.FC<LinkEditFormProps> = ({ data, onDataChange, onSave, onCancel }) => (
+  <div className="flex flex-col gap-y-3">
+    <div>
+      <input
+        type="text"
+        value={data.text}
+        onChange={(e) => onDataChange({ ...data, text: e.target.value })}
+        className="w-full bg-(--color-alpha-white) text-(--color-text-primary) px-2 py-1.5 border rounded-xl text-sm focus:outline-none focus:border-brand-600"
+        placeholder="Link text"
+        autoFocus
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            (e.target as HTMLInputElement).nextElementSibling?.querySelector('input')?.focus();
+          } else if (e.key === 'Escape') {
+            onCancel();
+          }
+        }}
+      />
+    </div>
+    <div className="flex gap-2">
+      <input
+        type="text"
+        value={data.url}
+        onChange={(e) => onDataChange({ ...data, url: e.target.value.trim() })}
+        className="flex-1 bg-(--color-alpha-white) text-(--color-text-primary) px-2 py-1.5 border rounded-xl text-sm focus:outline-none focus:border-brand-600"
+        placeholder="https://example.com"
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            onSave();
+          } else if (e.key === 'Escape') {
+            onCancel();
+          }
+        }}
+      />
+      <button
+        type="button"
+        onClick={onSave}
+        className="px-3 py-1.5 bg-blue-600 text-white rounded-xl text-sm hover:bg-blue-700 transition-colors"
+      >
+        {data.link ? 'Save' : 'Insert'}
+      </button>
+    </div>
+  </div>
+);
+
+interface LinkViewProps {
+  data: LinkEditData;
+  onOpen: () => void;
+  onEdit: () => void;
+  onRemove: () => void;
+}
+
+// View mode for an existing link
+const LinkView: React.FC<LinkViewProps> = ({ data, onOpen, onEdit, onRemove }) => {
+  const href = data.link?.getAttribute('href');
+  return (
+    <div className="flex flex-col gap-y-2">
+      <div className="flex items-center gap-2 text-sm text-gray-700 break-all">
+        <span className="truncate" title={href || ''}>
+          {href || data.url}
+        </span>
+      </div>
+      <div className="flex items-center gap-2 pt-2 border-t">
+        <button
+          type="button"
+          onClick={onOpen}
+          className={`${LINK_ACTION_CLASS} text-gray-600 hover:text-gray-900 hover:bg-gray-100`}
+          title="Open link"
+        >
+          <ExternalLink className="w-3.5 h-3.5" />
+          Open
+        </button>
+        <button
+          type="button"
+          onClick={onEdit}
+          className={`${LINK_ACTION_CLASS} text-gray-600 hover:text-gray-900 hover:bg-gray-100`}
+          title="Edit link"
+        >
+          <Edit className="w-3.5 h-3.5" />
+          Edit
+        </button>
+        <button
+          type="button"
+          onClick={onRemove}
+          className={`${LINK_ACTION_CLASS} text-red-600 hover:text-red-700 hover:bg-red-50 ml-auto`}
+          title="Remove link"
+        >
+          <Trash2 className="w-3.5 h-3.5" />
+          Remove
+        </button>
+      </div>
+    </div>
+  );
+};
+
+interface LinkPopupProps extends LinkEditFormProps, Omit<LinkViewProps, 'data'> {
+  popupRef: React.Ref<HTMLDivElement>;
+  position: { top: number; left: number };
+}
+
+// Floating popup near a link or selection, for viewing, editing or inserting a link
+const LinkPopup: React.FC<LinkPopupProps> = ({ popupRef, position, data, onDataChange, onSave, onCancel, onOpen, onEdit, onRemove }) => createPortal(
+  <>
+    {/* Backdrop to close on outside click */}
+    <div //NOSONAR
+      className="fixed inset-0 z-9999"
+      onClick={onCancel}
+      style={{ background: 'transparent' }}
+    />
+    {/* Popup */}
+    <div //NOSONAR
+      ref={popupRef}
+      className="fixed z-10000 bg-card border rounded-xl shadow-xl p-3 min-w-[280px] max-w-[400px]"
+      style={{
+        top: `${position.top}px`,
+        left: `${position.left}px`
+      }}
+      onClick={(e) => e.stopPropagation()}
+    >
+      {data.isEditing || !data.link ? (
+        <LinkEditForm data={data} onDataChange={onDataChange} onSave={onSave} onCancel={onCancel} />
+      ) : (
+        <LinkView data={data} onOpen={onOpen} onEdit={onEdit} onRemove={onRemove} />
+      )}
+    </div>
+  </>,
+  document.body
+);
+
 export const LongText: React.FC<LongTextProps> = ({
   label,
   value,
@@ -87,12 +433,7 @@ export const LongText: React.FC<LongTextProps> = ({
   const modalRef = useRef<HTMLDivElement>(null);
   const [isLinkPopupOpen, setIsLinkPopupOpen] = useState(false);
   const [linkPopupPosition, setLinkPopupPosition] = useState<{ top: number; left: number } | null>(null);
-  const [linkEditData, setLinkEditData] = useState<{ link: HTMLAnchorElement | null; text: string; url: string; isEditing: boolean }>({
-    link: null,
-    text: '',
-    url: '',
-    isEditing: false
-  });
+  const [linkEditData, setLinkEditData] = useState<LinkEditData>(EMPTY_LINK_EDIT_DATA);
   const linkPopupRef = useRef<HTMLDivElement>(null);
   const savedLinkSelectionRef = useRef<Range | null>(null);
   const [activeFormats, setActiveFormats] = useState<Set<RichTextFormat>>(() => new Set());
@@ -276,7 +617,7 @@ export const LongText: React.FC<LongTextProps> = ({
     // Reset link popup when opening main modal
     if (isLinkPopupOpen) {
       setIsLinkPopupOpen(false);
-      setLinkEditData({ link: null, text: '', url: '', isEditing: false });
+      setLinkEditData(EMPTY_LINK_EDIT_DATA);
     }
   };
 
@@ -687,7 +1028,7 @@ export const LongText: React.FC<LongTextProps> = ({
     if (!url.trim()) {
       // No URL provided - just close popup
       setIsLinkPopupOpen(false);
-      setLinkEditData({ link: null, text: '', url: '', isEditing: false });
+      setLinkEditData(EMPTY_LINK_EDIT_DATA);
       savedLinkSelectionRef.current = null;
       return;
     }
@@ -710,7 +1051,7 @@ export const LongText: React.FC<LongTextProps> = ({
     
     if (!trustedUrl) {
       setIsLinkPopupOpen(false);
-      setLinkEditData({ link: null, text: '', url: '', isEditing: false });
+      setLinkEditData(EMPTY_LINK_EDIT_DATA);
       savedLinkSelectionRef.current = null;
       return;
     }
@@ -764,7 +1105,7 @@ export const LongText: React.FC<LongTextProps> = ({
       }, 50);
 
       setIsLinkPopupOpen(false);
-      setLinkEditData({ link: null, text: '', url: '', isEditing: false });
+      setLinkEditData(EMPTY_LINK_EDIT_DATA);
       savedLinkSelectionRef.current = null;
     }
 
@@ -773,7 +1114,7 @@ export const LongText: React.FC<LongTextProps> = ({
 
   const handleLinkCancel = () => {
     setIsLinkPopupOpen(false);
-    setLinkEditData({ link: null, text: '', url: '', isEditing: false });
+    setLinkEditData(EMPTY_LINK_EDIT_DATA);
     savedLinkSelectionRef.current = null;
   };
 
@@ -788,7 +1129,7 @@ export const LongText: React.FC<LongTextProps> = ({
     handleRichTextChange();
 
     setIsLinkPopupOpen(false);
-    setLinkEditData({ link: null, text: '', url: '', isEditing: false });
+    setLinkEditData(EMPTY_LINK_EDIT_DATA);
     savedLinkSelectionRef.current = null;
   };
 
@@ -822,7 +1163,7 @@ export const LongText: React.FC<LongTextProps> = ({
         !(event.target as HTMLElement)?.closest('a')
       ) {
         setIsLinkPopupOpen(false);
-        setLinkEditData({ link: null, text: '', url: '', isEditing: false });
+        setLinkEditData(EMPTY_LINK_EDIT_DATA);
         savedLinkSelectionRef.current = null;
       }
     };
@@ -1014,262 +1355,86 @@ export const LongText: React.FC<LongTextProps> = ({
     `}</style>
   );
 
+  let fieldControl: React.ReactNode;
+  if (inline && !richText) {
+    fieldControl = (
+      <InlinePlainTextEditor
+        value={inlineTextValue}
+        placeholder={configPlaceholder}
+        readOnly={readOnly}
+        disabled={disabled}
+        hasError={!!error}
+        className={className}
+        onChange={handleInlineTextChange}
+        onBlur={(e) => setError(validate(e.target.value))}
+      />
+    );
+  } else if (inline) {
+    fieldControl = (
+      <InlineRichTextEditor
+        readOnly={readOnly}
+        hasError={!!error}
+        className={className}
+        toolbar={toolbarButtons}
+        renderEditor={renderRichTextEditor}
+        editorStyles={richTextStyles}
+      />
+    );
+  } else {
+    fieldControl = (
+      <PreviewInput
+        value={localValue}
+        placeholder={configPlaceholder}
+        readOnly={readOnly}
+        disabled={disabled}
+        isBorder={isBorder}
+        hideMaximizeButton={hideMaximizeButton}
+        hasError={!!error}
+        className={className}
+        onChange={handleChange}
+        onBlur={handleBlur}
+        onOpen={openModal}
+      />
+    );
+  }
+
   return (
     <div className="w-full">
+      <FieldLabel label={label} required={required} />
 
-      {label && (
-        <label className="field-component-label">
-          {label}
-          {required && <span className="field-component-required">*</span>}
-        </label>
-      )}
+      {fieldControl}
 
-      {inline && !richText ? (
-        <textarea
-          value={inlineTextValue}
-          onChange={handleInlineTextChange}
-          onBlur={(e) => setError(validate(e.target.value))}
-          onKeyDown={(e) => e.stopPropagation()}
-          placeholder={configPlaceholder || 'Start typing...'}
+      <FieldMessages error={error} helperText={helperText} allowEdit={allowEdit} />
+
+      {isModalOpen && (
+        <LongTextModal
+          modalRef={modalRef}
+          richText={richText}
           readOnly={readOnly}
           disabled={disabled}
-          rows={3}
-          className={`w-full field-component-border bg-(--color-alpha-white) px-3 py-2 text-xs leading-5 wrap-anywhere text-(--color-text-primary) focus:outline-none focus:border-brand-600 transition-colors resize-y ${readOnly ? 'cursor-default' : 'cursor-text'} ${error ? 'border-red-500' : ''} ${className}`}
+          placeholder={placeholder}
+          value={modalValue}
+          onChange={handleModalChange}
+          onClose={closeModal}
+          onSave={handleSave}
+          toolbar={toolbarButtons}
+          renderEditor={renderRichTextEditor}
+          editorStyles={richTextStyles}
         />
-      ) : inline ? (
-        <div className={`w-full min-w-0 field-component-border bg-(--color-alpha-white) overflow-hidden transition-colors focus-within:border-brand-600 ${error ? 'border-red-500' : ''} ${className}`}>
-          {!readOnly && (
-            <div className="flex flex-wrap items-center gap-0.5 px-1.5 py-1 border-b">
-              {toolbarButtons}
-            </div>
-          )}
-          {/* 3 rows of text: 3 x 1.25rem line height + 1rem vertical padding */}
-          {renderRichTextEditor(`w-full h-19 min-h-19 px-3 py-2 text-xs leading-5 wrap-anywhere text-(--color-text-primary) overflow-y-auto resize-y ${readOnly ? 'cursor-default' : 'cursor-text'}`)}
-          {richTextStyles}
-        </div>
-      ) : (
-        <div className={`relative flex items-center ${className} ${isBorder ? "field-component-border" : ""}`}>
-          <input
-            type="text"
-            value={localValue}
-            onChange={handleChange}
-            onBlur={handleBlur}
-            placeholder={configPlaceholder}
-            disabled={false}
-            className={`field-component ${error ? 'border-red-500 bg-red-50' : ''
-              } ${disabled || readOnly ? 'text-gray-400 cursor-not-allowed' : 'text-gray-900'} truncate`}
-            readOnly
-            style={readOnly ? { cursor: 'default' } : { cursor: 'pointer' }}
-            onDoubleClick={readOnly ? undefined : openModal}
-          />
-          {!readOnly && !hideMaximizeButton && (
-            <button
-              type="button"
-              onClick={(e) => { e.stopPropagation(); openModal(); }}
-              className="mx-2 w-8 h-7 text-gray-400 flex items-center justify-center rounded-lg border shadow-xs hover:bg-gray-200 transition-colors z-0"
-              tabIndex={-1}
-              disabled={disabled}
-            >
-              <Maximize2 className="w-4 h-4" />
-            </button>
-          )}
-          {readOnly && !hideMaximizeButton && (
-            <button
-              type="button"
-              onClick={(e) => { e.stopPropagation(); openModal(); }}
-              className="mx-2 w-8 h-7 text-gray-400 flex items-center justify-center rounded-lg border shadow-xs hover:bg-gray-200 transition-colors z-0"
-              tabIndex={-1}
-              disabled={false}
-              title="View full content"
-            >
-              <Maximize2 className="w-4 h-4" />
-            </button>
-          )}
-        </div>
       )}
 
-
-      {/* Error*/}
-      {error && allowEdit && (
-        <div className="mt-1.5 text-red-500 cursor-default">
-          {error}
-        </div>
-      )}
-
-      {/* Helper Text */}
-      {helperText && allowEdit && (
-        <p className="text-xs text-gray-500 mt-1">{helperText}</p>
-      )}
-
-      {/* Custom Modal */}
-      {isModalOpen && createPortal(
-        <div className="fixed inset-0 z-9999 flex items-center justify-center p-4" onContextMenu={(e) => e.preventDefault()}> {/* NOSONAR */}
-          {/* Backdrop */}
-          <div className="absolute inset-0 backdrop-blur-sm bg-opacity-40" onClick={closeModal} /> {/* NOSONAR */}
-          {/* Modal Content */}
-          <div ref={modalRef} className="relative bg-(--color-card) border rounded-xl shadow-xl w-full max-w-5xl h-[85vh] p-6 flex flex-col z-10 overflow-hidden">
-            <div className="flex items-center mb-4 shrink-0">
-              <AlignLeft className="w-8 h-8 rounded icon-primary p-1 mr-2" />
-              <span className="text-lg font-medium text-secondary">Long Text</span>
-              {richText && !readOnly && (
-                <div className="flex items-center gap-1 ml-4 px-2 py-1 bg-gray-100 rounded-xl">
-                  {toolbarButtons}
-                </div>
-              )}
-              <button
-                type="button"
-                onClick={closeModal}
-                className="ml-auto text-gray-400 hover:text-gray-600 transition-colors text-xl font-bold"
-                aria-label="Close"
-              >
-                <X className="w-5 h-5 mr-3" />
-              </button>
-            </div>
-            {richText ? (
-              <div className="w-full flex-1 flex flex-col min-h-0">
-                {renderRichTextEditor("w-full flex-1 min-h-0 wrap-anywhere bg-(--background) border rounded-xl p-3 text-sm text-(--color-text-primary) focus:outline-none focus:border-brand-600 transition-all overflow-y-auto")}
-                {richTextStyles}
-              </div>
-            ) : (
-              <textarea
-                value={modalValue}
-                onChange={handleModalChange}
-                onKeyDown={(e) => e.stopPropagation()}
-                className="w-full flex-1 min-h-0 bg-(--background) border rounded-xl p-3 text-sm text-secondary focus:outline-none focus:border-brand-600 transition-all resize-vertical"
-                placeholder={placeholder}
-                disabled={disabled || readOnly}
-              />
-            )}
-            <div className="flex justify-end gap-2 mt-4 shrink-0">
-              <button
-                type='button'
-                onClick={closeModal}
-                className="px-16 py-2 rounded-xl border bg-card hover:bg-gray-50 focus:ring-1 focus:ring-gray-500 transition-all disabled:opacity-50 text-gray-700"
-              >
-                Close
-              </button>
-              {!readOnly && (
-                <button
-                  type='button'
-                  onClick={handleSave}
-                  className="px-16 py-2 text-sm font-medium btn-primary transition-colors"
-                >
-                  Save
-                </button>
-              )}
-            </div>
-          </div>
-        </div>,
-        document.body
-      )}
-
-      {/* Link Popup - Floating near link/selection */}
-      {isLinkPopupOpen && linkPopupPosition && createPortal(
-        <>
-          {/* Backdrop to close on outside click */}
-          <div //NOSONAR
-            className="fixed inset-0 z-9999"
-            onClick={handleLinkCancel}
-            style={{ background: 'transparent' }}
-          />
-          {/* Popup */}
-          <div //NOSONAR
-            ref={linkPopupRef}
-            className="fixed z-10000 bg-card border rounded-xl shadow-xl p-3 min-w-[280px] max-w-[400px]"
-            style={{
-              top: `${linkPopupPosition.top}px`,
-              left: `${linkPopupPosition.left}px`
-            }}
-            onClick={(e) => e.stopPropagation()}
-          >
-            {linkEditData.isEditing || !linkEditData.link ? (
-              // Edit mode or creating new link
-              <div className="flex flex-col gap-y-3">
-                <div>
-                  <input
-                    type="text"
-                    value={linkEditData.text}
-                    onChange={(e) => setLinkEditData({ ...linkEditData, text: e.target.value })}
-                    className="w-full bg-(--color-alpha-white) text-(--color-text-primary) px-2 py-1.5 border rounded-xl text-sm focus:outline-none focus:border-brand-600"
-                    placeholder="Link text"
-                    autoFocus
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') {
-                        e.preventDefault();
-                        (e.target as HTMLInputElement).nextElementSibling?.querySelector('input')?.focus();
-                      } else if (e.key === 'Escape') {
-                        handleLinkCancel();
-                      }
-                    }}
-                  />
-                </div>
-                <div className="flex gap-2">
-                  <input
-                    type="text"
-                    value={linkEditData.url}
-                    onChange={(e) => setLinkEditData({ ...linkEditData, url: e.target.value.trim() })}
-                    className="flex-1 bg-(--color-alpha-white) text-(--color-text-primary) px-2 py-1.5 border rounded-xl text-sm focus:outline-none focus:border-brand-600"
-                    placeholder="https://example.com"
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') {
-                        e.preventDefault();
-                        handleLinkSave();
-                      } else if (e.key === 'Escape') {
-                        handleLinkCancel();
-                      }
-                    }}
-                  />
-                  <button
-                    type="button"
-                    onClick={handleLinkSave}
-                    className="px-3 py-1.5 bg-blue-600 text-white rounded-xl text-sm hover:bg-blue-700 transition-colors"
-                  >
-                    {linkEditData.link ? 'Save' : 'Insert'}
-                  </button>
-                </div>
-              </div>
-            ) : (
-              // View mode for existing link
-              <div className="flex flex-col gap-y-2">
-                <div className="flex items-center gap-2 text-sm text-gray-700 break-all">
-                  <span className="truncate" title={linkEditData.link?.getAttribute('href') || ''}>
-                    {linkEditData.link?.getAttribute('href') || linkEditData.url}
-                  </span>
-                </div>
-                <div className="flex items-center gap-2 pt-2 border-t">
-                  <button
-                    type="button"
-                    onClick={handleLinkOpen}
-                    className="flex items-center gap-1.5 px-2 py-1 text-xs text-gray-600 hover:text-gray-900 hover:bg-gray-100 rounded-xl transition-colors"
-                    title="Open link"
-                  >
-                    <ExternalLink className="w-3.5 h-3.5" />
-                    Open
-                  </button>
-                  <button
-                    type="button"
-                    onClick={editLink}
-                    className="flex items-center gap-1.5 px-2 py-1 text-xs text-gray-600 hover:text-gray-900 hover:bg-gray-100 rounded-xl transition-colors"
-                    title="Edit link"
-                  >
-                    <Edit className="w-3.5 h-3.5" />
-                    Edit
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleLinkRemove}
-                    className="flex items-center gap-1.5 px-2 py-1 text-xs text-red-600 hover:text-red-700 hover:bg-red-50 rounded-xl transition-colors ml-auto"
-                    title="Remove link"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                    Remove
-                  </button>
-                </div>
-              </div>
-            )}
-          </div>
-        </>,
-        document.body
+      {isLinkPopupOpen && linkPopupPosition && (
+        <LinkPopup
+          popupRef={linkPopupRef}
+          position={linkPopupPosition}
+          data={linkEditData}
+          onDataChange={setLinkEditData}
+          onSave={handleLinkSave}
+          onCancel={handleLinkCancel}
+          onOpen={handleLinkOpen}
+          onEdit={editLink}
+          onRemove={handleLinkRemove}
+        />
       )}
     </div>
   );

@@ -10,7 +10,7 @@ import { getStandardFieldType, getFieldDisplayName } from '../../utils/standardF
 import { isEmptyKeyValue } from '../../utils/primaryKeyFields';
 import UnsavedChangesDialog from './UnsavedChangesDialog';
 
-const AUDIT_FIELD_TYPES = ['createdTime', 'lastModifiedTime', 'createdBy', 'lastModifiedBy'];
+const AUDIT_FIELD_TYPES = new Set(['createdTime', 'lastModifiedTime', 'createdBy', 'lastModifiedBy']);
 
 export const isAttachmentField = (field: any): boolean => field.type === 'attachment' || field.uidt === 'attachment';
 export const isLinksField = (field: any): boolean => field.type === 'links' || field.uidt === 'links';
@@ -24,7 +24,7 @@ export const isSystemField = (field: any): boolean => {
         return false;
     }
     // Audit fields are auto-assigned by the backend
-    if (AUDIT_FIELD_TYPES.includes(field.uidt)) {
+    if (AUDIT_FIELD_TYPES.has(field.uidt)) {
         return true;
     }
     return field.system;
@@ -277,7 +277,7 @@ type RecordModalShellProps = {
     // Buttons shown in the header before Cancel
     headerActions: React.ReactNode;
     onRequestClose: () => void;
-    onInput: React.FormEventHandler<HTMLDivElement>;
+    onInput: React.InputEventHandler<HTMLDivElement>;
     children: React.ReactNode;
     // Rendered inside the backdrop, after the modal
     footer?: React.ReactNode;
