@@ -47,8 +47,15 @@ const operatorsOf = (uidt: string) => FIELD_TYPE_OPERATORS[uidt] || FIELD_TYPE_O
  * a table view's filter makes, so the same operators are offered for the same field types.
  */
 export const ExportTableFilterEditor: React.FC<ExportTableFilterEditorProps> = ({ fields: rawFields, conditions, onChange }) => {
-  // like the filter of a table view: a lookup is filtered with the control and operators of the field it shows
-  const fields = useMemo(() => rawFields.map(f => (f.lookup_type ? { ...f, uidt: f.lookup_type } : f)), [rawFields]);
+  // like the filter of a table view: a lookup is filtered with the control and operators of the field it shows, and an
+  // attachment (or a lookup of one) cannot be filtered
+  const fields = useMemo(
+    () =>
+      rawFields
+        .map(f => (f.lookup_type ? { ...f, uidt: f.lookup_type } : f))
+        .filter(f => f.uidt !== 'attachment'),
+    [rawFields]
+  );
   const [openMenu, setOpenMenu] = useState<OpenMenu>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   // one id for each row, kept in step with the list, so a row keeps its own state when another row is removed
