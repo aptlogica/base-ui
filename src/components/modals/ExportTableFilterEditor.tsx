@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 // Websites: https://www.aptlogica.com | https://www.serenibase.com
 // Support: support@aptlogica.com | support@serenibase.com
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, ChevronDown, Plus, Trash2 } from 'lucide-react';
 import { FIELD_TYPE_OPERATORS, getDefaultOperator, normalizeDateRangeValue, operatorRequiresValue, parseDateRangeValue, parseMultiSelectValue } from '../../utils/filterUtils';
 import { FieldSelectDropdown } from '../shared/table/FieldSelectDropdown';
@@ -46,7 +46,9 @@ const operatorsOf = (uidt: string) => FIELD_TYPE_OPERATORS[uidt] || FIELD_TYPE_O
  * `Where <field> <operator> <value>`, then `AND` / `OR` rows, `Add filter` at the bottom. The conditions are the ones
  * a table view's filter makes, so the same operators are offered for the same field types.
  */
-export const ExportTableFilterEditor: React.FC<ExportTableFilterEditorProps> = ({ fields, conditions, onChange }) => {
+export const ExportTableFilterEditor: React.FC<ExportTableFilterEditorProps> = ({ fields: rawFields, conditions, onChange }) => {
+  // like the filter of a table view: a lookup is filtered with the control and operators of the field it shows
+  const fields = useMemo(() => rawFields.map(f => (f.lookup_type ? { ...f, uidt: f.lookup_type } : f)), [rawFields]);
   const [openMenu, setOpenMenu] = useState<OpenMenu>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   // one id for each row, kept in step with the list, so a row keeps its own state when another row is removed

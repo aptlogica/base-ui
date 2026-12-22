@@ -120,6 +120,8 @@ export interface ExportFieldInfo {
   linked_table_id?: string;
   /** What a lookup field shows, as "Table.Field" */
   lookup_of?: string;
+  /** the type a lookup is filtered as, from the field it shows (date, percent, multiSelect); options are then that field's */
+  lookup_type?: string;
   display_column_id?: string;
 }
 

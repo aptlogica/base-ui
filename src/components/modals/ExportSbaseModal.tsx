@@ -281,7 +281,7 @@ export const ExportSbaseModal: React.FC<ExportSbaseModalProps> = ({ isOpen, base
                             if (conditions.length === 0 && openFilterId !== t.id) {
                               // opening an empty filter starts it with a first condition
                               const first = t.fields?.[0];
-                              if (first) setFilters((prev) => ({ ...prev, [t.id]: [{ column: first.id, operator: getDefaultOperator(first.uidt), value: '' }] }));
+                              if (first) setFilters((prev) => ({ ...prev, [t.id]: [{ column: first.id, operator: getDefaultOperator(first.lookup_type || first.uidt), value: '' }] }));
                             }
                             setOpenFilterId(isOpenFilter ? null : t.id);
                           }}
