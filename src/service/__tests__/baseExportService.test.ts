@@ -19,7 +19,7 @@ vi.mock('../clientService', () => ({
   downloadImportLogService: m.downloadLog,
 }));
 
-import { downloadExportJob, downloadImportLog, exportBaseAsSbase, getExportDependencies, importBaseFromSbase } from '../baseExportService';
+import { downloadExportJob, downloadImportLog, exportBaseAsSbase, getExportDependencies, importBaseFromSbase, withBrowserTimeZone } from '../baseExportService';
 
 const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 const fileResult = (type = 'application/zip') => ({ kind: 'file', blob: new Blob(['x'], { type }), contentType: type });
@@ -55,9 +55,12 @@ describe('exportBaseAsSbase', () => {
     await exportBaseAsSbase('b1', { includeData: false, format: 'csv', delimiter: 'tab', tables: ['t1'], filters, title: 'Sales CRM' }, progress);
     expect(m.exportBase).toHaveBeenCalledWith(
       'b1',
-      expect.objectContaining({ includeData: false, format: 'csv', delimiter: 'tab', tables: ['t1'], filters }),
+      expect.objectContaining({ includeData: false, format: 'csv', delimiter: 'tab', tables: ['t1'] }),
       undefined,
     );
+    // each condition carries the time zone of the browser, so the server reads a day as the view does
+    const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    expect(m.exportBase.mock.calls[0][1].filters).toEqual({ t1: [{ ...filters.t1[0], time_zone: zone }] });
     expect(names).toEqual(['Sales_CRM.csv.zip']);
     expect(progress).toHaveBeenCalledWith(100);
   });
@@ -252,5 +255,34 @@ describe('downloadExportJob', () => {
     await expect(downloadExportJob('j1')).rejects.toThrow('the export has expired');
     m.downloadExportJob.mockRejectedValue(new Error('Network Error'));
     await expect(downloadExportJob('j1')).rejects.toThrow('Could not download the export');
+  });
+});
+
+describe('withBrowserTimeZone', () => {
+  const filters = { t1: [{ column: 'f1', operator: 'range', value: '{"from":"2026-01-01","to":""}' }] };
+  /** The browser answers this time zone (or throws) */
+  const browserZone = (zone: string | Error) =>
+    vi.spyOn(Intl, 'DateTimeFormat').mockImplementation((() => {
+      if (zone instanceof Error) throw zone;
+      return { resolvedOptions: () => ({ timeZone: zone }) };
+    }) as unknown as typeof Intl.DateTimeFormat);
+
+  it('puts the time zone of the browser on every condition', () => {
+    browserZone('Asia/Kolkata');
+    expect(withBrowserTimeZone(filters)).toEqual({ t1: [{ ...filters.t1[0], time_zone: 'Asia/Kolkata' }] });
+  });
+
+  it('leaves no filters as they are', () => {
+    expect(withBrowserTimeZone(undefined)).toBeUndefined();
+  });
+
+  it('sends the filters without a time zone when the browser does not say one', () => {
+    browserZone('');
+    expect(withBrowserTimeZone(filters)).toBe(filters);
+  });
+
+  it('sends the filters without a time zone when the browser cannot be asked', () => {
+    browserZone(new Error('no Intl'));
+    expect(withBrowserTimeZone(filters)).toBe(filters);
   });
 });

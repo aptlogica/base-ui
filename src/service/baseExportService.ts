@@ -60,7 +60,30 @@ export interface ExportFilterCondition {
   value: string;
   /** Joins this condition to the ones before it; the first condition has none */
   logic?: 'AND' | 'OR';
+  /** The time zone of the browser: a lookup of a date time is filtered by the day it falls on there, as in a table view */
+  time_zone?: string;
 }
+
+/** The time zone of the browser (an IANA name such as "Asia/Kolkata"), or undefined when the browser does not say */
+const browserTimeZone = (): string | undefined => {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || undefined;
+  } catch {
+    return undefined;
+  }
+};
+
+/** The filters with the time zone of the browser on each condition, so the server reads a day as the view does */
+export const withBrowserTimeZone = (
+  filters?: Record<string, ExportFilterCondition[]>
+): Record<string, ExportFilterCondition[]> | undefined => {
+  if (!filters) return filters;
+  const zone = browserTimeZone();
+  if (!zone) return filters;
+  return Object.fromEntries(
+    Object.entries(filters).map(([table, conditions]) => [table, conditions.map(c => ({ ...c, time_zone: zone }))])
+  );
+};
 
 export type ExportFormat = 'sbase' | 'csv' | 'xlsx' | 'json';
 /** the content type of a plain workbook; a zip of the workbook and its files has another */
@@ -120,7 +143,7 @@ export interface ExportFieldInfo {
   linked_table_id?: string;
   /** What a lookup field shows, as "Table.Field" */
   lookup_of?: string;
-  /** the type a lookup is filtered as, from the field it shows (date, percent, multiSelect); options are then that field's */
+  /** the type a lookup is filtered as, from the field it shows (date, percent, multiSelect, user, json); options are then that field's */
   lookup_type?: string;
   display_column_id?: string;
 }
@@ -183,7 +206,7 @@ export async function exportBaseAsSbase(
         format: options?.format,
         delimiter: options?.delimiter,
         tables: options?.tables,
-        filters: options?.filters,
+        filters: withBrowserTimeZone(options?.filters),
       },
       signal
     );
