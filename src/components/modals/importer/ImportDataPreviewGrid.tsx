@@ -19,6 +19,12 @@ type Props = {
   fillHeight?: boolean;
   /** What the file is called in "total records in …" (default: CSV file) */
   sourceLabel?: string;
+  /** Extra classes for a whole column (header and cells), e.g. to tint it */
+  columnClassName?: (key: string) => string;
+  /** Extra classes for a row, e.g. to tint it */
+  rowClassName?: (row: Record<string, unknown>) => string;
+  /** Shown between the heading and the grid, e.g. a legend */
+  legend?: React.ReactNode;
 };
 
 export const ImportDataPreviewGrid: React.FC<Props> = ({
@@ -28,6 +34,9 @@ export const ImportDataPreviewGrid: React.FC<Props> = ({
   removeEmptyRows = false,
   fillHeight = false,
   sourceLabel = 'CSV file',
+  columnClassName,
+  rowClassName,
+  legend,
 }) => {
   // A preview of a large file holds only its first rows but has counted the whole file for each combination of the two
   // row switches (see ImportPreview.cleaned): it shows that view. Otherwise the rows held are all the rows, and they are
@@ -87,13 +96,14 @@ export const ImportDataPreviewGrid: React.FC<Props> = ({
           Showing {previewRows.length.toLocaleString()} of {filteredTotalRows.toLocaleString()} rows <Dot className="h-8 w-8 inline-block" /> {totalRows.toLocaleString()} total records in {sourceLabel}.
         </div>
       </div>
+      {legend}
 
       <div className={fillHeight ? 'border rounded-xl overflow-auto flex-1 min-h-0 max-h-[60vh] lg:max-h-none' : 'border rounded-xl overflow-auto lg:h-[calc(100vh-243px)] xl:h-[calc(100vh-280px)]'}>
         <table className="min-w-full table-fixed text-sm">
           <thead className="sticky top-0 bg-gray-100 border-b">
             <tr>
               {visibleColumns.map((col) => (
-                <th key={col.key} className="text-left px-4 py-3 font-medium text-secondary whitespace-nowrap">
+                <th key={col.key} className={`text-left px-4 py-3 font-medium text-secondary whitespace-nowrap ${columnClassName?.(col.key) ?? ''}`}>
                   <span className="block max-w-[130px] truncate" title={col.label}>
                     {mappings[col.key]?.sourceName || col.label}
                   </span>
@@ -105,9 +115,9 @@ export const ImportDataPreviewGrid: React.FC<Props> = ({
             {previewRows.map((row, rowIndex) => (
               <tr
                 key={buildImportRowKey(row, visibleColumns, rowIndex)}
-                className="border-b last:border-b-0 px-4 py-3 h-11">
+                className={`border-b last:border-b-0 px-4 py-3 h-11 ${rowClassName?.(row) ?? ''}`}>
                 {visibleColumns.map((col) => (
-                  <td key={col.key} className="px-4 py-3 text-primary whitespace-nowrap">
+                  <td key={col.key} className={`px-4 py-3 text-primary whitespace-nowrap ${columnClassName?.(col.key) ?? ''}`}>
                     <span className="block max-w-[130px] truncate" title={stringifyImportCellValue(row?.[col.key])}>
                       {formatCell(row?.[col.key])}
                     </span>

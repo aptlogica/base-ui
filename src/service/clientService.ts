@@ -9,6 +9,7 @@ import type {
   CreateAutomation,
   CreateTableConstraint,
   SplitTableRequest,
+  MergeTablesRequest,
   StandardResponse,
   TableConstraint,
   TableConstraintType,
@@ -955,6 +956,17 @@ export async function previewSplitTableService(tableId: string, params: SplitTab
 
 export async function splitTableService(tableId: string, params: SplitTableParams) {
   return await makeAuthenticatedCall(() => client.tableService.split(tableId, params));
+}
+
+// Merge Tables: tables are combined into a new table or into one of them (see docs/MERGE_TABLES_PLAN.md)
+export type MergeTablesParams = MergeTablesRequest;
+
+export async function previewMergeTablesService(tableId: string, params: MergeTablesParams) {
+  return await makeAuthenticatedCall(() => client.tableService.mergePreview(tableId, params));
+}
+
+export async function mergeTablesService(tableId: string, params: MergeTablesParams) {
+  return await makeAuthenticatedCall(() => client.tableService.merge(tableId, params));
 }
 
 // View Service wrappers

@@ -53,7 +53,7 @@ interface SplitTableModalProps {
 
 // Field types the row filter offers: the ones the server filters (the same as the table view filter) that need no
 // special value editor. Links, lookups and dates are not offered yet.
-const FILTERABLE_UIDT = new Set([
+export const FILTERABLE_UIDT = new Set([
   'text', 'email', 'url', 'uuid', 'longText', 'number', 'decimal', 'currency', 'percent', 'year', 'rating',
   'duration', 'select', 'multiSelect', 'boolean',
 ]);
@@ -66,10 +66,10 @@ const NOT_SPLIT_UIDT = new Set(['links', 'lookup', 'rollup', 'formula']);
 
 const FILTER_REQUIRED = 'Add a filter to choose the rows.';
 const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
-const uidtOf = (c: any): string => String(c?.uidt ?? c?.type ?? '');
+export const uidtOf = (c: any): string => String(c?.uidt ?? c?.type ?? '');
 const isSystem = (c: any): boolean => Boolean(c?.system);
 
-const optionsOf = (c: any): string[] => {
+export const optionsOf = (c: any): string[] => {
   const raw = c?.meta?.options ?? c?.options ?? c?.config?.options ?? [];
   if (!Array.isArray(raw)) return [];
   return raw
@@ -111,7 +111,7 @@ interface SplitParamsInput {
   includeData: boolean;
 }
 
-const toFilterCondition = (c: SplitCondition, i: number) => ({
+export const toFilterCondition = (c: SplitCondition, i: number) => ({
   column: c.column,
   operator: c.operator,
   value: operatorRequiresValue(c.operator) ? c.value.trim() : '',
@@ -553,7 +553,7 @@ export const SplitTableModal: React.FC<Readonly<SplitTableModalProps>> = ({ isOp
       <dialog
         open
         aria-label="Split Table"
-        className="relative z-10041 m-0 flex h-[min(760px,94vh)] w-[min(980px,100%)] flex-col overflow-hidden rounded-2xl bg-card p-0 text-[inherit] shadow-2xl"
+        className="relative z-10041 m-0 flex h-[min(860px,95vh)] w-[min(1180px,96vw)] flex-col overflow-hidden rounded-2xl bg-card p-0 text-[inherit] shadow-2xl"
       >
         <div className="flex items-start justify-between gap-4 border-b px-6 py-5">
           <div className="flex items-start gap-3">
@@ -574,7 +574,7 @@ export const SplitTableModal: React.FC<Readonly<SplitTableModalProps>> = ({ isOp
           <SplitDoneScreen done={done} removeFromSource={removeFromSource} tableTitle={tableTitle} onClose={onClose} onOpenTable={onOpenTable} />
         ) : (
           <>
-            <div className="grid min-h-0 flex-1 grid-cols-1 overflow-hidden md:grid-cols-[500px_1fr]">
+            <div className="grid min-h-0 flex-1 grid-cols-1 overflow-hidden md:grid-cols-[560px_1fr]">
               <div className="flex flex-col gap-y-5 overflow-y-auto border-r px-6 py-5">
                 <SplitKindPicker kind={kind} onChange={changeKind} />
 

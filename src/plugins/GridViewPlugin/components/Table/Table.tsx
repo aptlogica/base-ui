@@ -53,6 +53,7 @@ import { useBaseAccess } from '../../../../hooks/useBaseAccess';
 import { GridActionsBar } from '../toolbar/GridActionsBar';
 import { GridDataOperationModal } from '../modal/GridDataOperationModal';
 import { SplitTableModal } from '../modal/SplitTableModal';
+import { MergeTablesModal } from '../modal/MergeTablesModal';
 import { useNavigate } from 'react-router-dom';
 import { useGridDataOperationModal } from '../../hooks/useGridDataOperationModal';
 
@@ -210,10 +211,15 @@ export const Table: React.FC<TableProps> = ({
 } = useGridDataOperationModal();
   // Split Table has its own dialog: it makes a new table instead of changing columns in this one
   const [isSplitTableOpen, setIsSplitTableOpen] = useState(false);
+  const [isMergeTablesOpen, setIsMergeTablesOpen] = useState(false);
   const navigate = useNavigate();
   const handleGridActionSelect = useCallback((action: { id: string }) => {
     if (action.id === 'split_table') {
       setIsSplitTableOpen(true);
+      return;
+    }
+    if (action.id === 'merge_tables') {
+      setIsMergeTablesOpen(true);
       return;
     }
     openActionModal(action as Parameters<typeof openActionModal>[0]);
@@ -1697,6 +1703,17 @@ export const Table: React.FC<TableProps> = ({
         onOpenTable={(newTableId) => {
           const m = tableData?.model as any;
           void navigate(`/workspace/${m?.workspace_id}/base/${m?.base_id}/table/${newTableId}/grid`);
+        }}
+      />
+
+      <MergeTablesModal
+        isOpen={isMergeTablesOpen}
+        tableData={tableData as any}
+        onClose={() => setIsMergeTablesOpen(false)}
+        onMerge={onRefresh}
+        onOpenTable={(mergedTableId) => {
+          const m = tableData?.model as any;
+          void navigate(`/workspace/${m?.workspace_id}/base/${m?.base_id}/table/${mergedTableId}/grid`);
         }}
       />
 

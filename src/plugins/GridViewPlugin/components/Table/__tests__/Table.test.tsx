@@ -27,6 +27,7 @@ vi.mock('react-router-dom', () => ({ useNavigate: () => vi.fn() }));
 
 vi.mock('../../../../../hooks/useApi', () => ({
   useAllViews: mockUseAllViews,
+  queryKeys: { tables: (baseId: string) => ['bases', baseId, 'tables'] },
   usePrimaryKey: (...args: unknown[]) => mockUsePrimaryKey(...args),
   useUpsertRow: () => ({ mutateAsync: mockUpsertRow }),
   useCaseNormalize: () => ({ mutateAsync: vi.fn().mockResolvedValue({}), mutate: vi.fn(), isLoading: false }),

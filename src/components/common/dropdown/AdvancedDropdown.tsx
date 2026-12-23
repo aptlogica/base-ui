@@ -40,6 +40,10 @@ interface AdvancedDropdownProps<T = string | number> {
   readonly helpText?: string;
   readonly validate?: (value: T | T[] | undefined) => string | undefined;
   readonly portal?: boolean;
+  // Stacking order of a portal menu; raise it when the dropdown is inside a dialog that sits above 60
+  readonly menuZIndex?: number;
+  // Close the portal menu when a list that holds the trigger scrolls, so it never floats away from its field
+  readonly closeOnScroll?: boolean;
   readonly isImport?: boolean;
   // Options are listed alphabetically unless this is false; then they keep the given order
   readonly sort?: boolean;
@@ -64,6 +68,8 @@ export function AdvancedDropdown<T extends string | number>({
   helpText,
   validate,
   portal = false,
+  menuZIndex = 60,
+  closeOnScroll = false,
   isImport = false,
   sort = true,
 }: AdvancedDropdownProps<T>) {
@@ -309,9 +315,9 @@ export function AdvancedDropdown<T extends string | number>({
       left,
       top,
       width: desiredWidth,
-      zIndex: 60,
+      zIndex: menuZIndex,
     };
-  }, [dropdownPosition]);
+  }, [dropdownPosition, menuZIndex]);
 
   // Keep portal menu positioned on open/scroll/resize. A layout effect positions the menu before the
   // first paint, so it never shows at a wrong spot and then jumps.
@@ -359,14 +365,14 @@ export function AdvancedDropdown<T extends string | number>({
     // Capture scroll from any ancestor scroller.
     window.addEventListener('scroll', update, true);
     window.addEventListener('resize', update);
-    if (isImport) window.addEventListener('scroll', closeOnOutsideScroll, true);
+    if (isImport || closeOnScroll) window.addEventListener('scroll', closeOnOutsideScroll, true);
     return () => {
       cancelAnimationFrame(frame);
       window.removeEventListener('scroll', update, true);
       window.removeEventListener('resize', update);
       window.removeEventListener('scroll', closeOnOutsideScroll, true);
     };
-  }, [isOpen, portal, isImport, dropdownPosition, computePortalStyle]);
+  }, [isOpen, portal, isImport, closeOnScroll, dropdownPosition, computePortalStyle]);
 
   const menuNode = isOpen ? (
     <div
