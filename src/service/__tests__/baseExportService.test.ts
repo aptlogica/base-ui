@@ -55,9 +55,12 @@ describe('exportBaseAsSbase', () => {
     await exportBaseAsSbase('b1', { includeData: false, format: 'csv', delimiter: 'tab', tables: ['t1'], filters, title: 'Sales CRM' }, progress);
     expect(m.exportBase).toHaveBeenCalledWith(
       'b1',
-      expect.objectContaining({ includeData: false, format: 'csv', delimiter: 'tab', tables: ['t1'], filters }),
+      expect.objectContaining({ includeData: false, format: 'csv', delimiter: 'tab', tables: ['t1'] }),
       undefined,
     );
+    // each condition carries the time zone of the browser, so the server reads a day as the view does
+    const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    expect(m.exportBase.mock.calls[0][1].filters).toEqual({ t1: [{ ...filters.t1[0], time_zone: zone }] });
     expect(names).toEqual(['Sales_CRM.csv.zip']);
     expect(progress).toHaveBeenCalledWith(100);
   });

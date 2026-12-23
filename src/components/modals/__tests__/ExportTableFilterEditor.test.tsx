@@ -198,4 +198,16 @@ describe('ExportTableFilterEditor (looks and works like the filter of a table vi
     const input = screen.getByLabelText('Value');
     expect(input.getAttribute('placeholder')).toBe('Enter names, separated by commas');
   });
+
+  it('a lookup of a user is filtered with a user picker, like in a table view', () => {
+    render(<ExportTableFilterEditor fields={[{ id: 'f-rep', title: 'Rep', uidt: 'lookup', lookup_type: 'user' }]} conditions={[{ column: 'f-rep', operator: 'is equal', value: '' }]} onChange={vi.fn()} />);
+    expect(screen.getByText('Select user...')).toBeTruthy();
+    expect(screen.queryByLabelText('Value')).toBeNull();
+  });
+
+  it('a lookup of a percent gets the number operators and a number input', () => {
+    render(<ExportTableFilterEditor fields={[{ id: 'f-share', title: 'Share', uidt: 'lookup', lookup_type: 'percent' }]} conditions={[{ column: 'f-share', operator: 'greater than', value: '' }]} onChange={vi.fn()} />);
+    expect(screen.getByLabelText('Operator').textContent).toContain('greater than');
+    expect(screen.getByLabelText('Value').getAttribute('type')).toBe('number');
+  });
 });
