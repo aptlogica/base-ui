@@ -165,6 +165,36 @@ const valueToText = (value: unknown): string => {
   return String(value as string | number | boolean);
 };
 
+// The seconds since midnight of a time of day: H:mm or H:mm:ss, in 24 hours or with AM / PM ("9:30 PM"). null when it
+// is not a time.
+export const timeToSeconds = (value: unknown): number | null => {
+  const m = /^\s*(\d{1,2}):(\d{2})(?::(\d{2}))?\s*([AaPp][Mm])?\s*$/.exec(valueToText(value));
+  if (!m) return null;
+  let hours = Number(m[1]);
+  const minutes = Number(m[2]);
+  const seconds = Number(m[3] || 0);
+  if (m[4]) {
+    if (hours < 1 || hours > 12) return null;
+    hours = (hours % 12) + (m[4].toUpperCase() === 'PM' ? 12 : 0);
+  }
+  if (hours > 23 || minutes > 59 || seconds > 59) return null;
+  return hours * 3600 + minutes * 60 + seconds;
+};
+
+// A time of day compared by the time it is (09:00 equals 9:00:00 and 9:00 AM). A value that is not a time is equal only
+// to the same text, and is neither before nor after a time.
+const evaluateTimeComparison = (raw: any, op: string, val: any): boolean => {
+  const have = timeToSeconds(raw);
+  const want = timeToSeconds(val);
+  const known = have !== null && want !== null;
+  const same = known ? have === want : valueToText(raw) === String(val);
+  if (op === 'is equal') return same;
+  if (op === 'is not equal') return !same;
+  if (op === 'before') return known && have < want;
+  if (op === 'after') return known && have > want;
+  return true;
+};
+
 const evaluateStringComparison = (raw: any, op: string, val: any): boolean => {
   const s = valueToText(raw);
   if (op === 'is equal') return s === String(val);
@@ -259,7 +289,7 @@ const matchesLookupValues = (raw: unknown, f: any): boolean => {
     // all the options the lookup shows, as one multi-select value
     return matchesFilter({ data: { __lookup: values } }, { ...f, column: '__lookup', lookupType: undefined }, [{ key: '__lookup', type: 'multiSelect' }]);
   }
-  // percent (numbers) and json (text): each value is compared as a cell of that type
+  // percent (numbers), time (times of day) and json (text): each value is compared as a cell of that type
   const one = (value: string) =>
     matchesFilter({ data: { __lookup: value } }, { ...f, column: '__lookup', lookupType: undefined }, [{ key: '__lookup', type: f.lookupType }]);
   if (values.length === 0) return NEGATIVE_OPERATORS.has(op);
@@ -345,6 +375,9 @@ export const matchesFilter = (card: any, f: any, columns: any, linkLabels?: Link
       return true;
     }
 
+    case 'time': {
+      return evaluateTimeComparison(raw, op, val);
+    }
     case 'text':
     case 'email':
     case 'longText':
@@ -439,7 +472,7 @@ export interface FilterCondition {
   operator: string;
   value: string;
   logic?: 'AND' | 'OR';
-  // a lookup condition: the type of the field the lookup shows (date, percent, multiSelect, user, json)
+  // a lookup condition: the type of the field the lookup shows (date, time, percent, multiSelect, user, json)
   lookupType?: string;
 }
 

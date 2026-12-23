@@ -222,6 +222,12 @@ describe('ExportTableFilterEditor (looks and works like the filter of a table vi
     expect(onChange).toHaveBeenLastCalledWith([{ column: 'f-rep', operator: 'is equal', value: '' }]);
   });
 
+  it('a lookup of a time gets the time operators and a time picker', () => {
+    render(<ExportTableFilterEditor fields={[{ id: 'f-at', title: 'At', uidt: 'lookup', lookup_type: 'time' }]} conditions={[{ column: 'f-at', operator: 'before', value: '' }]} onChange={vi.fn()} />);
+    expect(screen.getByLabelText('Operator').textContent).toContain('before');
+    expect(screen.queryByLabelText('Value')).toBeNull();
+  });
+
   it('a lookup of a percent gets the number operators and a number input', () => {
     render(<ExportTableFilterEditor fields={[{ id: 'f-share', title: 'Share', uidt: 'lookup', lookup_type: 'percent' }]} conditions={[{ column: 'f-share', operator: 'greater than', value: '' }]} onChange={vi.fn()} />);
     expect(screen.getByLabelText('Operator').textContent).toContain('greater than');
