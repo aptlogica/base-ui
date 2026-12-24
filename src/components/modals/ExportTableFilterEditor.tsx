@@ -7,7 +7,7 @@ import { Check, ChevronDown, Plus, Trash2 } from 'lucide-react';
 import { FIELD_TYPE_OPERATORS, getDefaultOperator, normalizeDateRangeValue, operatorRequiresValue, parseDateRangeValue, parseMultiSelectValue } from '../../utils/filterUtils';
 import { FieldSelectDropdown } from '../shared/table/FieldSelectDropdown';
 import { DateRangePicker } from '../common/Fields/DateRangePicker';
-import { MultiSelect, SingleSelect, Time } from '../common/Fields';
+import { MultiSelect, SingleSelect, Time, User } from '../common/Fields';
 import { LinkFilterValue } from '../shared/table/LinkFilterValue';
 import type { ExportFieldInfo, ExportFilterCondition } from '../../service/baseExportService';
 
@@ -124,6 +124,7 @@ export const ExportTableFilterEditor: React.FC<ExportTableFilterEditorProps> = (
             options={options}
             allowEdit={true}
             isBorder={true}
+            commitOnSelect={true}
           />
         </div>
       );
@@ -155,6 +156,18 @@ export const ExportTableFilterEditor: React.FC<ExportTableFilterEditorProps> = (
             onChange={(v: unknown) => update(index, { value: String(v) })}
             config={{ timeFormat: 'HH:mm', hourFormat: '24' }}
             allowEdit={true}
+            isBorder={true}
+          />
+        </div>
+      );
+    }
+    if (field.uidt === 'user') {
+      // like the filter of a table view: the chosen users, stored as their ids separated by commas
+      return (
+        <div className="flex-1 min-w-[260px] w-full" role="none" onClick={stop} onKeyDown={noop}>
+          <User
+            value={cond.value}
+            onChange={(val) => update(index, { value: Array.isArray(val) ? val.join(',') : (val || '') })}
             isBorder={true}
           />
         </div>

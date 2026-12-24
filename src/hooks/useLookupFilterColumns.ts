@@ -24,21 +24,23 @@ const parseMeta = (meta: unknown): Record<string, any> => {
 // holds. `uidt` is the type of the filter control; `lookupType` is kept on the condition so a row is matched the same way.
 const LOOKUP_FILTER_TYPES: Record<string, { uidt: string; lookupType: string }> = {
   date: { uidt: 'date', lookupType: 'date' },
-  datetime: { uidt: 'date', lookupType: 'date' },
   percent: { uidt: 'percent', lookupType: 'percent' },
+  time: { uidt: 'time', lookupType: 'time' },
   multiSelect: { uidt: 'multiSelect', lookupType: 'multiSelect' },
   user: { uidt: 'user', lookupType: 'user' },
   createdBy: { uidt: 'user', lookupType: 'user' },
   lastModifiedBy: { uidt: 'user', lookupType: 'user' },
-  // a json lookup is typed as text (it compares the json text); a lookup of an attachment is typed as an attachment, which the view filter hides
+  // a json lookup is typed as text (it compares the json text); a lookup of an attachment or a date time is typed as
+  // that field, which the view filter hides (as it hides an attachment or a date time field)
   json: { uidt: 'text', lookupType: 'json' },
   attachment: { uidt: 'attachment', lookupType: '' },
+  datetime: { uidt: 'datetime', lookupType: '' },
 };
 
 /**
- * The columns of a filter, where a lookup that shows a date, date time, percent, multi-select or user field gets the
+ * The columns of a filter, where a lookup that shows a date, time, percent, multi-select or user field gets the
  * filter control of that field, and a lookup that shows a JSON field is filtered by its JSON text, and one that shows an
- * attachment is typed as that field, so the view filter hides it. The type lives on the source column of the lookup, read with the same query the lookup cell uses
+ * attachment or a date time is typed as that field, so the view filter hides it. The type lives on the source column of the lookup, read with the same query the lookup cell uses
  * (so it is usually cached). Every other column, and a lookup whose source is not known yet, is returned as it is.
  */
 export const useLookupFilterColumns = <T extends Record<string, any>>(columns: T[]): T[] => {

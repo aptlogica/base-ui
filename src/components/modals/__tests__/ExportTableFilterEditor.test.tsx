@@ -4,7 +4,7 @@ import { render, screen, fireEvent, within } from '@testing-library/react';
 import { ExportTableFilterEditor } from '../ExportTableFilterEditor';
 import type { ExportFieldInfo, ExportFilterCondition } from '../../../service/baseExportService';
 
-const useTableMock = vi.fn(() => ({ data: undefined }));
+const useTableMock = vi.fn((..._args: unknown[]): { data: unknown } => ({ data: undefined }));
 vi.mock('../../../hooks/useApi', () => ({
   useTable: (...args: unknown[]) => useTableMock(...args),
   useInsertRelationData: () => ({ mutateAsync: vi.fn() }),
@@ -18,6 +18,17 @@ vi.mock('@tanstack/react-virtual', () => ({
     scrollToIndex: () => undefined,
     measureElement: () => undefined,
   }),
+}));
+// the user picker is a stand-in that picks several users, one user, or none
+vi.mock('../../common/Fields', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../common/Fields')>()),
+  User: ({ onChange }: { onChange: (value: unknown) => void }) => (
+    <div>
+      <button type="button" onClick={() => onChange(['u1', 'u2'])}>pick two users</button>
+      <button type="button" onClick={() => onChange('u3')}>pick one user</button>
+      <button type="button" onClick={() => onChange(null)}>clear users</button>
+    </div>
+  ),
 }));
 vi.mock('../../common/Toast', () => ({ useToast: () => ({ success: vi.fn(), error: vi.fn() }) }));
 
@@ -197,5 +208,29 @@ describe('ExportTableFilterEditor (looks and works like the filter of a table vi
     render(<ExportTableFilterEditor fields={[{ id: 'f-owner', title: 'Owner', uidt: 'links', linked_table_id: 't-cust' }]} conditions={[{ column: 'f-owner', operator: 'contains', value: '' }]} onChange={vi.fn()} />);
     const input = screen.getByLabelText('Value');
     expect(input.getAttribute('placeholder')).toBe('Enter names, separated by commas');
+  });
+
+  it('a lookup of a user is filtered with a user picker, like in a table view: the users are ids separated by commas', () => {
+    const onChange = vi.fn();
+    render(<ExportTableFilterEditor fields={[{ id: 'f-rep', title: 'Rep', uidt: 'lookup', lookup_type: 'user' }]} conditions={[{ column: 'f-rep', operator: 'is equal', value: '' }]} onChange={onChange} />);
+    expect(screen.queryByLabelText('Value')).toBeNull();
+    fireEvent.click(screen.getByText('pick two users'));
+    expect(onChange).toHaveBeenLastCalledWith([{ column: 'f-rep', operator: 'is equal', value: 'u1,u2' }]);
+    fireEvent.click(screen.getByText('pick one user'));
+    expect(onChange).toHaveBeenLastCalledWith([{ column: 'f-rep', operator: 'is equal', value: 'u3' }]);
+    fireEvent.click(screen.getByText('clear users'));
+    expect(onChange).toHaveBeenLastCalledWith([{ column: 'f-rep', operator: 'is equal', value: '' }]);
+  });
+
+  it('a lookup of a time gets the time operators and a time picker', () => {
+    render(<ExportTableFilterEditor fields={[{ id: 'f-at', title: 'At', uidt: 'lookup', lookup_type: 'time' }]} conditions={[{ column: 'f-at', operator: 'before', value: '' }]} onChange={vi.fn()} />);
+    expect(screen.getByLabelText('Operator').textContent).toContain('before');
+    expect(screen.queryByLabelText('Value')).toBeNull();
+  });
+
+  it('a lookup of a percent gets the number operators and a number input', () => {
+    render(<ExportTableFilterEditor fields={[{ id: 'f-share', title: 'Share', uidt: 'lookup', lookup_type: 'percent' }]} conditions={[{ column: 'f-share', operator: 'greater than', value: '' }]} onChange={vi.fn()} />);
+    expect(screen.getByLabelText('Operator').textContent).toContain('greater than');
+    expect(screen.getByLabelText('Value').getAttribute('type')).toBe('number');
   });
 });
