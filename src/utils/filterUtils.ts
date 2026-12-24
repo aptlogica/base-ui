@@ -168,7 +168,7 @@ const valueToText = (value: unknown): string => {
 // The seconds since midnight of a time of day: H:mm or H:mm:ss, in 24 hours or with AM / PM ("9:30 PM"). null when it
 // is not a time.
 export const timeToSeconds = (value: unknown): number | null => {
-  const m = /^\s*(\d{1,2}):(\d{2})(?::(\d{2}))?\s*([AaPp][Mm])?\s*$/.exec(valueToText(value));
+  const m = /^(\d{1,2}):(\d{2})(?::(\d{2}))?(?:\s*([AaPp][Mm]))?$/.exec(valueToText(value).trim());
   if (!m) return null;
   let hours = Number(m[1]);
   const minutes = Number(m[2]);
