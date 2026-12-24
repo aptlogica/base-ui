@@ -504,6 +504,8 @@ export function FilterPopover({ columns, filters, onAddFilter, onRemoveFilter, o
             options={options}
             allowEdit={true}
             isBorder={true}
+            // the panel stops mousedown, so the dropdown never closes by a click outside it: report each pick at once
+            commitOnSelect={true}
           />
         </div>
       );
@@ -964,7 +966,13 @@ export function FilterPopover({ columns, filters, onAddFilter, onRemoveFilter, o
                       const defaultOperator = selectedColumn
                         ? getDefaultOperator(selectedColumn.uidt || selectedColumn.type || 'text')
                         : 'is equal';
-                      onUpdateFilter(idx, { column: selectedColumn?.column_name || selectedColumn?.key || key, operator: defaultOperator, value: '' });
+                      // a lookup keeps the type of the field it shows (as a new filter does); any other field drops it
+                      onUpdateFilter(idx, {
+                        column: selectedColumn?.column_name || selectedColumn?.key || key,
+                        operator: defaultOperator,
+                        value: '',
+                        lookupType: selectedColumn?.lookupType || undefined,
+                      });
                       setFieldDropdownOpen(null);
                     },
                     {
