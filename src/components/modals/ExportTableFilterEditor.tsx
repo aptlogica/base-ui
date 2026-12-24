@@ -124,6 +124,7 @@ export const ExportTableFilterEditor: React.FC<ExportTableFilterEditorProps> = (
             options={options}
             allowEdit={true}
             isBorder={true}
+            commitOnSelect={true}
           />
         </div>
       );
