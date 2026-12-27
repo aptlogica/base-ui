@@ -21,6 +21,7 @@ import {
   renderSingleSelectPill,
   renderTextPill,
 } from '../lookupRenderers';
+import { renderLookupValue } from '../lookupValueRenderer';
 
 const renderNode = (node: React.ReactNode) => render(<div>{node}</div>);
 
@@ -125,5 +126,24 @@ describe('lookupRenderers', () => {
 
     const multiQueries = within(multi.container);
     expect(multiQueries.getByText('Alpha')).toBeInTheDocument();
+  });
+
+  it('renders each multiselect option of a single-row link as a pill', () => {
+    const sourceColumn = {
+      uidt: 'multiSelect',
+      meta: { options: [{ option: 'a', color: '#e6db74' }, { option: 'b', color: 'green' }] },
+    };
+    // The API returns a flat list here, so Lookup passes one option at a time
+    const { container } = renderNode(
+      ['a', 'b', 'c'].map((value, index) => renderLookupValue(value, sourceColumn, index))
+    );
+
+    const queries = within(container);
+    ['a', 'b', 'c'].forEach((option) => {
+      expect(queries.getByText(option)).toBeInTheDocument();
+      expect(queries.getByTitle(option)).toHaveClass('rounded-full', 'border');
+    });
+    expect(queries.getByTitle('b')).toHaveClass('bg-green-100');
+    expect(renderMultiSelectPill({ value: '  ', sourceColumn, index: 0 })).toBeNull();
   });
 });
