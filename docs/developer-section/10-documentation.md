@@ -13,7 +13,8 @@ UI code flow of the Documentation screen (Get started › Documentation). Backen
 | `src/pages/developer/docsMarkdown.tsx` | Builds the file; loaded only when the button is used |
 | `src/components/platform/docs/ApiDocsGuidePage.tsx` | The API reference pages that are not about one endpoint |
 | `src/pages/developer/screens/UserGuide.tsx` | The User guide tab: topic list, one topic at a time, "Open this screen" |
-| `src/pages/developer/screens/userGuideContent.ts` | Its text, for people who don't write code. Update a topic when its screen changes |
+| `src/pages/developer/screens/userGuideContent.ts` | Its text, for people who don't write code: what a screen is for, every setting with its default, steps, questions. Update a topic when its screen changes |
+| `src/pages/developer/screens/userGuideCode.ts` | Its code, by the same topic key: each feature from a frontend and from a backend, with plain `fetch` (no SDK). `__BASE__` and `__KEY__` become the base's address and public key; the download and the workspace's guide leave the key out |
 | `src/pages/developer/DeveloperPage.tsx` | Menu item `docs` ("Documentation", book icon) after API keys; `ScreenFor` case |
 | `src/types/developer.ts` | `DeveloperScreen` gains `docs` |
 
@@ -39,7 +40,7 @@ DocumentationScreen(status)
 └─ Tabs
    ├─ User guide (opens first): every Developer feature in plain language, with steps, examples and common questions.
    │  "Open this screen" is disabled for screens that need app login while it is off
-   ├─ Developer guide: keys and sign-in (SDK snippet with the base's public key; the key header, and the App login calls), find tables and fields, read, write (Idempotency-Key), errors table.
+   ├─ Developer guide: keys and sign-in (the key header, and the App login calls), find tables and fields, read, write (Idempotency-Key), errors table.
    │  Text and examples follow sereni-base docs/api-platform/README.md
    ├─ Swagger UI: <iframe src=<base>/docs> + "Open in new tab"
    └─ ReDoc: <iframe src=<base>/redoc> + "Open in new tab"

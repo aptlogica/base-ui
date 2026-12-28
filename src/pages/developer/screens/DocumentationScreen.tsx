@@ -67,7 +67,12 @@ const DocumentationScreen: React.FC<{ baseId: string; status: AppAuthStatus }> =
       />
 
       {tab === 'user' && (
-        <UserGuide appLoginOn={status.state === 'on'} onOpen={(s) => navigate(`/workspace/${workspaceId}/base/${baseId}/developer/${s}`)} />
+        <UserGuide
+          appLoginOn={status.state === 'on'}
+          base={urls.base}
+          publicKey={status.public_key}
+          onOpen={(s) => navigate(`/workspace/${workspaceId}/base/${baseId}/developer/${s}`)}
+        />
       )}
       {tab === 'guide' && <DeveloperGuide base={urls.base} publicKey={status.public_key} onKeys={() => navigate(`/workspace/${workspaceId}/base/${baseId}/developer/keys`)} />}
       {(tab === 'swagger' || tab === 'redoc') && <Embedded title={tab === 'swagger' ? 'Swagger UI' : 'ReDoc'} src={tab === 'swagger' ? urls.swagger : urls.redoc} />}

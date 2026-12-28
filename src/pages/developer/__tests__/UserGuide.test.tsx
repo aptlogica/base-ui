@@ -21,6 +21,15 @@ describe('UserGuide', () => {
     expect(onOpen).toHaveBeenCalledWith('keys');
   });
 
+  it('shows code with the address and public key of the base, for a frontend and a backend', () => {
+    const { container } = render(<UserGuide appLoginOn base="https://api.test/api/v1/bs_1" publicKey="pk_live_mine" onOpen={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'API keys' }));
+    expect(container.textContent).toContain("'X-Api-Key': 'pk_live_mine'");
+    fireEvent.click(screen.getByRole('tab', { name: 'Backend (Node.js)' }));
+    expect(container.textContent).toContain('process.env.SERENIBASE_SECRET_KEY');
+    expect(container.textContent).toContain('https://api.test/api/v1/bs_1/tables');
+  });
+
   it('does not open a screen that needs app login while it is off', () => {
     render(<UserGuide appLoginOn={false} onOpen={vi.fn()} />);
     fireEvent.click(screen.getByRole('button', { name: 'App users' }));

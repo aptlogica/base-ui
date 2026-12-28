@@ -6,6 +6,7 @@ import type { DeveloperScreen } from '../../../types/developer';
 
 // The text of Developer › Documentation › User guide, for people who don't write code. Use the words shown on
 // the screens, and update a topic when its screen changes. **bold** is the only markup, and not in tables.
+// The code of a topic is in userGuideCode.ts, by the same key.
 
 export interface GuideTable {
   head: string[];
@@ -20,6 +21,8 @@ export interface GuideTopic {
   /** When you need it */
   when?: string[];
   table?: GuideTable;
+  /** Every setting of the screen: its default and what it does */
+  settings?: { title: string; table: GuideTable }[];
   steps?: { title: string; items: string[] }[];
   example?: string;
   /** Mistakes to avoid, and what doesn't work yet */
@@ -50,15 +53,28 @@ export const GUIDE_TOPICS: GuideTopic[] = [
         ['The visitor book', 'Logs & usage'],
       ],
     },
+    settings: [
+      {
+        title: 'Two Developer sections',
+        table: {
+          head: ['Section', 'What you set there', 'How to open it'],
+          rows: [
+            ['Workspace', 'App login on or off, Login settings, Roles & rules, App users, Test as user', 'Select Workspace settings at the top of a base’s Developer'],
+            ['Base', 'The API on or off, API keys, API reference, Logs & usage, Request log, Storage API', 'Open Developer in the base'],
+          ],
+        },
+      },
+    ],
     steps: [
       {
         title: 'Set up in this order',
         items: [
-          'On **Overview**, turn on the API.',
+          'In the workspace’s Developer, on **Overview**, turn on app login. You do this once for the whole workspace.',
+          'In this base’s Developer, on **Overview**, turn on the API.',
           'On **Roles & rules**, choose who may read and write each table.',
           'On **Login settings**, choose how people sign up and sign in. Skip this if your app has no login.',
           'On **Test as user**, check that each kind of user sees only what they should.',
-          'On **Overview**, copy the snippet under **Connect your app**, which has the public key in it, and give it to the person who builds your app.',
+          'Give the person who builds your app the **Base URL**, a public key and this guide. They start with **Connect a frontend** or **Connect a backend**.',
         ],
       },
     ],
@@ -78,8 +94,53 @@ export const GUIDE_TOPICS: GuideTopic[] = [
       { q: 'Who can open the Developer section?', a: 'Only owners and co-owners.' },
       {
         q: 'Why are some menu items locked?',
-        a: 'They need the API or app login, which lets people sign in to your apps. Turn them on from Overview. If app login can’t be turned on there, ask the administrator of your SereniBase server.',
+        a: 'They need the API or app login, which lets people sign in to your apps. Turn app login on in the workspace’s Developer, then the API on the base’s Overview. If app login can’t be turned on, ask the administrator of your SereniBase server.',
       },
+    ],
+    screen: 'overview',
+  },
+  {
+    key: 'overview',
+    title: 'Overview',
+    what: 'The main switches: app login for the workspace, and the API of each base. It also shows the address of the API and what is left to set up.',
+    settings: [
+      {
+        title: 'Workspace › Overview',
+        table: {
+          head: ['Setting', 'Default', 'What it does'],
+          rows: [
+            ['App login', 'Off', 'Lets people sign in to your apps. Needed before a base can turn on its API. Turning it off stops every API of the workspace, also for secret keys'],
+          ],
+        },
+      },
+      {
+        title: 'Base › Overview',
+        table: {
+          head: ['Setting', 'Default', 'What it does'],
+          rows: [
+            ['API', 'Off', 'Opens this base to your apps. Turning it off stops them; keys, rules and users are kept'],
+            ['Base URL', 'Made for you', 'The address your apps use. It never changes, also when you rename the base or turn the API off and on'],
+            ['Base management API', 'Off', 'Lets your server create, change and delete tables and fields. Also needs a secret key that can change tables and fields'],
+            ['User management API', 'Off', 'Lets your server add, list and block app users and set their roles. Also needs a secret key that can manage app users'],
+          ],
+        },
+      },
+    ],
+    steps: [
+      {
+        title: 'Follow the setup checklist',
+        items: [
+          '**API on**: the base answers requests.',
+          '**Keys made**: there is at least one public and one secret key. You only need a secret key if you have a server.',
+          '**Access rules set**: at least one role may use a table. Until then app users see nothing.',
+          '**Rules in step with the login service**: if it says Pending, select **Sync now**.',
+          '**Login settings saved**: you looked at them and saved them once.',
+        ],
+      },
+    ],
+    careful: [
+      'Changing tables through the Base management API is for real: deleting a table or field also deletes its data.',
+      'The documentation pages of the API (Swagger UI, ReDoc and the OpenAPI spec) open without a key. They show the names of your tables and fields, but no records.',
     ],
     screen: 'overview',
   },
@@ -97,6 +158,21 @@ export const GUIDE_TOPICS: GuideTopic[] = [
         ['Does a user have to log in?', 'Only for data that Anonymous may not see', 'No'],
       ],
     },
+    settings: [
+      {
+        title: 'Settings of a new key',
+        table: {
+          head: ['Setting', 'Default', 'What it does'],
+          rows: [
+            ['Name', 'Empty', 'Where the key is used, up to 80 characters. Only you see it'],
+            ['Kind', 'The kind you select Add under', 'Public for apps, secret for servers. It can’t be changed later'],
+            ['Expires', 'Never', 'Never, 30 days, 90 days or 1 year. An expired key stops working and can’t be extended: make a new one in time'],
+            ['Can change tables and fields', 'Off', 'Secret keys only. Works while the Base management API is on'],
+            ['Can manage app users', 'Off', 'Secret keys only. Works while the User management API is on'],
+          ],
+        },
+      },
+    ],
     steps: [
       {
         title: 'Create a key',
@@ -125,6 +201,10 @@ export const GUIDE_TOPICS: GuideTopic[] = [
       'Only select **Can manage app users** if your server must add or list users, change their roles or block them. It works while **User management API** is on in Overview. Blocking a user blocks them on every base of the workspace.',
     ],
     faq: [
+      {
+        q: 'How do I replace a key without stopping my app?',
+        a: 'Create the new key first, put it in your app or server, and check that **Last used** changes for the new key. Then revoke the old one.',
+      },
       {
         q: 'Does every request need an API key?',
         a: 'Yes, also when the user is logged in. Only the API’s documentation pages open without one.',
@@ -158,24 +238,105 @@ export const GUIDE_TOPICS: GuideTopic[] = [
         ['Sign-in & security', 'Who may sign up, password rules, and how long people stay signed in'],
         ['Emails', 'The sender name, how long links in emails work, and the text of the emails users get'],
         ['User profile', 'What you ask for, such as a name, phone number or company'],
-        ['This base', 'Where links in emails take people, and which websites your app runs on'],
+        ['Redirects & origins', 'Where links in emails take people, for each base, and which websites your apps run on'],
       ],
     },
+    settings: [
+      {
+        title: 'Sign-in & security',
+        table: {
+          head: ['Setting', 'Default', 'What it does'],
+          rows: [
+            ['App access: Every app', 'Default', 'Every user of the workspace can sign in to every app'],
+            ['App access: Only apps where the user has a role', '—', 'Users need a role in the app, or to be given access to it. Works with up to 19 roles'],
+            ['App access: Only apps the user was given', '—', 'You choose the apps of each user on App users. Someone who signs up gets the app they signed up in'],
+            ['New users get', 'No roles', 'Roles given to everyone who signs up or is added. Users who already have an account keep their roles'],
+            ['Anonymous rules also apply to signed-in users', 'On', 'Signed-in users can do everything visitors can, plus what their roles give'],
+            ['Let people sign up', 'On', 'Off: only people you add or invite can sign in'],
+            ['Verify email before sign-in', 'On', 'New users must open the link in an email first'],
+            ['Minimum length', '10', 'Characters in a password, 8 to 128'],
+            ['Require a letter and a digit', 'On', 'A password needs at least one of each'],
+            ['Lock after failed sign-ins', '5', 'Wrong passwords before the account is locked for a while. 0 turns it off, 100 is the most'],
+            ['Stay signed in for', '30 days', 'After this, users sign in again. 1 to 365 days'],
+            ['Devices per user', '5', 'One more device signs out the oldest. 0 means no limit, 100 is the most'],
+            ['Access token lifetime', '15 minutes', 'How long a login pass works before the app renews it. 1 to 1440 minutes'],
+          ],
+        },
+      },
+      {
+        title: 'Emails',
+        table: {
+          head: ['Setting', 'Default', 'What it does'],
+          rows: [
+            ['Sender name', 'Set by the server', 'The name people see as the sender, up to 100 characters'],
+            ['Mark invited users as verified', 'On', 'Opening the invite proves that the address is theirs'],
+            ['Mark added users as verified', 'On', 'For users you add with a password'],
+            ['Invite link', '7 days', 'How long it works, 1 to 30 days'],
+            ['Verify email link', '7 days', 'How long it works, 1 to 30 days'],
+            ['Reset password link', '1 hour', 'How long it works, 1 to 72 hours'],
+            ['Texts of the emails', 'Built-in', 'Verify email, Reset password, Welcome and Invite. Use built-in goes back to our text'],
+          ],
+        },
+      },
+      {
+        title: 'User profile: settings of a custom attribute',
+        table: {
+          head: ['Setting', 'Default', 'What it does'],
+          rows: [
+            ['Name', 'Empty', 'Used by the app, such as company. A new name counts as a new attribute, so the old values are lost'],
+            ['Required', 'Off', 'People can’t leave it empty'],
+            ['On the sign-up form', 'On', 'Off: people don’t fill it in, you do, on App users'],
+            ['Max length', 'No limit', 'The most characters in a value'],
+            ['Values per user', '1', 'More than 1 for a list, such as tags'],
+            ['Options', 'Free text', 'A list to choose from, one per line, up to 100'],
+            ['Pattern', 'None', 'A regular expression that the value must match, for example for phone numbers'],
+          ],
+        },
+      },
+      {
+        title: 'Redirects & origins',
+        table: {
+          head: ['Setting', 'Default', 'What it does'],
+          rows: [
+            ['Redirect addresses', 'None', 'The page of your app that links in emails open. Up to 20 for each base; emails use the first one'],
+            ['Allowed origins', 'Any website', 'The websites your apps run on, up to 20. Saved, but not enforced yet'],
+          ],
+        },
+      },
+    ],
     steps: [
       {
         title: 'Before your app goes live',
         items: [
           'On **Sign-in & security**, decide if anyone may sign up. If you turn **Let people sign up** off, only people you add or invite can sign in.',
           'Turn **Verify email before sign-in** on if you want to be sure email addresses are real.',
-          'On **This base**, add a redirect address. This is the page of your app that links in emails open. Ask your app builder for it.',
+          'On **Redirects & origins**, choose the base and add a redirect address. This is the page of your app that links in emails open. Ask your app builder for it.',
           'Select **Save changes**.',
+        ],
+      },
+      {
+        title: 'Limit who may use which app',
+        items: [
+          'On **Sign-in & security**, find **App access** and choose who may use each app.',
+          'Read how many people would lose access. If that is not what you want, choose **Give current users access, then change**.',
+          'New users then need a role or access, depending on your choice. Give it on **App users**.',
+        ],
+      },
+      {
+        title: 'Write your own emails',
+        items: [
+          'On **Emails**, select **Edit** next to the email.',
+          'Write the subject and the text. The text is HTML; ask your app builder if you want more than plain sentences.',
+          'Put {{link}} where the button or link goes. You can also use {{first_name}}, {{workspace}} and {{expires_in}}.',
+          'Check the preview, select **Apply**, then **Save changes**.',
         ],
       },
     ],
     example:
       'A company builds an app for its own staff. It turns **Let people sign up** off and invites each employee by email, so no outsider can register.',
     careful: [
-      'The first three tabs apply to **every base in the workspace**. Only “This base” is for this base alone.',
+      'These settings apply to **every base in the workspace**. Only redirect addresses are set for each base.',
+      'Default roles, the Anonymous setting and allowed origins used to be set for each base. If the screen says that each base still uses its own value, save them once to use one value everywhere.',
       'Without a redirect address, you can’t invite users, and people can’t sign up while email verification is on.',
       'Removing a custom attribute from the user profile deletes its values for every user when you save.',
       '**Allowed origins** are saved but not enforced yet. Don’t rely on them to keep other websites out.',
@@ -196,7 +357,7 @@ export const GUIDE_TOPICS: GuideTopic[] = [
   {
     key: 'rules',
     title: 'Roles & rules',
-    what: 'A role is a group of users, such as “customer” or “manager”. A rule says what that role may do with a table. Together they protect your data in every app that uses a public key.',
+    what: 'A role is a group of users, such as “customer” or “manager”. A rule says what that role may do with a table. Together they protect your data in every app that uses a public key. Roles are one list for the workspace; each base has its own rules for them.',
     table: {
       head: ['Built-in role', 'Who it is'],
       rows: [
@@ -204,13 +365,50 @@ export const GUIDE_TOPICS: GuideTopic[] = [
         ['Authenticated', 'Everyone who is logged in'],
       ],
     },
+    settings: [
+      {
+        title: 'What you can choose for a table',
+        table: {
+          head: ['Choice', 'Read', 'Write'],
+          rows: [
+            ['None', 'The role can’t see the records', 'The role can’t add, change or delete'],
+            ['Own', 'Only records that the user created', 'Add records, and change and delete only their own'],
+            ['All', 'Every record', 'Add records, and change and delete every record'],
+          ],
+        },
+      },
+      {
+        title: 'What you can choose for a storage folder',
+        table: {
+          head: ['Choice', 'Download', 'Upload'],
+          rows: [
+            ['None', 'The role can’t see or download files', 'The role can’t upload or delete'],
+            ['Own', 'Only files that the user uploaded', 'Upload files, and replace and delete only their own'],
+            ['All', 'Every file', 'Upload files, and replace and delete every file'],
+          ],
+        },
+      },
+      {
+        title: 'Settings of a role',
+        table: {
+          head: ['Setting', 'Default', 'What it does'],
+          rows: [
+            ['Name', 'Empty', 'Up to 40 characters. Renaming keeps its users and rules, but tell your app builder: code may use the name'],
+            ['Description', 'Empty', 'A note for yourself'],
+            ['New users get this role', 'Off', 'Everyone who signs up from now on gets it, in every app'],
+            ['Anonymous rules also apply to signed-in users', 'On', 'Shown at the Anonymous role. Signed-in users can do everything visitors can, plus what their roles give'],
+          ],
+        },
+      },
+    ],
     steps: [
       {
         title: 'Set who may use a table',
         items: [
-          'Open **Roles & rules**, pick the role on the left and find the table’s row.',
+          'Open **Roles & rules** in the workspace’s Developer, go to **Rules of each base** and choose the base.',
+          'Pick the role on the left and find the table’s row.',
           'In the first box, choose what the role may **read**. In the second, what it may **write**: add, change and delete.',
-          'Choose **None** for no access, or **All** for every record.',
+          'Choose **None** for no access, **Own** for only the records a user created, or **All** for every record.',
           'Select **Save rules**, then check the result on **Test as user**.',
         ],
       },
@@ -224,11 +422,15 @@ export const GUIDE_TOPICS: GuideTopic[] = [
       },
     ],
     example:
-      'In a shop, Anonymous may read Products, so visitors can browse. Only the “manager” role may write to Products. Anonymous has None on Orders, so visitors can’t see what others bought.',
+      'In a shop, Anonymous may read Products, so visitors can browse. Only the “manager” role may write to Products. Anonymous has None on Orders. Customers have Own for both read and write on Orders, so each customer sees and changes only their own orders.',
     careful: [
-      '**Own** (only the records a user created) does not work in apps yet: those requests are refused. Use None or All for now.',
+      'Set **Own** for both read and write. A record gets an owner only when it is added by a user whose write rule is Own. Someone with Own for read and All for write doesn’t see the records they add.',
+      'Records added in SereniBase itself or with a secret key have no owner. Users with **Own** don’t see them.',
+      'With **Own** on a table, apps can’t reach its records through a link from another table. They have to ask for that table itself.',
+      'A new table is locked for every role until you set its rules.',
       'What Anonymous may read, anyone with your app can read. Never open tables with personal data to it.',
       '**All** for write includes deleting any record in the table.',
+      'Saved rules apply to the next request. Nobody has to sign in again.',
       'Rules don’t limit secret keys.',
     ],
     faq: [
@@ -261,6 +463,25 @@ export const GUIDE_TOPICS: GuideTopic[] = [
         ['Blocked', 'Can’t sign in'],
       ],
     },
+    settings: [
+      {
+        title: 'What you can do for a user',
+        table: {
+          head: ['Action', 'What it does', 'Works on'],
+          rows: [
+            ['Edit', 'Name, email and profile. They sign in with the new email from then on', 'Every base'],
+            ['Roles', 'What they may do. The rules of each base say what a role allows there', 'Every base, or one base'],
+            ['Apps', 'Which apps they may use. Counts when App access is not Every app', 'Each app'],
+            ['Sign out everywhere', 'Ends their login on every device. They can sign in again', 'Every base'],
+            ['Send password reset', 'Emails a link to choose a new password', 'Every base'],
+            ['Send invite or verification again', 'Emails a new link', 'Every base'],
+            ['Activate', 'Lets a pending user sign in without the email', 'Every base'],
+            ['Block', 'Signs them out and stops them from signing in, until you unblock them', 'Every base'],
+            ['Delete', 'Removes the account for good. Records they created stay', 'Every base'],
+          ],
+        },
+      },
+    ],
     steps: [
       {
         title: 'Add someone',
@@ -284,7 +505,8 @@ export const GUIDE_TOPICS: GuideTopic[] = [
       'An employee leaves the company. Block their account: they are signed out on every device and can’t sign in again, but their account is kept.',
     careful: [
       'An account works for **every base in the workspace**. Blocking or deleting someone affects all your apps.',
-      'Roles are set per base. A manager here is not automatically a manager in another base.',
+      'Roles you choose in the workspace’s Developer are given in every base. Your own server gives roles in one base only.',
+      'What a role allows can differ: the rules are set for each base.',
       'If you are not sure, block a user instead of deleting them. You can unblock them later.',
     ],
     faq: [
@@ -313,15 +535,18 @@ export const GUIDE_TOPICS: GuideTopic[] = [
       {
         title: 'Run a test',
         items: [
-          'Open **Test as user** and choose **Anonymous** or a user.',
+          'Open **Test as user** in the workspace’s Developer, choose the base, then **Anonymous** or a user.',
           'Choose a table, then **Read** or **Write**.',
           'Select **Run test**.',
-          'If the answer is **Allowed**, you see which role allows it. If it is **Denied**, you see which rules would allow it.',
+          'If the answer is **Allowed**, you see which role allows it and, for Read, the first rows. If it is **Denied**, you see which rules would allow it.',
         ],
       },
     ],
     example: 'Before launch, test Anonymous with Read on every table that holds personal data. Each answer should be Denied.',
-    careful: ['With an **Own** rule, the test can say Allowed although apps still refuse that request for now. See Roles & rules.'],
+    careful: [
+      'With an **Own** rule, Allowed means: for the records this user created. The rows shown below the answer are the ones they would see.',
+      'The test doesn’t use an API key. If your app is refused although the test says Allowed, check the key and see Fix a problem.',
+    ],
     faq: [{ q: 'Does a Write test change my data?', a: 'No. It only checks the rules.' }],
     screen: 'test',
     needsAppLogin: true,
@@ -342,6 +567,21 @@ export const GUIDE_TOPICS: GuideTopic[] = [
         ['500 or higher', 'Something went wrong on the server', 'Try again. If it keeps happening, send the request ID to support'],
       ],
     },
+    settings: [
+      {
+        title: 'Filters',
+        table: {
+          head: ['Filter', 'What it shows'],
+          rows: [
+            ['Time range', 'Last hour, last 24 hours or last 7 days'],
+            ['Outcome', 'All requests, denied (403), server errors (500) or everything at error level'],
+            ['Method', 'GET reads, POST adds, PATCH and PUT change, DELETE deletes'],
+            ['Table', 'Requests for one table'],
+            ['Search', 'Any text, such as a request ID. Press Enter to search'],
+          ],
+        },
+      },
+    ],
     steps: [
       {
         title: 'Find out why something failed',
@@ -353,7 +593,11 @@ export const GUIDE_TOPICS: GuideTopic[] = [
         ],
       },
     ],
-    careful: ['A few 403s are normal: the rules are doing their job. A sudden rise can mean that a rule was changed by mistake.'],
+    careful: [
+      'A few 403s are normal: the rules are doing their job. A sudden rise can mean that a rule was changed by mistake.',
+      'Requests are kept for 14 days, unless the administrator of your server chose otherwise.',
+      'For failed requests the log can also hold the data that was sent. Passwords, tokens and keys are hidden, but other personal data is not.',
+    ],
     faq: [
       {
         q: 'My request isn’t in the list. Why?',
@@ -366,6 +610,23 @@ export const GUIDE_TOPICS: GuideTopic[] = [
     key: 'storage',
     title: 'Storage API',
     what: 'Let your apps upload and download files, such as photos or invoices. Files are kept in folders, and each folder has its own rules.',
+    settings: [
+      {
+        title: 'Settings',
+        table: {
+          head: ['Setting', 'Default', 'What it does'],
+          rows: [
+            ['Storage API', 'Off', 'Off: apps can’t use files. Files already stored are kept'],
+            ['Upload files', 'On', 'Apps may add and replace files'],
+            ['Download files', 'On', 'Apps may list and download files'],
+            ['Delete files', 'Off', 'Apps may delete files'],
+            ['Largest file', '10 MB', 'The largest file an app may upload, 1 to 32 MB'],
+            ['Allowed file types', 'Any type', 'MIME types such as image/png or application/pdf, or image/* for every image'],
+            ['Folders', 'None', 'Up to 40 characters: lower-case letters, digits, - and _. Each folder has its own rules'],
+          ],
+        },
+      },
+    ],
     steps: [
       {
         title: 'Prepare a folder',
@@ -380,12 +641,160 @@ export const GUIDE_TOPICS: GuideTopic[] = [
     ],
     careful: [
       'A file can be up to 32 MB. Every file is checked for viruses before it is stored.',
+      'The switches count for secret keys too. A secret key only skips the folder rules.',
+      'The type of a file is read from its content, so renaming a file doesn’t get it past the allowed types.',
+      'There are no public links to files: every download needs a key and, depending on the rules, a login.',
       'With a rule for **Own** files, a user sees and changes only the files they uploaded.',
       'Deleting a folder that has files asks a second time, and then deletes the files for good.',
       'Folder names use lower-case letters, digits, - and _.',
     ],
     screen: 'storage',
     needsAppLogin: true,
+  },
+  {
+    key: 'frontend',
+    title: 'Connect a frontend',
+    what: 'For the person who builds your website or mobile app. A frontend runs on the user’s own device, so it uses the **public key** and Roles & rules protect the data.',
+    table: {
+      head: ['You need', 'Where to find it'],
+      rows: [
+        ['Base URL', 'Base › Overview'],
+        ['Public key (pk_)', 'Base › API keys'],
+        ['Names of tables and fields', 'Base › API reference, or the tables themselves. Upper and lower case count'],
+        ['A redirect address, if people sign up, are invited or reset passwords', 'Workspace › Login settings › Redirects & origins'],
+      ],
+    },
+    careful: [
+      'Never put a secret key in a frontend, also not in a build setting such as VITE_ or NEXT_PUBLIC_. Everyone can read it there.',
+      'Hiding a button is not protection. What users may do is decided by Roles & rules, so test those.',
+      'The helper keeps the login in localStorage, which every script on your page can read. Only load scripts you trust, or keep the login on your own server.',
+      'Tables and fields can also be named by ID (tbl_… and fld_…). Use IDs if your app must keep working when someone renames a table.',
+      'Server-side code of Next.js, Nuxt and the like is a backend: see Connect a backend.',
+    ],
+    faq: [
+      {
+        q: 'Does the browser block the requests (CORS)?',
+        a: 'No. The API answers every website, so you can also develop on localhost. The key and the rules decide what is allowed.',
+      },
+      {
+        q: 'Can I use this in React Native or Flutter?',
+        a: 'Yes, with the same requests. Keep the tokens in the phone’s secure storage instead of localStorage.',
+      },
+      {
+        q: 'Where are all the filters, operators and field types?',
+        a: 'In **API reference**, in the menu of the base, with an example of each.',
+      },
+    ],
+    screen: 'reference',
+  },
+  {
+    key: 'backend',
+    title: 'Connect a backend',
+    what: 'For the person who builds your own server, or connects another system such as billing software. A backend uses a **secret key**, which reads and changes every record.',
+    when: [
+      'A program runs without a user, such as a nightly import.',
+      'Something must not happen in the browser, such as a payment or a price calculation.',
+      'You want to add app users or change tables from your own system.',
+    ],
+    table: {
+      head: ['You need', 'Where to find it'],
+      rows: [
+        ['Base URL', 'Base › Overview'],
+        ['Secret key (sk_)', 'Base › API keys. Shown once, when you create it'],
+        ['User management API or Base management API, only if you use them', 'Base › Overview, and the matching permission on the key'],
+      ],
+    },
+    careful: [
+      'Keep the secret key in your server’s environment settings or a secrets manager, not in your code or Git.',
+      'Rules don’t limit a secret key. Check on your server what each person may do before you read or save something for them.',
+      'Requests that add records can be sent again safely with an **Idempotency-Key**. It is remembered for 24 hours.',
+      'A bulk request saves all of its records or none, and takes up to 100. Link fields can only be set when you save one record at a time.',
+    ],
+    faq: [
+      {
+        q: 'Can SereniBase call my server when a record changes?',
+        a: 'Not through this API. Ask for new records from time to time instead, for example those created since your last check: filter[created_at][gte].',
+      },
+      {
+        q: 'Can I generate a client for another language?',
+        a: 'Yes. Download the **OpenAPI spec** on Documentation and use it with a generator for your language. There is a Postman collection too.',
+      },
+    ],
+    screen: 'keys',
+  },
+  {
+    key: 'fix',
+    title: 'Fix a problem',
+    what: 'What the most common errors mean and how to solve them. Each error has a code, which your app builder sees and which is also on Logs & usage.',
+    table: {
+      head: ['Error', 'Number', 'What to do'],
+      rows: [
+        ['unauthorized', '401', 'The API key is missing, revoked, expired or from another base. Check it on API keys'],
+        ['invalid_token', '401', 'The login has expired. The app must renew it, or the user signs in again'],
+        ['invalid_credentials', '401', 'Wrong email or password'],
+        ['forbidden', '403', 'The rules don’t allow it: run Test as user. If the message names app login, turn it on in the workspace’s Developer'],
+        ['app_access_required', '403', 'The user may not use this app. Give access on App users, or change App access'],
+        ['feature_disabled', '403', 'The Storage API, Base management API or User management API is off, or one of the storage switches'],
+        ['signup_disabled', '403', 'Let people sign up is off in Login settings'],
+        ['not_found', '404', 'The table or record was renamed or deleted, the API is off, or the record isn’t the user’s own'],
+        ['no_redirect_address', '409', 'Add a redirect address in Login settings › Redirects & origins'],
+        ['user_exists', '409', 'There is already an account with this email, maybe from another base. Give it a role instead'],
+        ['payload_too_large', '413', 'More than 100 records in one request, or the file is over the largest size'],
+        ['validation_failed', '422', 'A value doesn’t fit its field. The details name the field. For files: the type isn’t allowed, or a virus was found'],
+        ['account_locked', '423', 'Too many wrong passwords. Wait, or send a password reset'],
+        ['rate_limited', '429', 'Too many requests. Wait as long as the answer says in Retry-After'],
+        ['query_timeout', '503', 'A search took over 10 seconds. Ask for fewer records or a narrower filter'],
+        ['unavailable', '503', 'A service is busy or down for a moment. Try again. If it stays, tell your administrator'],
+      ],
+    },
+    settings: [
+      {
+        title: 'Limits',
+        table: {
+          head: ['What', 'Limit'],
+          rows: [
+            ['Requests', '600 a minute for each base, unless your administrator changed it'],
+            ['Sign-ins, sign-ups and email requests', '20 a minute for each base and internet address'],
+            ['Records in one answer', '50, or up to 200 when the app asks for it'],
+            ['Records saved in one request', '100'],
+            ['Conditions in one filter', '50'],
+            ['File size', '10 MB, or up to 32 MB'],
+            ['Time for one search', '10 seconds'],
+          ],
+        },
+      },
+    ],
+    steps: [
+      {
+        title: 'An app user sees no data',
+        items: [
+          'Run **Test as user** with this user and the table.',
+          'If it says **Denied**, set a rule for one of their roles, or give them a role that has one.',
+          'If it says **Allowed** but shows no rows, the rule is probably **Own** and the records have no owner. See Roles & rules.',
+          'If the test is fine, look up the request on **Logs & usage**. A 401 means that the key or the login is the problem, not the rules.',
+        ],
+      },
+      {
+        title: 'An email doesn’t arrive',
+        items: [
+          'Ask them to check their spam folder.',
+          'Open the user on **App users**. It shows if the last email is waiting, was sent or failed.',
+          'Check that the base has a redirect address. Without one, emails with a link aren’t sent.',
+          'Send it again. If it fails, ask the administrator of your SereniBase server to check the email settings.',
+        ],
+      },
+      {
+        title: 'Check before you go live',
+        items: [
+          'Test **Anonymous** with Read and Write on every table with personal data. Each answer should be Denied.',
+          'Make sure that no secret key is in your website or app.',
+          'Add the redirect address of the live app, not of a test version, as the first one. Then try sign-up and password reset with a real email address.',
+          'Turn off **Base management API** and **User management API** if no server uses them.',
+          'Revoke keys that you made for testing.',
+        ],
+      },
+    ],
+    screen: 'logs',
   },
   {
     key: 'words',
@@ -398,10 +807,16 @@ export const GUIDE_TOPICS: GuideTopic[] = [
         ['Anonymous', 'Someone who uses your app without logging in'],
         ['API', 'The way one program asks another for data'],
         ['API key', 'The entry pass that an app or server shows with every request'],
+        ['App access', 'The setting that says which users may use which app'],
+        ['Backend', 'The part of an app that runs on a server, where users can’t see it'],
         ['App login', 'The service that lets people sign up and sign in to your apps'],
         ['Base management API', 'A switch on Overview for programs that create, change and delete tables and fields, not only records'],
         ['Base URL', 'The web address where apps reach this base'],
+        ['Environment setting', 'A value kept on a server outside the code, such as a secret key'],
+        ['Frontend', 'The part of an app that users see, in their browser or on their phone'],
         ['Header', 'A labelled line sent along with a request. The API key travels in one called X-Api-Key'],
+        ['Origin', 'The address of a website without the page, such as https://app.example.com'],
+        ['Owner of a record', 'The app user who created it. Rules with Own use it'],
         ['Public key', 'An API key that others may see. The rules limit what it can do'],
         ['Redirect address', 'The page of your app that a link in an email opens'],
         ['Request', 'One question or instruction from an app, such as “show me the products”'],
@@ -409,7 +824,6 @@ export const GUIDE_TOPICS: GuideTopic[] = [
         ['Revoke', 'Stop a key for good'],
         ['Role', 'A group of users with the same rights'],
         ['Schema', 'The structure of your data: the tables and fields, not the records in them'],
-        ['SDK', 'A ready-made toolkit that helps programmers connect an app'],
         ['Secret key', 'An API key with full access to the data. For your own server only'],
         ['Server', 'A computer you control that runs programs in the background, out of sight of users'],
       ],

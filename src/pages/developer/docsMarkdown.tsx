@@ -9,6 +9,7 @@ import { ENDPOINT_GROUPS, type DocEndpoint, type DocExample } from '../../compon
 import { statusText, toCurl, toFetch, toResponse } from '../../components/platform/docs/apiDocsSnippets';
 import DeveloperGuide from './screens/DeveloperGuide';
 import { formatDate } from './screens/ui';
+import { GUIDE_CODE, fillCode } from './screens/userGuideCode';
 import { GUIDE_TOPICS, type GuideTopic } from './screens/userGuideContent';
 
 // The User guide, the Developer guide and the API reference as one Markdown file. Nothing is written twice:
@@ -101,12 +102,18 @@ const rendered = (page: React.ReactElement, headingLevel: number) =>
 // ---- Topics and endpoints ----
 
 // The only markup of the user guide is **bold**, which Markdown has too
-const topicBlocks = (t: GuideTopic): string[] => [
+const topicBlocks = (t: GuideTopic, baseUrl: string): string[] => [
   t.what,
   ...(t.when ? [heading(4, 'When you need it'), bullets(t.when)] : []),
   ...(t.table ? [tableOf(t.table.head, t.table.rows)] : []),
+  ...(t.settings ?? []).flatMap((s) => [heading(4, s.title), tableOf(s.table.head, s.table.rows)]),
   ...(t.steps ?? []).flatMap((s) => [heading(4, s.title), numbered(s.items)]),
   ...(t.example ? [heading(4, 'Example'), t.example] : []),
+  ...(GUIDE_CODE[t.key] ?? []).flatMap((c) => [
+    heading(4, c.title),
+    ...(c.intro ? [c.intro] : []),
+    ...c.samples.flatMap((s) => [`**${s.label}**`, fence(fillCode(s.text, baseUrl), s.language)]),
+  ]),
   ...(t.careful ? [heading(4, 'Good to know'), bullets(t.careful)] : []),
   ...(t.faq ? [heading(4, 'Common questions'), ...t.faq.flatMap(({ q, a }) => [`**${q}**`, a])] : []),
 ];
@@ -148,7 +155,7 @@ export const docsMarkdown = ({ title, baseUrl }: { title: string; baseUrl: strin
   body.push('What each part of the Developer section does, in plain language.');
   for (const t of GUIDE_TOPICS) {
     entry(3, t.title, `guide-${t.key}`);
-    body.push(...topicBlocks(t));
+    body.push(...topicBlocks(t, baseUrl));
   }
 
   // Without the base's key: the file gets passed around, and keys are revoked

@@ -2,27 +2,44 @@
 // SPDX-License-Identifier: MIT
 // Websites: https://www.aptlogica.com | https://www.serenibase.com
 // Support: support@aptlogica.com | support@serenibase.com
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { AlertTriangle, ArrowRight, Lightbulb } from 'lucide-react';
 import type { DeveloperScreen } from '../../../types/developer';
-import { Button, Card } from './ui';
+import { Code } from './DeveloperGuide';
+import { Button, Card, Tabs } from './ui';
+import { GUIDE_CODE, fillCode, type GuideCode } from './userGuideCode';
 import { GUIDE_TOPICS, type GuideTable, type GuideTopic } from './userGuideContent';
 
-// Developer › Documentation › User guide: each Developer feature in plain language (userGuideContent.ts)
-const UserGuide: React.FC<{ appLoginOn: boolean; onOpen: (screen: DeveloperScreen) => void }> = ({ appLoginOn, onOpen }) => {
+interface Props {
+  appLoginOn: boolean;
+  /** Address and public key of the base, for the code samples; left out in the workspace's guide */
+  base?: string;
+  publicKey?: string;
+  onOpen: (screen: DeveloperScreen) => void;
+}
+
+// Developer › Documentation › User guide: each Developer feature in plain language (userGuideContent.ts), and how
+// to use it from code (userGuideCode.ts)
+const UserGuide: React.FC<Props> = ({ appLoginOn, base, publicKey, onOpen }) => {
   const [index, setIndex] = useState(0);
   const topic = GUIDE_TOPICS[index];
   const next = GUIDE_TOPICS[index + 1];
+  const top = useRef<HTMLDivElement>(null);
+  // Topics are long: a new one starts at its beginning
+  const show = (i: number) => {
+    setIndex(i);
+    top.current?.scrollIntoView?.({ block: 'start' });
+  };
 
   return (
-    <div className="flex flex-col md:flex-row items-start gap-6">
+    <div ref={top} className="flex flex-col md:flex-row items-start gap-6">
       <nav aria-label="User guide topics" className="w-full md:w-48 shrink-0 md:sticky md:top-4 flex flex-wrap md:flex-col md:flex-nowrap gap-0.5">
         {GUIDE_TOPICS.map((t, i) => (
           <button
             key={t.key}
             type="button"
             aria-current={i === index ? 'true' : undefined}
-            onClick={() => setIndex(i)}
+            onClick={() => show(i)}
             className={`px-3 py-2 rounded-xl text-sm text-left transition-colors ${
               i === index ? 'bg-green-50 font-medium text-green-700' : 'text-gray-700 hover:bg-gray-100'
             }`}
@@ -32,9 +49,9 @@ const UserGuide: React.FC<{ appLoginOn: boolean; onOpen: (screen: DeveloperScree
         ))}
       </nav>
       <div className="flex-1 min-w-0 w-full flex flex-col gap-4">
-        <Topic topic={topic} locked={!!topic.needsAppLogin && !appLoginOn} onOpen={onOpen} />
+        <Topic key={topic.key} topic={topic} locked={!!topic.needsAppLogin && !appLoginOn} base={base} publicKey={publicKey} onOpen={onOpen} />
         {next && (
-          <Button variant="ghost" className="self-end" onClick={() => setIndex(index + 1)}>
+          <Button variant="ghost" className="self-end" onClick={() => show(index + 1)}>
             Next: {next.title} <ArrowRight className="w-4 h-4" />
           </Button>
         )}
@@ -43,7 +60,7 @@ const UserGuide: React.FC<{ appLoginOn: boolean; onOpen: (screen: DeveloperScree
   );
 };
 
-const Topic: React.FC<{ topic: GuideTopic; locked: boolean; onOpen: (screen: DeveloperScreen) => void }> = ({ topic, locked, onOpen }) => {
+const Topic: React.FC<Omit<Props, 'appLoginOn'> & { topic: GuideTopic; locked: boolean }> = ({ topic, locked, base, publicKey, onOpen }) => {
   const { screen } = topic;
   return (
     <Card
@@ -67,6 +84,11 @@ const Topic: React.FC<{ topic: GuideTopic; locked: boolean; onOpen: (screen: Dev
           </Part>
         )}
         {topic.table && <PlainTable table={topic.table} />}
+        {topic.settings?.map((s) => (
+          <Part key={s.title} title={s.title}>
+            <PlainTable table={s.table} />
+          </Part>
+        ))}
         {topic.steps?.map((s) => (
           <Part key={s.title} title={s.title}>
             <ol className="list-decimal pl-5 flex flex-col gap-1.5">
@@ -88,6 +110,9 @@ const Topic: React.FC<{ topic: GuideTopic; locked: boolean; onOpen: (screen: Dev
             </Part>
           </div>
         )}
+        {GUIDE_CODE[topic.key]?.map((c) => (
+          <CodeSamples key={c.title} code={c} base={base} publicKey={publicKey} />
+        ))}
         {topic.careful && (
           <div className="flex gap-3 rounded-xl bg-amber-50 px-4 py-3">
             <AlertTriangle className="w-4 h-4 mt-1 shrink-0 text-amber-600" />
@@ -115,8 +140,25 @@ const Topic: React.FC<{ topic: GuideTopic; locked: boolean; onOpen: (screen: Dev
   );
 };
 
+/** One task in code, with a tab for each place or language it can run in */
+const CodeSamples: React.FC<{ code: GuideCode; base?: string; publicKey?: string }> = ({ code, base, publicKey }) => {
+  const [label, setLabel] = useState(code.samples[0].label);
+  const sample = code.samples.find((s) => s.label === label) ?? code.samples[0];
+  return (
+    <Part title={code.title}>
+      {code.intro && (
+        <p>
+          <Rich text={code.intro} />
+        </p>
+      )}
+      <Tabs tabs={code.samples.map((s) => ({ key: s.label, label: s.label }))} value={sample.label} onChange={setLabel} />
+      <Code>{fillCode(sample.text, base, publicKey)}</Code>
+    </Part>
+  );
+};
+
 const Part: React.FC<{ title: string; children: React.ReactNode }> = ({ title, children }) => (
-  <div className="flex flex-col gap-2">
+  <div className="flex min-w-0 flex-col gap-2">
     <h3 className="font-semibold text-primary">{title}</h3>
     {children}
   </div>

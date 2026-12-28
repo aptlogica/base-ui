@@ -4,10 +4,9 @@
 // Support: support@aptlogica.com | support@serenibase.com
 import React from 'react';
 import { KeyRound } from 'lucide-react';
-import { API_BASE_URL } from '../docsUrls';
 import { Button, Card, CopyButton, Note, tableClass } from './ui';
 
-const Code: React.FC<{ children: string }> = ({ children }) => (
+export const Code: React.FC<{ children: string }> = ({ children }) => (
   <div className="relative">
     <pre className="overflow-x-auto rounded-xl bg-[#181D27] px-5 py-4 pr-12 text-xs leading-[1.8] text-[#EDEDED]">
       <code>{children}</code>
@@ -68,12 +67,9 @@ curl -X POST "${base}/auth/logout" -H "X-Api-Key: ${key}" \\
             Manage keys
           </Button>
         </div>
-        <Code>{`npm install @serenibase/sdk
-
-import { createClient } from '@serenibase/sdk'
-
-const sb = createClient({ url: '${API_BASE_URL}', baseId: '${base.split('/').pop()}', key: '${key}' })
-await sb.auth.signIn({ email, password })   // optional: act as an app user`}</Code>
+        <p>
+          Ready-made helper files for a website, React, Node.js and Python are in the User guide, under <b>Connect a frontend</b> and <b>Connect a backend</b>.
+        </p>
       </Section>
 
       <Section title="2. Find your tables and fields">
