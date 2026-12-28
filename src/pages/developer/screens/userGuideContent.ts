@@ -753,7 +753,9 @@ export const GUIDE_TOPICS: GuideTopic[] = [
         table: {
           head: ['What', 'Limit'],
           rows: [
-            ['Requests', '600 a minute for each base, unless your administrator changed it'],
+            ['Requests from a visitor who isn’t logged in', '60 a minute for each internet address, unless your administrator changed it'],
+            ['Requests from a logged-in user', '120 a minute, unless your administrator changed it'],
+            ['Requests with a secret key', '600 a minute for each key, unless your administrator changed it'],
             ['Sign-ins, sign-ups and email requests', '20 a minute for each base and internet address'],
             ['Records in one answer', '50, or up to 200 when the app asks for it'],
             ['Records saved in one request', '100'],

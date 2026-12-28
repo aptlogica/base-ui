@@ -303,7 +303,8 @@ const ApiDocsGuidePage: React.FC<Readonly<ApiDocsGuidePageProps>> = ({ id, baseU
       return (
         <>
           <Bullets>
-            <Bullet>600 requests per minute per base by default (the server's PUBLIC_API_RATE_LIMIT_PER_MINUTE). Over that you get 429; wait for the seconds in Retry-After.</Bullet>
+            <Bullet>Requests per minute by default: 60 for a visitor who isn&apos;t signed in (per IP address), 120 for a signed-in app user, 600 for a secret key. X-RateLimit-Remaining says how many are left. Over that you get 429; wait for the seconds in Retry-After.</Bullet>
+            <Bullet>All callers of a base together: 3000 requests per minute by default.</Bullet>
             <Bullet>App login: 20 sign-ups, log-ins and email requests per minute for one client address.</Bullet>
             <Bullet>100 records per create, update or delete request.</Bullet>
             <Bullet>200 records per page; 50 when limit is not given.</Bullet>

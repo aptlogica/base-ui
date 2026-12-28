@@ -1674,6 +1674,6 @@ export const RATE_LIMIT_EXAMPLE: DocExample = {
   method: 'GET',
   path: RECORDS,
   status: 429,
-  responseHeaders: { 'Retry-After': '12' },
-  response: fail('rate_limited', 'Too many requests: this base allows 600 per minute. Try again after the time in Retry-After.'),
+  responseHeaders: { 'Retry-After': '12', 'X-RateLimit-Limit': '120', 'X-RateLimit-Remaining': '0' },
+  response: fail('rate_limited', 'Too many requests: one user may send 120 per minute. Try again after the time in Retry-After.'),
 };

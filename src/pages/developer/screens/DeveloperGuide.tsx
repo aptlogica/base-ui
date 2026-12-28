@@ -33,7 +33,7 @@ const ERRORS: [string, number, string][] = [
   ['conflict', 409, 'Idempotency key reused with another body, or still running'],
   ['payload_too_large', 413, 'More than 100 records in one request'],
   ['validation_failed', 422, 'Wrong type, unknown field, duplicate key, failed check'],
-  ['rate_limited', 429, 'More than 600 requests a minute; wait Retry-After seconds'],
+  ['rate_limited', 429, 'Over the limit per minute of this visitor, user or key; wait Retry-After seconds'],
   ['internal_error', 500, 'Server error; quote meta.request_id'],
   ['query_timeout', 503, 'A read ran over 10 seconds; narrow it'],
 ];
