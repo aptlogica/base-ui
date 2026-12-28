@@ -146,4 +146,14 @@ describe('lookupRenderers', () => {
     expect(queries.getByTitle('b')).toHaveClass('bg-green-100');
     expect(renderMultiSelectPill({ value: '  ', sourceColumn, index: 0 })).toBeNull();
   });
+
+  it('shows every multiselect option without a +N badge when showAll is set', () => {
+    const { container } = renderNode(
+      renderMultiSelectPill({ value: ['a', 'b', 'c', 'd'], sourceColumn: {}, index: 0, showAll: true })
+    );
+
+    const queries = within(container);
+    ['a', 'b', 'c', 'd'].forEach((option) => expect(queries.getByText(option)).toBeInTheDocument());
+    expect(queries.queryByText(/^\+/)).not.toBeInTheDocument();
+  });
 });

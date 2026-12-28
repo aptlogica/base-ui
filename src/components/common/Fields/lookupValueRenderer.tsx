@@ -22,13 +22,15 @@ import {
   renderMultiSelectPill,
   renderSingleSelectPill,
   renderTextPill,
+  type MultiSelectRenderOptions,
 } from './lookupRenderers';
 import { getFieldTypeFromSource } from './lookupUtils';
 
 export const renderLookupValue = (
   value: any,
   sourceColumn: any,
-  index: number
+  index: number,
+  multiSelectOptions: MultiSelectRenderOptions = {}
 ): React.ReactNode | null => {
   if (value === null || value === undefined) return null;
 
@@ -71,7 +73,7 @@ export const renderLookupValue = (
     case 'json':
       return renderJSONPill(renderProps);
     case 'multiSelect':
-      return renderMultiSelectPill(renderProps);
+      return renderMultiSelectPill({ ...renderProps, ...multiSelectOptions });
     case 'select':
       return renderSingleSelectPill(renderProps);
     default:
