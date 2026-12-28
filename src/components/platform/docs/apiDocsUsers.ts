@@ -37,7 +37,7 @@ const LIST: DocEndpoint = {
   summary: 'Returns the app users who have a role on this base.',
   params: [
     { name: 'search', in: 'query', description: 'Part of the email or name.' },
-    { name: 'status', in: 'query', description: 'active, unverified, pending or blocked.' },
+    { name: 'status', in: 'query', description: 'active, pending or blocked. Whether the email is confirmed is email_verified.' },
     { name: 'limit', in: 'query', description: 'Users to read per page, 1 to 100. Default 50.' },
     { name: 'cursor', in: 'query', description: 'meta.next_cursor of the previous page.' },
   ],
@@ -71,7 +71,7 @@ const CREATE: DocEndpoint = {
   notes: [
     NEEDS,
     'Sign up takes no role, because anyone can call it with the public key. Use this call from your server instead.',
-    'With a password the email counts as verified, so check it yourself first.',
+    'With a password the email counts as verified, so check it yourself first. To change that, turn off Mark added users as verified in Developer > Login settings.',
     '409 user_exists can also mean the account was made on another base of the workspace. Give that user a role with Set an app user\'s roles.',
   ],
   examples: [

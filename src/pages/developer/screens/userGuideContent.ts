@@ -257,7 +257,6 @@ export const GUIDE_TOPICS: GuideTopic[] = [
       head: ['Status', 'Meaning'],
       rows: [
         ['Active', 'Can sign in'],
-        ['Email not verified', 'Can sign in, but has not confirmed their email address'],
         ['Pending', 'Invited or just signed up. Can’t sign in until they confirm'],
         ['Blocked', 'Can’t sign in'],
       ],
@@ -289,6 +288,10 @@ export const GUIDE_TOPICS: GuideTopic[] = [
       'If you are not sure, block a user instead of deleting them. You can unblock them later.',
     ],
     faq: [
+      {
+        q: 'What does the “Email verified” column mean?',
+        a: 'Whether the email address is confirmed. It doesn’t stop anyone: an **Active** user can sign in either way. Users you add with a password count as verified, unless you turn off **Mark added users as verified** in Login settings › Emails.',
+      },
       {
         q: 'Can my own server add users and give them a role?',
         a: 'Yes. Turn on **User management API** on Overview, then create a secret key with **Can manage app users**. Your server can then add users with a role, list them, change their roles and block them. The person who builds your app finds the details in API reference.',

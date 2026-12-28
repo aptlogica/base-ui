@@ -154,6 +154,8 @@ export interface WorkspaceLoginSettings {
   sender_name: string;
   /** Opening the invite link also confirms the email address */
   verify_invited_users: boolean;
+  /** The email of a user added with a password counts as confirmed */
+  verify_added_users: boolean;
   /** How long links in emails work: 1-30 days, 1-30 days and 1-72 hours */
   invite_link_days: number;
   verify_link_days: number;
@@ -282,7 +284,7 @@ export interface RuleChange {
 // ---- Screen 5: App users ----
 
 /** pending: invited, or signed up and not verified yet; AppUser.pending_reason tells which */
-export type AppUserStatus = 'active' | 'unverified' | 'pending' | 'blocked';
+export type AppUserStatus = 'active' | 'pending' | 'blocked';
 
 export interface AppUser {
   id: string;

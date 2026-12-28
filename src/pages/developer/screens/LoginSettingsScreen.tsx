@@ -109,6 +109,7 @@ const LoginSettingsScreen: React.FC<{ baseId: string; workspaceId: string; statu
       'require_email_verification',
       'sender_name',
       'verify_invited_users',
+      'verify_added_users',
       'invite_link_days',
       'verify_link_days',
       'reset_link_hours',
@@ -458,9 +459,12 @@ const EmailsTab: React.FC<{
         </SettingRow>
       </Card>
       <Columns>
-        <Card title="Invites">
-          <SettingRow bare label="Mark invited users as verified" hint="They opened the link in the email, so the address is theirs. Off: they stay “Email not verified” after setting a password.">
+        <Card rows title="Email verification">
+          <SettingRow label="Mark invited users as verified" hint="They opened the link in the email, so the address is theirs. Off: their email stays not verified after setting a password.">
             <Toggle label="Mark invited users as verified" checked={ws.verify_invited_users} onChange={(v) => set('verify_invited_users', v)} />
+          </SettingRow>
+          <SettingRow label="Mark added users as verified" hint="For users added with a password, here or by your server. Off: their email stays not verified until they open a verification email. They can sign in either way.">
+            <Toggle label="Mark added users as verified" checked={ws.verify_added_users} onChange={(v) => set('verify_added_users', v)} />
           </SettingRow>
         </Card>
         <Card rows title="Link lifetimes">

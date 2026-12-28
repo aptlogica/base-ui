@@ -56,10 +56,12 @@ const PAGE_SIZE = 20;
 
 const STATUS: Record<AppUserStatus, { label: string; tone: Tone; hint: string }> = {
   active: { label: 'Active', tone: 'green', hint: 'Can sign in.' },
-  unverified: { label: 'Email not verified', tone: 'amber', hint: 'Can sign in; the email address is not confirmed yet.' },
   pending: { label: 'Pending', tone: 'blue', hint: 'Invited, or signed up and not verified yet. Can’t sign in until they confirm.' },
   blocked: { label: 'Blocked', tone: 'red', hint: 'Can’t sign in. Sessions were ended when blocked.' },
 };
+
+const EmailVerified: React.FC<{ user: Pick<AppUser, 'email_verified'> }> = ({ user }) =>
+  user.email_verified ? <Badge tone="green">Verified</Badge> : <Badge tone="amber">Not verified</Badge>;
 
 const statusHint = (u: Pick<AppUser, 'status' | 'pending_reason'>) => {
   if (u.status === 'pending' && u.pending_reason === 'invite') return 'Invited. Can’t sign in until they open the invite and set a password.';
@@ -165,6 +167,7 @@ const UsersScreen: React.FC<{ baseId: string; workspaceId: string; status?: AppA
               <tr>
                 <th>User</th>
                 <th>Status</th>
+                <th>Email verified</th>
                 <th>{workspaceMode ? 'Roles' : `Roles on ${baseTitle}`}</th>
                 <th>Joined</th>
               </tr>
@@ -183,6 +186,9 @@ const UsersScreen: React.FC<{ baseId: string; workspaceId: string; status?: AppA
                   </td>
                   <td>
                     <Badge tone={STATUS[u.status]?.tone}>{STATUS[u.status]?.label ?? u.status}</Badge>
+                  </td>
+                  <td>
+                    <EmailVerified user={u} />
                   </td>
                   <td>
                     <div className="flex flex-wrap gap-1.5">
@@ -255,14 +261,13 @@ const EMAIL_NAME: Record<AppUserEmail['kind'], string> = {
 
 /** The action that sends this email again, when it still makes sense for the user */
 const resendAction = (u: AppUserDetail): AppUserAction | undefined => {
-  const canSignIn = u.status === 'active' || u.status === 'unverified';
   switch (u.last_email?.kind) {
     case 'invite':
       return u.status === 'pending' ? 'resend-invite' : undefined;
     case 'verify_email':
-      return u.status === 'pending' || u.status === 'unverified' ? 'resend-verification' : undefined;
+      return u.status === 'pending' || (u.status === 'active' && !u.email_verified) ? 'resend-verification' : undefined;
     case 'reset_password':
-      return canSignIn ? 'password-reset' : undefined;
+      return u.status === 'active' ? 'password-reset' : undefined;
     default:
       return undefined;
   }
@@ -353,6 +358,8 @@ const UserPanel: React.FC<{ baseId: string; workspaceId: string; userId: string;
                   <div className="text-sm text-primary break-all">{user.email}</div>
                   <div className="mt-1.5 flex items-center gap-2">
                     <Badge tone={STATUS[user.status]?.tone}>{STATUS[user.status]?.label ?? user.status}</Badge>
+                    <span className="text-xs text-secondary">Email</span>
+                    <EmailVerified user={user} />
                     <span className="text-xs text-secondary">Joined {formatDate(user.created_at)}</span>
                   </div>
                   <p className="mt-1.5 text-xs text-secondary">{statusHint(user)}</p>
@@ -505,12 +512,12 @@ const UserPanel: React.FC<{ baseId: string; workspaceId: string; userId: string;
                       </Button>
                     </>
                   )}
-                  {user.status === 'unverified' && (
+                  {user.status === 'active' && !user.email_verified && (
                     <Button icon={<Mail className="w-4 h-4" />} busy={m.action.isPending} onClick={() => run('resend-verification')}>
                       Send verification again
                     </Button>
                   )}
-                  {(user.status === 'active' || user.status === 'unverified') && (
+                  {user.status === 'active' && (
                     <Button busy={m.action.isPending} onClick={() => run('password-reset')}>
                       Send password reset
                     </Button>
@@ -723,7 +730,7 @@ const AddUserModal: React.FC<{ baseId: string; workspaceId: string; baseTitle: s
           {(
             [
               [true, 'Invite by email', 'They choose their own password from the email.'],
-              [false, 'Set a password', 'You give them the password: the welcome email doesn’t contain it. Their email is marked verified.'],
+              [false, 'Set a password', `You give them the password: the welcome email doesn’t contain it.${ws?.verify_added_users ? ' Their email is marked verified.' : ''}`],
             ] as const
           ).map(([value, label, hint]) => (
             <ChoiceCard key={label} name="mode" label={label} hint={hint} checked={invite === value} onSelect={() => setInvite(value)} />

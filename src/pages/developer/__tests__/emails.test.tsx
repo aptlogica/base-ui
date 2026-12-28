@@ -16,6 +16,7 @@ const settings: LoginSettings = {
     require_email_verification: true,
     sender_name: '',
     verify_invited_users: true,
+    verify_added_users: true,
     invite_link_days: 7,
     verify_link_days: 7,
     reset_link_hours: 1,
@@ -95,6 +96,18 @@ describe('App users: emails', () => {
     expect(button('Send again')).toBeNull();
   });
 
+  it.each([
+    ['active', false, true],
+    ['active', true, false],
+    ['blocked', false, false],
+  ] as const)('shows the email state apart from the status (%s, verified: %s)', (status, email_verified, resend) => {
+    openUser({ status, email_verified });
+    expect(screen.getByRole('columnheader', { name: 'Email verified' })).toBeInTheDocument();
+    // In the table and in the panel
+    expect(screen.getAllByText(email_verified ? 'Verified' : 'Not verified')).toHaveLength(2);
+    expect(!!button('Send verification again')).toBe(resend);
+  });
+
   it('shows a queued email', () => {
     openUser({ last_email: { kind: 'invite', status: 'queued', at: new Date().toISOString() } });
     expect(screen.getByText('Invite is waiting to be sent')).toBeInTheDocument();
@@ -133,12 +146,13 @@ describe('Login settings: emails', () => {
     fireEvent.click(screen.getByText('Emails'));
     fireEvent.change(screen.getByLabelText('Reset link hours'), { target: { value: '100' } });
     fireEvent.click(screen.getByLabelText('Mark invited users as verified'));
+    fireEvent.click(screen.getByLabelText('Mark added users as verified'));
 
     fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
     expect(screen.getByTitle('Email preview')).toHaveAttribute('srcdoc', '# works for 3 days');
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
 
     fireEvent.click(screen.getByRole('button', { name: /save/i }));
-    expect(save.mock.calls[0][0]).toEqual({ workspace: { verify_invited_users: false, reset_link_hours: 72 }, base: undefined });
+    expect(save.mock.calls[0][0]).toEqual({ workspace: { verify_invited_users: false, verify_added_users: false, reset_link_hours: 72 }, base: undefined });
   });
 });

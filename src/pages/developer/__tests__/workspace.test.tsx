@@ -74,6 +74,7 @@ const baseWs = (): WorkspaceLoginSettings => ({
   require_email_verification: true,
   sender_name: '',
   verify_invited_users: true,
+  verify_added_users: true,
   invite_link_days: 7,
   verify_link_days: 7,
   reset_link_hours: 1,
