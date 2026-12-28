@@ -9,9 +9,23 @@ import { useWorkspaceAccess } from '../../../hooks/useWorkspaceAccess';
 vi.mock('../../../service/clientService', () => ({ updateClientWorkspaceAndBase: vi.fn() }));
 vi.mock('../../../hooks/useApi', () => ({ useWorkspaces: () => ({ isLoading: false }) }));
 vi.mock('../../../hooks/useWorkspaceAccess', () => ({ useWorkspaceAccess: vi.fn() }));
+const { appAuthStatus, baseApi } = vi.hoisted(() => ({
+  appAuthStatus: vi.fn(),
+  baseApi: { enabled: true },
+}));
 vi.mock('../../../hooks/useDeveloper', () => ({
-  useAppAuthStatus: () => ({
-    data: { state: 'on', base_title: 'Sales', workspace_title: 'Acme', api: { enabled: true } },
+  useAppAuthStatus: (baseId?: string) => {
+    appAuthStatus(baseId);
+    return {
+      data: baseId && { state: 'on', base_title: 'Sales', workspace_title: 'Acme', api: { enabled: true } },
+      error: null,
+      isLoading: false,
+    };
+  },
+}));
+vi.mock('../../../components/platform/useBaseApi', () => ({
+  useBaseApi: (baseId?: string) => ({
+    data: baseId && { base_id: baseId, enabled: baseApi.enabled, base_path: '/api/v1/bs_1' },
     error: null,
     isLoading: false,
   }),
@@ -19,7 +33,7 @@ vi.mock('../../../hooks/useDeveloper', () => ({
 vi.mock('../../../service/developerService', () => ({ DeveloperApiError: class extends Error {} }));
 vi.mock('../screens/OverviewScreen', () => ({ default: () => <div>overview screen</div> }));
 vi.mock('../screens/KeysScreen', () => ({ default: () => <div role="dialog">keys dialog</div> }));
-vi.mock('../screens/LogsScreen', () => ({ default: () => <input aria-label="field" /> }));
+vi.mock('../screens/LogsScreen', () => ({ default: ({ viewOnly }: { viewOnly?: boolean }) => <input aria-label={viewOnly ? 'view-only field' : 'field'} /> }));
 vi.mock('../screens/StorageScreen', () => ({ default: () => null }));
 vi.mock('../screens/DocumentationScreen', () => ({ default: () => null }));
 vi.mock('../../../components/platform/docs/ApiDocsView', () => ({ default: () => null }));
@@ -144,6 +158,40 @@ describe('Developer popup', () => {
   ])('sends the base’s old %s screen to the workspace', (from, to) => {
     renderAt(`${DEV}/${from}`);
     expect(screen.getByText(`workspace developer ${to}`)).toBeInTheDocument();
+  });
+
+  describe('for a workspace maintainer', () => {
+    beforeEach(() => {
+      appAuthStatus.mockClear();
+      baseApi.enabled = true;
+      vi.mocked(useWorkspaceAccess).mockReturnValue({ isAdmin: false, isFullAccess: true } as ReturnType<typeof useWorkspaceAccess>);
+    });
+
+    it('shows the API status and the logs only, without asking for the owners’ status', () => {
+      renderAt(DEV);
+      expect(screen.getByRole('heading', { name: 'API status' })).toBeInTheDocument();
+      expect(screen.getByText('/api/v1/bs_1')).toBeInTheDocument();
+      expect(screen.getByText('View only')).toBeInTheDocument();
+      for (const name of ['API keys', 'Documentation', 'API reference', 'Storage API', 'Workspace settings']) {
+        expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
+      }
+      fireEvent.click(screen.getByRole('button', { name: 'Logs & usage' }));
+      expect(screen.getByLabelText('view-only field')).toBeInTheDocument();
+      expect(appAuthStatus.mock.calls.every(([id]) => id === undefined)).toBe(true);
+    });
+
+    it.each(['keys', 'storage'])('shows the API status for a link to %s', (to) => {
+      renderAt(`${DEV}/${to}`);
+      expect(screen.getByRole('heading', { name: 'API status' })).toBeInTheDocument();
+      expect(screen.queryByText('keys dialog')).not.toBeInTheDocument();
+    });
+
+    it('locks the logs while the API is off', () => {
+      baseApi.enabled = false;
+      renderAt(`${DEV}/logs`);
+      expect(screen.getByRole('heading', { name: 'API status' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Logs & usage' })).toBeDisabled();
+    });
   });
 
   it('tells people who are not owners, with a way to close', () => {

@@ -404,7 +404,7 @@ const AppRoutes = () => {
           <Route path="*" element={<NotFoundPage />} />
         </Route>
       </Routes>
-      {/* Developer section of a base (API, app login, access rules): a popup over the page it was opened from, owners and co-owners only */}
+      {/* Developer section of a base (API, app login, access rules): a popup over the page it was opened from, for owners and co-owners; maintainers get a view-only version */}
       {developer.isOpen && (
         <Routes>
           <Route path={DEVELOPER_ROUTE} element={<PrivateRoute><DeveloperPage onClose={developer.close} /></PrivateRoute>} />

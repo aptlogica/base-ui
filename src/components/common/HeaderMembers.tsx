@@ -18,7 +18,7 @@ const HeaderMembers: React.FC = () => {
   const { selectedBaseId, selectedWorkspaceId } = useNavigationStore();
   const navigate = useNavigate();
   const baseMembersQuery = useBaseMembers(selectedBaseId || '');
-  const { canAssignUsers, isWorkspaceReadOnly, isAdmin } = useWorkspaceAccess(selectedWorkspaceId || '');
+  const { canAssignUsers, isWorkspaceReadOnly, isAdmin, isFullAccess } = useWorkspaceAccess(selectedWorkspaceId || '');
   const { isBaseReadOnly, canManageBaseMembers } = useBaseAccess(selectedBaseId || undefined);
 
   // Route-based visibility check
@@ -59,8 +59,9 @@ const HeaderMembers: React.FC = () => {
   return (
     <>
       <div className="flex items-center gap-3">
-        {/* Developer section (API, app login, access rules, logs, docs): owners and co-owners, as in the base menu */}
-        {isAdmin && selectedWorkspaceId && (
+        {/* Developer section (API, app login, access rules, logs, docs): owners and co-owners, and
+            workspace maintainers view-only, as in the base menu */}
+        {(isAdmin || isFullAccess) && selectedWorkspaceId && (
           <button
             type="button"
             title="Developer"

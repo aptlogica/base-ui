@@ -6,8 +6,8 @@ This is the UI code flow for screen 1 of the Developer section. For the backend 
 
 | From | How |
 |---|---|
-| Base header `</>` button (`HeaderMembers`) | Owners and co-owners; opens the Developer popup. It replaces the former Base API popup, see [11-base-api-reference-requests.md](11-base-api-reference-requests.md) |
-| Base menu (⋮) on the home page and in the breadcrumb | "Developer" item. `BaseMenuWrapper` shows it when `useWorkspaceAccess(base.workspace_id).isAdmin` is true (owner or co-owner) and navigates to `/workspace/:ws/base/:base/developer` |
+| Base header `</>` button (`HeaderMembers`) | Owners and co-owners, and workspace maintainers (view only); opens the Developer popup. It replaces the former Base API popup, see [11-base-api-reference-requests.md](11-base-api-reference-requests.md) |
+| Base menu (⋮) on the home page and in the breadcrumb | "Developer" item. `BaseMenuWrapper` shows it when `useWorkspaceAccess(base.workspace_id)` gives `isAdmin` (owner or co-owner) or `isFullAccess` (maintainer) and navigates to `/workspace/:ws/base/:base/developer` |
 | URL | `/workspace/:workspaceId/base/:baseId/developer/:screen?`. `screen` is one of `overview`, `keys`, `docs`, `reference`, `login`, `rules`, `users`, `test`, `logs`, `requests`, `storage`; anything else shows `overview`. On a direct link or a reload, the workspace's home page is behind the popup |
 
 ## Files
@@ -32,7 +32,9 @@ DeveloperPage
 ├─ effect: updateClientWorkspaceAndBase(ws, base) and the navigation store
 │  (kept on this base while open; the page behind gets its own selection back on close)
 ├─ access: useWorkspaces() loaded and useWorkspaceAccess(ws).isAdmin
-│     not owner or co-owner, or the server answers 403 → "Only owners and co-owners"
+│     maintainer (isFullAccess) → view only: useBaseApi(baseId) → GET /api/v1/base/{id}/api, and a menu of
+│     API status (ApiStatusScreen), Logs & usage and Request log
+│     anyone else, or the server answers 403 → "Only owners and co-owners"
 ├─ useAppAuthStatus(baseId) → GET /api/v1/base/{id}/app-auth → AppAuthStatus
 ├─ header: Developer and the base name, API on|off pills, close (X or Escape)
 ├─ menu: Overview is always enabled; the other items are disabled (lock icon) until state = on

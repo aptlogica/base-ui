@@ -16,7 +16,7 @@ interface BaseMenuProps {
   onAddMembers: (base: Base) => void;
   onDelete: (base: Base) => void;
   onExport?: (base: Base, format: BaseExportFormat) => void;
-  /** Opens the base's Developer section; shown only with canOpenDeveloper (owners and co-owners) */
+  /** Opens the base's Developer section; shown only with canOpenDeveloper (owners, co-owners and maintainers) */
   onOpenDeveloper?: (base: Base) => void;
   canOpenDeveloper?: boolean;
   canExport?: boolean;

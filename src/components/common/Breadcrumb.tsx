@@ -54,7 +54,7 @@ const BaseMenuWrapper: React.FC<{
   onDeveloperOpened: () => void;
 }> = ({ base, onEdit, onAddMembers, onDelete, onDeveloperOpened }) => {
   const { exportBase, exportProgressModal } = useBaseExport();
-  const { canUpdateBase: canUpdateBaseFromWorkspace, canDeleteBase: canDeleteBaseFromWorkspace, canAssignUsers, isAdmin } = useWorkspaceAccess(base.workspace_id);
+  const { canUpdateBase: canUpdateBaseFromWorkspace, canDeleteBase: canDeleteBaseFromWorkspace, canAssignUsers, isAdmin, isFullAccess } = useWorkspaceAccess(base.workspace_id);
   const navigate = useNavigate();
   const { canUpdateBase: canUpdateBaseFromBase, canDeleteBase: canDeleteBaseFromBase, canManageBaseMembers, baseAccess } = useBaseAccess(base.id);
 
@@ -62,8 +62,8 @@ const BaseMenuWrapper: React.FC<{
   const canEdit = canUpdateBaseFromWorkspace() || canUpdateBaseFromBase() || baseAccess === 'base-member';
   const canDelete = canDeleteBaseFromWorkspace() || canDeleteBaseFromBase();
   const canAddMembers = canAssignUsers() || canManageBaseMembers();
-  // Developer section (API, app login, access rules): owners and co-owners of the workspace
-  const canOpenDeveloper = isAdmin;
+  // Developer section (API, app login, access rules): owners and co-owners of the workspace; maintainers view-only
+  const canOpenDeveloper = isAdmin || isFullAccess;
   // It is a popup over this page, so the dropdown has to be closed
   const openDeveloper = (b: Base) => {
     onDeveloperOpened();

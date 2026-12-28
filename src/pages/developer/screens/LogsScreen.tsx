@@ -4,8 +4,9 @@
 // Support: support@aptlogica.com | support@serenibase.com
 import React, { useMemo, useState } from 'react';
 import { Activity, ChevronDown, ChevronRight, RefreshCw, Search } from 'lucide-react';
+import { useBaseTables } from '../../../hooks/useApi';
 import { useApiLogs, useApiUsage, useAppRules } from '../../../hooks/useDeveloper';
-import type { ApiLogEntry, ApiLogFilter, AppAuthStatus } from '../../../types/developer';
+import type { ApiLogEntry, ApiLogFilter, TableRef } from '../../../types/developer';
 import {
   Badge,
   Button,
@@ -36,7 +37,7 @@ type Outcome = '' | 'errors' | '403' | '5xx';
 const statusTone = (s?: number): Tone => (!s ? 'gray' : s >= 500 ? 'red' : s >= 400 ? 'amber' : 'green');
 
 // Developer › Logs & usage: requests to this base's public API, from the log service
-const LogsScreen: React.FC<{ baseId: string; status: AppAuthStatus }> = ({ baseId, status }) => {
+const LogsScreen: React.FC<{ baseId: string; basePath?: string; viewOnly?: boolean }> = ({ baseId, basePath, viewOnly = false }) => {
   const [range, setRange] = useState<RangeKey>('24h');
   const [outcome, setOutcome] = useState<Outcome>('');
   const [method, setMethod] = useState('');
@@ -46,7 +47,10 @@ const LogsScreen: React.FC<{ baseId: string; status: AppAuthStatus }> = ({ baseI
   const [open, setOpen] = useState<string | null>(null);
   // The window is fixed when the filters change, so "Load more" pages stay in the same window
   const [now, setNow] = useState(() => Date.now());
-  const { data: rules } = useAppRules(baseId);
+  // The access rules are for owners and co-owners; a maintainer's table filter lists the base's tables instead
+  const { data: rules } = useAppRules(viewOnly ? '' : baseId);
+  const { data: baseTables } = useBaseTables(viewOnly ? baseId : '') as { data?: { data?: TableRef[] } };
+  const tables: TableRef[] = (viewOnly ? baseTables?.data : rules?.tables) ?? [];
 
   const filter = useMemo((): ApiLogFilter => {
     const ms = RANGES.find((r) => r.key === range)!.ms;
@@ -68,7 +72,7 @@ const LogsScreen: React.FC<{ baseId: string; status: AppAuthStatus }> = ({ baseI
   return (
     <Screen
       title="Logs & usage"
-      intro={`Requests to ${status.api.base_path ?? 'the API'} from your apps and servers. New requests show up after a few seconds.`}
+      intro={`Requests to ${basePath ?? 'the API'} from your apps and servers. New requests show up after a few seconds.`}
     >
       <UsageCard baseId={baseId} />
 
@@ -95,7 +99,7 @@ const LogsScreen: React.FC<{ baseId: string; status: AppAuthStatus }> = ({ baseI
           </select>
           <select aria-label="Table" className={`${selectClass} w-[130px]!`} value={table} onChange={(e) => setTable(e.target.value)}>
             <option value="">Any table</option>
-            {(rules?.tables ?? []).map((t) => (
+            {tables.map((t) => (
               <option key={t.id} value={t.title}>
                 {t.title}
               </option>

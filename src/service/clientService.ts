@@ -809,7 +809,7 @@ export const buildBaseApiLogQuery = (filters: BaseApiLogFilters): string => {
   return query ? `?${query}` : '';
 };
 
-// GET /base/:id/api/logs; any member who can open the base
+// GET /base/:id/api/logs; owners, co-owners and workspace maintainers
 export async function getBaseApiLogsService(id: string, filters: BaseApiLogFilters = {}) {
   return await makeAuthenticatedCall(() =>
     baseHttp().get<BaseApiLogsPage>(`/base/${id}/api/logs${buildBaseApiLogQuery(filters)}`)

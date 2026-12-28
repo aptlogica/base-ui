@@ -32,6 +32,7 @@ const workspaceAccessState = {
   canAssignUsers: () => true,
   isWorkspaceReadOnly: () => false,
   isAdmin: false,
+  isFullAccess: false,
 };
 
 vi.mock('../../../hooks/useWorkspaceAccess', () => ({
@@ -86,6 +87,7 @@ describe('HeaderMembers', () => {
 
     workspaceAccessState.canAssignUsers = () => true;
     workspaceAccessState.isWorkspaceReadOnly = () => false;
+    workspaceAccessState.isFullAccess = false;
     baseAccessState.isBaseReadOnly = () => false;
     routeVisibilityState.visible = true;
   });
@@ -108,6 +110,17 @@ describe('HeaderMembers', () => {
     render(<HeaderMembers />);
     expect(screen.getByText('Read only')).toBeInTheDocument();
     expect(screen.queryByRole('button')).toBeNull();
+  });
+
+  it('has a Developer button for maintainers, not for other members', () => {
+    const { unmount } = render(<HeaderMembers />);
+    expect(screen.queryByRole('button', { name: 'Developer' })).toBeNull();
+    unmount();
+
+    workspaceAccessState.isFullAccess = true;
+    render(<HeaderMembers />);
+    screen.getByRole('button', { name: 'Developer' }).click();
+    expect(navigateMock).toHaveBeenCalledWith('/workspace/w1/base/b1/developer');
   });
 
   it('opens the add-base-members modal and refetches on success', async () => {

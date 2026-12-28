@@ -17,14 +17,16 @@ import {
   ScrollText,
   X,
 } from 'lucide-react';
-import { updateClientWorkspaceAndBase } from '../../service/clientService';
+import { updateClientWorkspaceAndBase, type BaseApiStatus } from '../../service/clientService';
 import { useNavigationStore } from '../../stores/navigationStore';
 import { useWorkspaceAccess } from '../../hooks/useWorkspaceAccess';
 import { useWorkspaces } from '../../hooks/useApi';
 import { useAppAuthStatus } from '../../hooks/useDeveloper';
 import { DeveloperApiError } from '../../service/developerService';
+import { useBaseApi } from '../../components/platform/useBaseApi';
 import { Loader } from '../../components/ui/Loader';
 import type { AppAuthStatus, DeveloperScreen } from '../../types/developer';
+import ApiStatusScreen from './screens/ApiStatusScreen';
 import OverviewScreen from './screens/OverviewScreen';
 import KeysScreen from './screens/KeysScreen';
 import LogsScreen from './screens/LogsScreen';
@@ -63,6 +65,13 @@ const MENU: { title: string; items: MenuItem[] }[] = [
 ];
 
 const ALL_ITEMS = MENU.flatMap((g) => g.items);
+
+// Workspace maintainers only watch the API: its status and its logs. Everything else is for owners and co-owners,
+// here and on the server.
+const VIEW_ONLY_MENU: typeof MENU = [
+  { title: 'Get started', items: [{ key: 'overview', label: 'API status', icon: LayoutDashboard }] },
+  ...MENU.filter((g) => g.title === 'Monitor'),
+];
 
 // What a screen needs before it opens. The base API (bs_ address, keys, docs, logs; shown and turned on in Overview) works on its own;
 // login, rules, users, test and storage need app login, which needs SERENI-AUTH on the server.
@@ -106,7 +115,8 @@ const movedToWorkspace = (screen: string | undefined, workspaceId: string, baseI
   }
 };
 
-// Developer section of a base: its API, app login and access rules. Owners and co-owners only.
+// Developer section of a base: its API, app login and access rules. Owners and co-owners manage it; workspace
+// maintainers get a view-only version (VIEW_ONLY_MENU).
 // A large popup over the page it was opened from (useDeveloperPopup).
 // Route: /workspace/:workspaceId/base/:baseId/developer/:screen?
 const DeveloperPage: React.FC<{ onClose: () => void }> = ({ onClose }) => {
@@ -160,23 +170,31 @@ const DeveloperPage: React.FC<{ onClose: () => void }> = ({ onClose }) => {
   }, [onClose]);
 
   const { isLoading: workspacesLoading } = useWorkspaces();
-  const { isAdmin } = useWorkspaceAccess(workspaceId);
-  const allowed = workspacesLoading || isAdmin;
-  const { data: status, error, isLoading } = useAppAuthStatus(ready && allowed ? baseId : undefined);
+  const { isAdmin, isFullAccess: viewOnly, currentWorkspace } = useWorkspaceAccess(workspaceId);
+  const allowed = isAdmin || (workspacesLoading && !viewOnly);
+  const appAuth = useAppAuthStatus(ready && allowed ? baseId : undefined);
+  // The app login status is for owners and co-owners; maintainers read the base API's own status
+  const baseApi = useBaseApi(ready && viewOnly ? baseId : undefined);
+  const status = viewOnly ? undefined : appAuth.data;
+  const { error, isLoading } = viewOnly ? baseApi : appAuth;
 
-  const screen: DeveloperScreen = isScreen(screenParam) ? screenParam : 'overview';
+  const menu = viewOnly ? VIEW_ONLY_MENU : MENU;
+  const inMenu = (s: DeveloperScreen) => menu.some((g) => g.items.some((i) => i.key === s));
+  const screen: DeveloperScreen = isScreen(screenParam) && inMenu(screenParam) ? screenParam : 'overview';
   // App login on (SERENI-AUTH); turning it on also turns the base API on
   const appLoginOn = status?.state === 'on';
   // The base API can be on without app login, e.g. turned on before app login existed or on a server without SERENI-AUTH
-  const baseApiOn = appLoginOn || !!status?.api.enabled;
+  const baseApiOn = appLoginOn || !!(viewOnly ? baseApi.data?.enabled : status?.api.enabled);
   const isOpen = (s: DeveloperScreen) =>
     NEEDS[s] === 'nothing' || (NEEDS[s] === 'base_api' ? baseApiOn : appLoginOn);
   const shown: DeveloperScreen = isOpen(screen) ? screen : 'overview';
   const developerPath = `/workspace/${workspaceId}/base/${baseId}/developer`;
 
-  const forbidden = (!workspacesLoading && !isAdmin) || (error instanceof DeveloperApiError && error.status === 403);
+  const baseTitle: string | undefined = status?.base_title ?? currentWorkspace?.bases?.find((b: { id: string }) => b.id === baseId)?.title;
 
-  const loading = !ready || (allowed && isLoading && !error);
+  const forbidden = (!workspacesLoading && !isAdmin && !viewOnly) || (error instanceof DeveloperApiError && error.status === 403);
+
+  const loading = !ready || ((allowed || viewOnly) && isLoading && !error);
 
   const moved = movedToWorkspace(screenParam, workspaceId as string, baseId as string, params);
   if (moved) return <Navigate to={moved} replace />;
@@ -198,8 +216,14 @@ const DeveloperPage: React.FC<{ onClose: () => void }> = ({ onClose }) => {
           </div>
           <div className="min-w-0">
             <h1 id="developer-title" className="text-[15px] font-semibold text-primary truncate">Developer</h1>
-            {status?.base_title && <p className="text-sm text-secondary truncate">{status.base_title}</p>}
+            {baseTitle && <p className="text-sm text-secondary truncate">{baseTitle}</p>}
           </div>
+          {viewOnly && baseApi.data && !forbidden && (
+            <div className="ml-2 flex items-center gap-2">
+              <StatusPill on={baseApiOn} label={baseApiOn ? 'API on' : 'API off'} />
+              <StatusPill on={false} label="View only" />
+            </div>
+          )}
           {status && !forbidden && (
             <div className="ml-2 flex items-center gap-2">
               <StatusPill on={baseApiOn} label={baseApiOn ? 'API on' : 'API off'} />
@@ -231,7 +255,7 @@ const DeveloperPage: React.FC<{ onClose: () => void }> = ({ onClose }) => {
           <div className="flex-1 min-h-0 flex">
             {/* Left menu. Locked screens show why (NEEDS). */}
             <nav className="flex flex-col w-[15.5rem] shrink-0 border-r bg-gray-50 px-3 py-4 gap-y-4 overflow-y-auto" aria-label="Developer sections">
-              {MENU.map((group) => (
+              {menu.map((group) => (
                 <div key={group.title} className="flex flex-col gap-y-0.5">
                   <div className="px-3 py-1 text-[11px] font-semibold uppercase tracking-wide text-gray-500">{group.title}</div>
                   {group.items.map(({ key, label, icon: Icon }) => {
@@ -242,7 +266,7 @@ const DeveloperPage: React.FC<{ onClose: () => void }> = ({ onClose }) => {
                         key={key}
                         type="button"
                         disabled={disabled}
-                        title={disabled ? LOCK_HINT[NEEDS[key]] : undefined}
+                        title={disabled ? (viewOnly ? 'The API of this base is off' : LOCK_HINT[NEEDS[key]]) : undefined}
                         onClick={() => navigate(`${developerPath}/${key}`)}
                         aria-current={isActive ? 'page' : undefined}
                         className={`relative w-full flex items-center gap-2.5 px-3 py-[0.5625rem] rounded-xl text-sm text-left transition-colors duration-200 ${
@@ -266,10 +290,12 @@ const DeveloperPage: React.FC<{ onClose: () => void }> = ({ onClose }) => {
 
             {/* Content */}
             <main className={`flex-1 min-w-0 ${shown === 'reference' ? 'overflow-hidden' : 'overflow-y-auto'}`}>
-              {error && !status ? (
+              {error && !status && !(viewOnly && baseApi.data) ? (
                 <div className="px-10 py-8 text-sm text-red-600" role="alert">
                   {(error as Error).message}
                 </div>
+              ) : viewOnly && baseApi.data ? (
+                <ViewOnlyScreen screen={shown} baseId={baseId as string} api={baseApi.data} />
               ) : status ? (
                 <ScreenFor screen={shown} baseId={baseId as string} workspaceId={workspaceId as string} status={status} />
               ) : null}
@@ -307,11 +333,23 @@ const ScreenFor: React.FC<{ screen: DeveloperScreen; baseId: string; workspaceId
     case 'docs':
       return <DocumentationScreen {...props} />;
     case 'logs':
-      return <LogsScreen {...props} />;
+      return <LogsScreen baseId={baseId} basePath={status.api.base_path} />;
     case 'storage':
       return <StorageScreen {...props} />;
     default:
       return <OverviewScreen {...props} />;
+  }
+};
+
+// The screens of VIEW_ONLY_MENU; they use only routes a maintainer may call
+const ViewOnlyScreen: React.FC<{ screen: DeveloperScreen; baseId: string; api: BaseApiStatus }> = ({ screen, baseId, api }) => {
+  switch (screen) {
+    case 'logs':
+      return <LogsScreen baseId={baseId} basePath={api.base_path} viewOnly />;
+    case 'requests':
+      return <DeveloperLogs baseId={baseId} />;
+    default:
+      return <ApiStatusScreen api={api} />;
   }
 };
 
