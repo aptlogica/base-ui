@@ -1133,6 +1133,8 @@ export const Table: React.FC<TableProps> = ({
   // Horizontal auto-scroll while dragging a column near the left/right edge of the grid
   const autoScrollRaf = useRef<number | null>(null);
   const autoScrollSpeed = useRef(0);
+  // Only a dragged column scrolls the grid, not e.g. a file dragged over it
+  const isDraggingColumnRef = useRef(false);
 
   const stopAutoScroll = useCallback(() => {
     autoScrollSpeed.current = 0;
@@ -1173,9 +1175,9 @@ export const Table: React.FC<TableProps> = ({
   // Column drag and drop handler wrapper (uses hook's handleColumnDragEnd with proper params).
   // Any column can move to or from the first place: pinning follows the order (the first visible column is
   // pinned), so the column dropped first becomes the pinned one.
-  // Column drag and drop handler wrapper (uses hook's handleColumnDragEnd with proper params)
   const handleColumnDragStart = useCallback((index: number) => {
     if (!canReorderColumns) return;
+    isDraggingColumnRef.current = true;
     handleColumnDragStartFromHook(index, visibleColumns);
   }, [canReorderColumns, handleColumnDragStartFromHook, visibleColumns]);
 
@@ -1185,20 +1187,17 @@ export const Table: React.FC<TableProps> = ({
   }, [canReorderColumns, handleColumnDragEnterFromHook]);
 
   const handleColumnDragEnd = useCallback(async () => {
+    isDraggingColumnRef.current = false;
     stopAutoScroll();
-    try {
-      if (!canReorderColumns) return;
-      await handleColumnDragEndFromHook(
-        visibleColumns,
-        localFieldConfig,
-        effectiveViewId,
-        baseMeta,
-        actions?.updateView,
-        handleFieldOrderChange
-      );
-    } finally {
-      dragPinnedStateRef.current = null;
-    }
+    if (!canReorderColumns) return;
+    await handleColumnDragEndFromHook(
+      visibleColumns,
+      localFieldConfig,
+      effectiveViewId,
+      baseMeta,
+      actions?.updateView,
+      handleFieldOrderChange
+    );
   }, [canReorderColumns, stopAutoScroll, handleColumnDragEndFromHook, visibleColumns, localFieldConfig, effectiveViewId, baseMeta, actions?.updateView, handleFieldOrderChange]);
 
   // Wrapper for handleEditColumn to use hook's version
@@ -1484,7 +1483,7 @@ export const Table: React.FC<TableProps> = ({
           className="h-full overflow-auto"
           data-scroll-container="table"
           onDragOver={(e) => {
-            if (dragPinnedStateRef.current !== null) handleDragAutoScroll(e.clientX);
+            if (isDraggingColumnRef.current) handleDragAutoScroll(e.clientX);
           }}
           onDrop={stopAutoScroll}
           onClick={() => setActiveCell(null)}
