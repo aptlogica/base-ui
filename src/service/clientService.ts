@@ -948,18 +948,19 @@ export async function splitColumnService(params: {
 }
 
 // Split Table: rows or columns are split off a table into a new table (see docs/SPLIT_TABLE_PLAN.md).
-export type SplitTableParams = SplitTableRequest;
+// Without a name the server gives the new table the next free one; `name_only` (preview) only gives or checks the name.
+export type SplitTableParams = Omit<SplitTableRequest, 'new_table_title'> & { new_table_title?: string; name_only?: boolean };
 
 export async function previewSplitTableService(tableId: string, params: SplitTableParams) {
-  return await makeAuthenticatedCall(() => client.tableService.splitPreview(tableId, params));
+  return await makeAuthenticatedCall(() => client.tableService.splitPreview(tableId, params as SplitTableRequest));
 }
 
 export async function splitTableService(tableId: string, params: SplitTableParams) {
-  return await makeAuthenticatedCall(() => client.tableService.split(tableId, params));
+  return await makeAuthenticatedCall(() => client.tableService.split(tableId, params as SplitTableRequest));
 }
 
 // Merge Tables: tables are combined into a new table or into one of them (see docs/MERGE_TABLES_PLAN.md)
-export type MergeTablesParams = MergeTablesRequest;
+export type MergeTablesParams = MergeTablesRequest & { name_only?: boolean };
 
 export async function previewMergeTablesService(tableId: string, params: MergeTablesParams) {
   return await makeAuthenticatedCall(() => client.tableService.mergePreview(tableId, params));

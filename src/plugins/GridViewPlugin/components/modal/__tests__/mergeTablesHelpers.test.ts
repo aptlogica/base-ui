@@ -36,14 +36,14 @@ describe('merge tables helpers', () => {
       { id: 'a', title: 'A', columns: [col('a1', 'Name')] },
       { id: 'b', title: 'B', columns: [col('b1', 'Name'), col('b2', 'Phone')] },
     ],
-    thisId: 'a', target: INTO_NEW, title: ' C ', choices: {}, maps: { b: { b1: 'a1', b2: 'new' } }, match: { mode: 'position' }, unmatched: 'keep', deleteData: false,
+    thisId: 'a', target: INTO_NEW, choices: {}, maps: { b: { b1: 'a1', b2: 'new' } }, match: { mode: 'position' }, unmatched: 'keep', deleteData: false,
     ...over,
   });
 
   it('builds the rows request, with a filter and picked columns only when set', () => {
     const params = buildMergeParams(input({ choices: { b: { columnIds: ['b1'], conditions: [{ column: 'b1', operator: 'is equal', value: ' x ' }] } } }));
     expect(params).toEqual({
-      kind: 'rows', delete_data: false, new_table_title: 'C',
+      kind: 'rows', delete_data: false,
       tables: [{ table_id: 'a' }, { table_id: 'b', filter: { conditions: [{ column: 'b1', operator: 'is equal', value: 'x' }] }, column_ids: ['b1'], column_map: { b1: 'a1', b2: 'new' } }],
     });
   });
@@ -55,8 +55,7 @@ describe('merge tables helpers', () => {
     expect(params.tables[0]).toEqual({ table_id: 'a' });
   });
 
-  it('asks for a name, a table and a column before the server is asked', () => {
-    expect(collectMergeErrors(input({ title: '' }), false, [], null)).toEqual(['Enter a name for the new table.']);
+  it('asks for a table and a column before the server is asked', () => {
     expect(collectMergeErrors(input({ tables: input().tables.slice(0, 1) }), false, [], null)).toEqual(['Choose a table to merge with.']);
     const cols = input({
       kind: 'columns',

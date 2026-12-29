@@ -16,6 +16,7 @@ import {
 import { isFilterComplete, operatorRequiresValue } from '../../../../utils/filterUtils';
 import { ImportDataPreviewGrid } from '../../../../components/modals/importer/ImportDataPreviewGrid';
 
+import { isNameProblem, NewTableNameField, useNewTableName, type NameAnswer } from './newTableName';
 import { SplitTableNotice } from './SplitTableNotice';
 import { ExportTableFilterEditor } from '../../../../components/modals/ExportTableFilterEditor';
 import type { ExportFieldInfo, ExportFilterCondition } from '../../../../service/baseExportService';
@@ -57,9 +58,6 @@ export const FILTERABLE_UIDT = new Set([
   'text', 'email', 'url', 'uuid', 'longText', 'number', 'decimal', 'currency', 'percent', 'year', 'rating',
   'duration', 'select', 'multiSelect', 'boolean',
 ]);
-
-const inputClass =
-  'min-w-0 w-full rounded-xl border bg-background px-3 py-1.5 text-sm text-primary placeholder-gray-400 focus:border-brand-600 focus:outline-none';
 
 // Fields that depend on other tables stay where they are: they are never part of a split
 const NOT_SPLIT_UIDT = new Set(['links', 'lookup', 'rollup', 'formula']);
@@ -104,7 +102,6 @@ interface SplitOutcome {
 
 interface SplitParamsInput {
   kind: SplitKind;
-  title: string;
   removeFromSource: boolean;
   conditions: SplitCondition[];
   columnIds: string[];
@@ -119,7 +116,7 @@ export const toFilterCondition = (c: SplitCondition, i: number) => ({
 });
 
 const buildSplitParams = (input: SplitParamsInput): SplitTableParams => {
-  const base = { kind: input.kind, new_table_title: input.title.trim(), remove_from_source: input.removeFromSource } as SplitTableParams;
+  const base = { kind: input.kind, remove_from_source: input.removeFromSource } as SplitTableParams;
   if (input.kind === 'rows') {
     base.filter = { conditions: input.conditions.map(toFilterCondition) };
   } else {
@@ -133,19 +130,14 @@ const collectErrors = (
   kind: SplitKind,
   conditionCount: number,
   columnCount: number,
-  title: string,
   previewFailed: string[],
   preview: SplitPreview | null,
 ): string[] => {
   const list: string[] = [];
   if (kind === 'rows' && conditionCount === 0) list.push(FILTER_REQUIRED);
   if (kind === 'columns' && columnCount === 0) list.push('Choose at least one column.');
-  if (!title.trim()) list.push('Enter a name for the new table.');
   return [...list, ...previewFailed, ...(preview?.errors ?? [])];
 };
-
-// Problems with the new table's name are shown under the name field; everything else in the strip at the bottom
-const isNameProblem = (e: string) => /^(A table with this name|Enter a name for the new table|The name of the new table)/.test(e);
 
 const outcomeOf = (res: any, kind: SplitKind, title: string): SplitOutcome => {
   const result = res?.data ?? res;
@@ -175,6 +167,13 @@ const fetchPreview = async (
   } catch (err) {
     return { preview: null, failed: problemsOf(err) };
   }
+};
+
+// The name of the new table: suggested by the server, or checked by it when one is given. No rows are read.
+const askSplitName = async (tableId: string, kind: SplitKind, title?: string): Promise<NameAnswer> => {
+  const res: any = await previewSplitTableService(tableId, { kind, name_only: true, ...(title ? { new_table_title: title } : {}) });
+  const result = (res?.data ?? res) as SplitPreview;
+  return { title: result.new_table.title, errors: result.errors ?? [] };
 };
 
 interface SplitPreviewArgs {
@@ -441,11 +440,12 @@ export const SplitTableModal: React.FC<Readonly<SplitTableModalProps>> = ({ isOp
   const [kind, setKind] = useState<SplitKind>('rows');
   const [conditions, setConditions] = useState<SplitCondition[]>([]);
   const [columnIds, setColumnIds] = useState<string[]>([]);
-  const [title, setTitle] = useState('');
   const [includeData, setIncludeData] = useState(true);
   const [showDetails, setShowDetails] = useState(false);
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState<SplitOutcome | null>(null);
+
+  const newName = useNewTableName({ isOpen, tableId, ask: (name) => askSplitName(tableId, kind, name) });
 
   const completeConditions = useMemo(
     () => conditions.filter((c) => isFilterComplete({ column: c.column, operator: c.operator, value: c.value })),
@@ -456,8 +456,8 @@ export const SplitTableModal: React.FC<Readonly<SplitTableModalProps>> = ({ isOp
 
   const buildParams = useCallback(
     (): SplitTableParams =>
-      buildSplitParams({ kind, title, removeFromSource, conditions: completeConditions, columnIds, includeData }),
-    [kind, title, completeConditions, columnIds, includeData, removeFromSource],
+      buildSplitParams({ kind, removeFromSource, conditions: completeConditions, columnIds, includeData }),
+    [kind, completeConditions, columnIds, includeData, removeFromSource],
   );
 
   const { preview, setPreview, previewFailed, setPreviewFailed } = useSplitPreview({
@@ -476,7 +476,6 @@ export const SplitTableModal: React.FC<Readonly<SplitTableModalProps>> = ({ isOp
     setKind('rows');
     setConditions([]);
     setColumnIds([]);
-    setTitle(`${tableTitle} – split`);
     setIncludeData(true);
     setRemoveFromSource(false);
     setShowDetails(false);
@@ -488,13 +487,12 @@ export const SplitTableModal: React.FC<Readonly<SplitTableModalProps>> = ({ isOp
   }, [isOpen, tableId]);
 
   const errors = useMemo(
-    () => collectErrors(kind, conditions.length, columnIds.length, title, previewFailed, preview),
-    [kind, conditions.length, columnIds.length, title, previewFailed, preview],
+    () => collectErrors(kind, conditions.length, columnIds.length, previewFailed, preview),
+    [kind, conditions.length, columnIds.length, previewFailed, preview],
   );
-  const nameErrors = errors.filter(isNameProblem);
-  const otherErrors = errors.filter((e) => !isNameProblem(e) && e !== FILTER_REQUIRED);
+  const otherErrors = errors.filter((e) => e !== FILTER_REQUIRED);
   const warnings = preview?.warnings ?? [];
-  const canSplit = !busy && errors.length === 0 && !filterIncomplete && Boolean(preview);
+  const canSplit = !busy && newName.ready && errors.length === 0 && !filterIncomplete && Boolean(preview);
 
   const finishSplit = (outcome: SplitOutcome) => {
     if (onOpenTable && outcome.id) {
@@ -511,8 +509,11 @@ export const SplitTableModal: React.FC<Readonly<SplitTableModalProps>> = ({ isOp
     if (!canSplit) return;
     setBusy(true);
     try {
-      const res: any = await splitTableService(tableId, buildParams());
-      const outcome = outcomeOf(res, kind, title);
+      const res: any = await splitTableService(tableId, {
+        ...buildParams(),
+        ...(newName.titleToSend ? { new_table_title: newName.titleToSend } : {}),
+      });
+      const outcome = outcomeOf(res, kind, newName.title);
       void queryClient.invalidateQueries({ queryKey: queryKeys.tables(baseId) });
       void queryClient.invalidateQueries({ queryKey: queryKeys.workspaces });
       void queryClient.invalidateQueries({ queryKey: ['tables', tableId] });
@@ -521,7 +522,8 @@ export const SplitTableModal: React.FC<Readonly<SplitTableModalProps>> = ({ isOp
     } catch (err) {
       const problems = problemsOf(err);
       toast.error(problems[0], { title: 'Split failed' });
-      setPreviewFailed(problems);
+      newName.setProblem(problems.find(isNameProblem) ?? '');
+      setPreviewFailed(problems.filter((p) => !isNameProblem(p)));
     } finally {
       setBusy(false);
     }
@@ -601,8 +603,7 @@ export const SplitTableModal: React.FC<Readonly<SplitTableModalProps>> = ({ isOp
 
                 <section>
                   <h3 className="mb-2 text-sm font-semibold text-foreground">New table name</h3>
-                  <input type="text" value={title} onChange={(e) => setTitle(e.target.value)} aria-label="New table name" aria-invalid={nameErrors.length > 0} className={`${inputClass}${nameErrors.length > 0 ? ' border-red-500' : ''}`} />
-                  {nameErrors.length > 0 && <p className="mt-1 text-xs text-red-600" role="alert">{nameErrors[0]}</p>}
+                  <NewTableNameField value={newName.title} error={newName.error} onChange={newName.setTitle} />
                 </section>
 
                 <section>

@@ -37,7 +37,6 @@ import {
   completeConditions,
   includedColumns,
   INTO_NEW,
-  isNameProblem,
   otherTablesOf,
   outcomeOf,
   problemsOf,
@@ -50,6 +49,7 @@ import {
   type MergeTableInfo,
   type TableChoice,
 } from './mergeTablesHelpers';
+import { isNameProblem, useNewTableName, type NameAnswer } from './newTableName';
 
 // Merge Tables dialog (docs/MERGE_TABLES_PLAN.md, docs/MERGE_TABLES_FLOW.md): this table and others are combined into a
 // new table or into one of them. The preview comes from the server; nothing is written until "Merge Tables".
@@ -71,6 +71,15 @@ const fetchPreview = async (tableId: string, params: ReturnType<typeof buildMerg
   } catch (err) {
     return { preview: null, failed: problemsOf(err) };
   }
+};
+
+// The name of the new table: suggested by the server, or checked by it when one is given. No rows are read.
+const askMergeName = async (tableId: string, title?: string): Promise<NameAnswer> => {
+  const res: any = await previewMergeTablesService(tableId, {
+    kind: 'rows', tables: [{ table_id: tableId }], name_only: true, ...(title ? { new_table_title: title } : {}),
+  });
+  const result = (res?.data ?? res) as MergePreview;
+  return { title: result.result.title, errors: result.errors ?? [] };
 };
 
 // The preview: asked again, after a short pause, whenever the choices change
@@ -138,7 +147,6 @@ export const MergeTablesModal: React.FC<Readonly<MergeTablesModalProps>> = ({ is
   const [withIds, setWithIds] = useState<string[]>(['']);
   const [choices, setChoices] = useState<Record<string, TableChoice>>({});
   const [target, setTarget] = useState<string>(INTO_NEW);
-  const [title, setTitle] = useState('');
   const [mapOverrides, setMapOverrides] = useState<Record<string, Record<string, string>>>({});
   const [unmatched, setUnmatched] = useState<'keep' | 'drop' | 'all'>('keep');
   const [match, setMatch] = useState<MergeMatch>({ mode: 'position' });
@@ -149,6 +157,7 @@ export const MergeTablesModal: React.FC<Readonly<MergeTablesModalProps>> = ({ is
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState<MergeOutcome | null>(null);
 
+  const newName = useNewTableName({ isOpen, tableId, ask: (name) => askMergeName(tableId, name) });
   const { others, infos, loading } = useMergeTables(isOpen, baseId, tableId, withIds);
 
   const thisInfo = useMemo<MergeTableInfo>(
@@ -163,18 +172,18 @@ export const MergeTablesModal: React.FC<Readonly<MergeTablesModalProps>> = ({ is
 
   // What the dialog sends: the fields of each table merged in, where they go, and how rows are matched
   const resolved = useMemo<MergeInput>(() => {
-    const draft: MergeInput = { kind, tables, thisId: tableId, target: effectiveTarget, title, choices, maps: {}, match, unmatched, deleteData };
+    const draft: MergeInput = { kind, tables, thisId: tableId, target: effectiveTarget, choices, maps: {}, match, unmatched, deleteData };
     const base = baseColumnsOf(draft);
     const baseId_ = baseIdOf(draft);
     for (const t of tables.filter((x) => x.id !== baseId_)) {
       draft.maps[t.id] = resolveMap(includedColumns(t, choiceOf(choices, t.id)), base, mapOverrides[t.id]);
     }
     return draft;
-  }, [kind, tables, tableId, effectiveTarget, title, choices, mapOverrides, match, unmatched, deleteData]);
+  }, [kind, tables, tableId, effectiveTarget, choices, mapOverrides, match, unmatched, deleteData]);
 
   const params = useMemo(() => buildMergeParams(resolved), [resolved]);
   const filtersComplete = kind !== 'rows' || tables.every((t) => completeConditions(choiceOf(choices, t.id).conditions).length === choiceOf(choices, t.id).conditions.length);
-  const canPreview = isOpen && !done && Boolean(tableId) && tables.length === 2 && !loading && filtersComplete && (match.mode !== 'column' || kind !== 'columns' || Boolean(match.base_column_id && match.column_id)) && (effectiveTarget !== INTO_NEW || title.trim() !== '');
+  const canPreview = isOpen && !done && Boolean(tableId) && tables.length === 2 && !loading && filtersComplete && (match.mode !== 'column' || kind !== 'columns' || Boolean(match.base_column_id && match.column_id));
 
   const { preview, setPreview, previewFailed, setPreviewFailed } = useMergePreview(canPreview, tableId, params);
 
@@ -185,7 +194,6 @@ export const MergeTablesModal: React.FC<Readonly<MergeTablesModalProps>> = ({ is
     setWithIds(['']);
     setChoices({});
     setTarget(INTO_NEW);
-    setTitle(`${tableTitle} – merged`);
     setMapOverrides({});
     setUnmatched('keep');
     setMatch({ mode: 'position' });
@@ -204,10 +212,9 @@ export const MergeTablesModal: React.FC<Readonly<MergeTablesModalProps>> = ({ is
     () => collectMergeErrors(resolved, loading, previewFailed, preview),
     [resolved, loading, previewFailed, preview],
   );
-  const nameErrors = errors.filter(isNameProblem);
-  const otherErrors = errors.filter((e) => !isNameProblem(e));
+  const nameReady = effectiveTarget !== INTO_NEW || newName.ready;
   const warnings = preview?.warnings ?? [];
-  const canMerge = !busy && errors.length === 0 && canPreview && Boolean(preview);
+  const canMerge = !busy && nameReady && errors.length === 0 && canPreview && Boolean(preview);
 
   const refreshAfterMerge = useCallback(() => {
     void queryClient.invalidateQueries({ queryKey: queryKeys.tables(baseId) });
@@ -219,8 +226,11 @@ export const MergeTablesModal: React.FC<Readonly<MergeTablesModalProps>> = ({ is
     if (!canMerge) return;
     setBusy(true);
     try {
-      const res: any = await mergeTablesService(tableId, params);
-      const outcome = outcomeOf(res, effectiveTarget !== INTO_NEW, title);
+      const res: any = await mergeTablesService(tableId, {
+        ...params,
+        ...(effectiveTarget === INTO_NEW && newName.titleToSend ? { new_table_title: newName.titleToSend } : {}),
+      });
+      const outcome = outcomeOf(res, effectiveTarget !== INTO_NEW, newName.title);
       refreshAfterMerge();
       onMerge?.();
       if (onOpenTable && outcome.id) {
@@ -234,7 +244,8 @@ export const MergeTablesModal: React.FC<Readonly<MergeTablesModalProps>> = ({ is
     } catch (err) {
       const problems = problemsOf(err);
       toast.error(problems[0], { title: 'Merge failed' });
-      setPreviewFailed(problems);
+      newName.setProblem(problems.find(isNameProblem) ?? '');
+      setPreviewFailed(problems.filter((p) => !isNameProblem(p)));
     } finally {
       setBusy(false);
     }
@@ -285,7 +296,7 @@ export const MergeTablesModal: React.FC<Readonly<MergeTablesModalProps>> = ({ is
                   editing={editing} onEditing={setEditing} onChoose={chooseTable}
                   onRemove={removeSlot} onChoice={setChoice}
                 />
-                <MergeIntoSection tables={tables} target={effectiveTarget} title={title} nameError={nameErrors[0]} onTarget={setTarget} onTitle={setTitle} />
+                <MergeIntoSection tables={tables} target={effectiveTarget} title={newName.title} nameError={newName.error} onTarget={setTarget} onTitle={newName.setTitle} />
 
                 {incoming.length > 0 && kind === 'rows' && (
                   <ColumnMappingSection
@@ -308,7 +319,7 @@ export const MergeTablesModal: React.FC<Readonly<MergeTablesModalProps>> = ({ is
               <MergePreviewPane preview={preview} thisTitle={thisInfo.title} byColumn={match.mode === 'column'} />
             </div>
 
-            <MergeNotes errors={otherErrors} warnings={warnings} showDetails={showDetails} onToggle={() => setShowDetails((v) => !v)} />
+            <MergeNotes errors={errors} warnings={warnings} showDetails={showDetails} onToggle={() => setShowDetails((v) => !v)} />
 
             <div className="flex shrink-0 items-center justify-end gap-3 border-t p-4">
               <button type="button" onClick={onClose} className="rounded-xl border bg-card px-8 py-2 text-gray-700 hover:bg-gray-50">Cancel</button>

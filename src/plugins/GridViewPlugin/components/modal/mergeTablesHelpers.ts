@@ -106,7 +106,6 @@ export interface MergeInput {
   thisId: string;
   /** INTO_NEW, or the id of the table everything is merged into */
   target: string;
-  title: string;
   choices: Record<string, TableChoice>;
   maps: Record<string, Record<string, string>>;
   /** Columns merge: how the rows are put together (default: by position) */
@@ -147,11 +146,11 @@ const entryOf = (input: MergeInput, table: MergeTableInfo): MergeTableInput => {
   return entry;
 };
 
+/** The request without a name for the new table: the server then uses the next free one */
 export const buildMergeParams = (input: MergeInput): MergeTablesParams => {
   const params: MergeTablesParams = { kind: input.kind, tables: input.tables.map((t) => entryOf(input, t)), delete_data: input.deleteData };
   if (input.kind === 'columns' && input.match.mode === 'column') params.match = { mode: 'column', base_column_id: input.match.base_column_id, column_id: input.match.column_id };
   if (input.target === INTO_NEW) {
-    params.new_table_title = input.title.trim();
     if (input.kind === 'columns') params.unmatched = input.unmatched;
   } else {
     params.target_table_id = input.target;
@@ -161,13 +160,12 @@ export const buildMergeParams = (input: MergeInput): MergeTablesParams => {
 
 export const FILTER_VALUE_MISSING = 'A filter has no value. Enter a value or remove it.';
 
-/** What is wrong before the server is asked: nothing to merge with, no name, no field to bring */
+/** What is wrong before the server is asked: nothing to merge with, no field to bring */
 export const collectMergeErrors = (input: MergeInput, loading: boolean, previewFailed: string[], preview: MergePreview | null): string[] => {
   const list: string[] = [];
   const baseId = baseIdOf(input);
   const incoming = input.tables.filter((t) => t.id !== baseId);
   if (input.tables.length < 2) list.push('Choose a table to merge with.');
-  if (input.target === INTO_NEW && !input.title.trim()) list.push('Enter a name for the new table.');
   if (input.kind === 'rows' && input.tables.some((t) => completeConditions(choiceOf(input.choices, t.id).conditions).length < choiceOf(input.choices, t.id).conditions.length)) {
     list.push(FILTER_VALUE_MISSING);
   }
@@ -198,9 +196,6 @@ export const problemsOf = (err: any): string[] => {
   const message = err?.message ?? err?.error?.message ?? err?.response?.data?.error?.message;
   return [typeof message === 'string' && message ? message : 'The tables could not be merged.'];
 };
-
-// Problems with the new table's name are shown under the name field; everything else in the strip at the bottom
-export const isNameProblem = (e: string) => /^(A table with this name|Enter a name for the new table|The name of the new table)/.test(e);
 
 export interface MergeOutcome {
   title: string;

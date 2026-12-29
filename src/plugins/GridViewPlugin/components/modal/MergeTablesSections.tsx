@@ -9,6 +9,7 @@ import { AdvancedDropdown } from '../../../../components/common/dropdown/Advance
 import { ImportDataPreviewGrid } from '../../../../components/modals/importer/ImportDataPreviewGrid';
 import { ExportTableFilterEditor } from '../../../../components/modals/ExportTableFilterEditor';
 import type { ExportFilterCondition } from '../../../../service/baseExportService';
+import { NewTableNameField } from './newTableName';
 import { SplitTableNotice } from './SplitTableNotice';
 import {
   compatible,
@@ -28,8 +29,6 @@ import {
 
 // The parts of the Merge Tables dialog (docs/MERGE_TABLES_FLOW.md)
 
-export const mergeInputClass =
-  'min-w-0 w-full rounded-xl border bg-background px-3 py-1.5 text-sm text-primary placeholder-gray-400 focus:border-brand-600 focus:outline-none';
 /** The app's own dropdown (same look as the other dialogs) with a name for screen readers and tests */
 const MergeSelect: React.FC<Readonly<{
   label: string;
@@ -287,8 +286,7 @@ export const MergeIntoSection: React.FC<Readonly<{
     <RadioRow name="merge-into" checked={target === INTO_NEW} onChange={() => onTarget(INTO_NEW)} label="A new table" note="nothing existing changes">
       {target === INTO_NEW && (
         <div className="ml-7 mt-1">
-          <input type="text" value={title} onChange={(e) => onTitle(e.target.value)} aria-label="New table name" aria-invalid={Boolean(nameError)} className={`${mergeInputClass}${nameError ? ' border-red-500' : ''}`} />
-          {nameError && <p className="mt-1 text-xs text-red-600" role="alert">{nameError}</p>}
+          <NewTableNameField value={title} error={nameError} onChange={onTitle} />
         </div>
       )}
     </RadioRow>

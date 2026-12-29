@@ -1,11 +1,14 @@
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
+import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ToastProvider } from '../../../../../components/common/Toast';
 import { MergeTablesModal } from '../MergeTablesModal';
 
 const mockPreview = vi.fn();
+// The previews that only ask about the name of the new table
+const mockName = vi.fn();
+const nameAnswer = (title: string, errors: string[] = []) => ({ data: { result: { title, sample_rows: [], columns: [] }, errors, warnings: [] } });
 const mockMerge = vi.fn();
 
 vi.mock('../../../../../service/clientService', () => ({
@@ -19,7 +22,7 @@ vi.mock('../../../../../service/clientService', () => ({
         { id: 'dl', title: 'Orders', uidt: 'links', order_index: 3, system: false },
       ],
     }),
-  previewMergeTablesService: (...args: unknown[]) => mockPreview(...args),
+  previewMergeTablesService: (...args: any[]) => (args[1].name_only ? mockName(...args) : mockPreview(...args)),
   mergeTablesService: (...args: unknown[]) => mockMerge(...args),
 }));
 
@@ -77,6 +80,7 @@ describe('MergeTablesModal', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockPreview.mockResolvedValue(preview());
+    mockName.mockResolvedValue(nameAnswer('Customers – merged 1'));
     mockMerge.mockResolvedValue({ data: { row_count: 3, added_rows: 3, table: { model: { id: 'n1', title: 'Customers – merged' } } } });
   });
 
@@ -85,7 +89,6 @@ describe('MergeTablesModal', () => {
     expect(screen.getByText('Merge by')).toBeTruthy();
     expect((screen.getByLabelText('Rows') as HTMLInputElement).checked).toBe(true);
     expect((screen.getByLabelText(/A new table/) as HTMLInputElement).checked).toBe(true);
-    expect((screen.getByLabelText('New table name') as HTMLInputElement).value).toBe('Customers – merged');
     expect((screen.getByLabelText(/Keep data/) as HTMLInputElement).checked).toBe(true);
     expect((screen.getByRole('button', { name: 'Merge Tables' }) as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getByRole('alert').textContent).toBe('Choose a table to merge with.');
@@ -118,7 +121,6 @@ describe('MergeTablesModal', () => {
       kind: 'rows',
       tables: [{ table_id: 'm1' }, { table_id: 't2', column_map: { d0: 'c0', d1: 'c1' } }],
       delete_data: false,
-      new_table_title: 'Customers – merged',
     });
     expect(await screen.findByText('Merged')).toBeTruthy();
   });
@@ -139,7 +141,6 @@ describe('MergeTablesModal', () => {
       kind: 'columns',
       tables: [{ table_id: 'm1' }, { table_id: 't2', column_ids: ['d0', 'd1'] }],
       delete_data: false,
-      new_table_title: 'Customers – merged',
       unmatched: 'keep',
     });
   });
@@ -329,5 +330,89 @@ describe('MergeTablesModal', () => {
     expect(onClose).toHaveBeenCalled();
     expect(onMerge).toHaveBeenCalled();
     expect(screen.queryByText('Merged')).toBeNull();
+  });
+
+  describe('the name of the new table', () => {
+    const TAKEN = 'A table with this name already exists.';
+    const nameInput = () => screen.getByLabelText('New table name') as HTMLInputElement;
+    const type = (value: string) => fireEvent.change(nameInput(), { target: { value } });
+    const button = () => screen.getByRole('button', { name: 'Merge Tables' }) as HTMLButtonElement;
+
+    const ready = async () => {
+      await chooseOtherTable();
+      await waitFor(() => expect(button().disabled).toBe(false));
+    };
+
+    it('is suggested by the server, with the limit and the counter of Create Table', async () => {
+      renderModal();
+      await waitFor(() => expect(nameInput().value).toBe('Customers – merged 1'));
+      expect(mockName).toHaveBeenCalledTimes(1);
+      expect(mockName.mock.calls[0][1].new_table_title).toBeUndefined();
+      expect(nameInput().maxLength).toBe(50);
+      expect(screen.getByText('20/50 characters')).toBeTruthy();
+    });
+
+    it('is checked by the server when typed, without asking for the data preview again', async () => {
+      renderModal();
+      await ready();
+      const before = mockPreview.mock.calls.length;
+      mockName.mockResolvedValue(nameAnswer('Sales', [TAKEN]));
+      type('Sales');
+      expect(button().disabled).toBe(true);
+      expect((await screen.findByText(TAKEN)).getAttribute('role')).toBe('alert');
+      expect(mockName.mock.calls.at(-1)?.[1]).toMatchObject({ name_only: true, new_table_title: 'Sales' });
+      expect(button().disabled).toBe(true);
+
+      mockName.mockResolvedValue(nameAnswer('Leads'));
+      type('Leads');
+      expect(screen.queryByText(TAKEN)).toBeNull();
+      await waitFor(() => expect(button().disabled).toBe(false));
+      expect(mockPreview.mock.calls.length).toBe(before);
+      fireEvent.click(button());
+      await waitFor(() => expect(mockMerge).toHaveBeenCalled());
+      expect(mockMerge.mock.calls[0][1].new_table_title).toBe('Leads');
+    });
+
+    it('is not sent when it is the suggested one, so the server can use the next free number', async () => {
+      renderModal();
+      await ready();
+      fireEvent.click(button());
+      await waitFor(() => expect(mockMerge).toHaveBeenCalled());
+      expect(mockMerge.mock.calls[0][1].new_table_title).toBeUndefined();
+    });
+
+    it('cannot be empty', async () => {
+      renderModal();
+      await ready();
+      type('  ');
+      expect(screen.getByText('Enter a name for the new table.')).toBeTruthy();
+      expect(button().disabled).toBe(true);
+    });
+
+    it('shows the error under the field when a typed name was taken before the click', async () => {
+      mockMerge.mockRejectedValue({ details: JSON.stringify([TAKEN]) });
+      renderModal();
+      await ready();
+      type('Leads');
+      await waitFor(() => expect(button().disabled).toBe(false));
+      fireEvent.click(button());
+      await waitFor(() => expect(nameInput().getAttribute('aria-invalid')).toBe('true'));
+      expect(nameInput().value).toBe('Leads');
+      expect(button().disabled).toBe(true);
+    });
+
+    it('ignores a late answer about an earlier name', async () => {
+      renderModal();
+      await ready();
+      let answerFirst: (v: unknown) => void = () => {};
+      mockName.mockImplementationOnce(() => new Promise((resolve) => { answerFirst = resolve; }));
+      type('Sales');
+      await waitFor(() => expect(mockName.mock.calls.at(-1)?.[1].new_table_title).toBe('Sales'));
+      type('Leads');
+      await waitFor(() => expect(button().disabled).toBe(false));
+      await act(async () => { answerFirst(nameAnswer('Sales', [TAKEN])); });
+      expect(screen.queryByText(TAKEN)).toBeNull();
+      expect(button().disabled).toBe(false);
+    });
   });
 });
