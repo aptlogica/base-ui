@@ -336,13 +336,13 @@ describe('ImportModal', () => {
       renderWithQueryClient(<ImportModal {...defaultProps} />);
 
       const fileInput = document.querySelector('input[type="file"]') as HTMLInputElement;
-      const oversized = new File([new ArrayBuffer(2 * 1024 * 1024 + 1)], 'big.csv', {
+      const oversized = new File([new ArrayBuffer(25 * 1024 * 1024 + 1)], 'big.csv', {
         type: 'text/csv',
       });
       await user.upload(fileInput, oversized);
 
       expect(
-        await screen.findByText(/File size exceeds 2 MB/i)
+        await screen.findByText(/File size exceeds 25 MB/i)
       ).toBeInTheDocument();
     });
 

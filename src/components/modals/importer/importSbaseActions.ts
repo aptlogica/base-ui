@@ -2,12 +2,15 @@
 // SPDX-License-Identifier: MIT
 // Websites: https://www.aptlogica.com | https://www.serenibase.com
 // Support: support@aptlogica.com | support@serenibase.com
+import { numberedName } from './importSbaseDerived';
 import { importBaseFromSbase, type ImportJob } from '../../../service/baseExportService';
 import { announceJobInBackground, trackJob } from '../../../service/jobsEvents';
-import { pickLooseFiles, pickLooseZip } from './looseFileCheck';
+import { pickLooseFiles, pickLooseZip, type LooseKind } from './looseFileCheck';
+import { listZip, zipWithout } from './zipListing';
 import { findColumnTitleProblem } from './importColumnTitle';
 import { buildCleanupSettings, buildImportColumns } from './importPayload';
-import { importFileSizeProblem, importTotalSizeProblem } from './importFileSize';
+import { IMPORT_MAX_BYTES, importFileSizeProblem, importTotalSizeProblem } from './importFileSize';
+import { isOversizedZip, stripAttachments } from './stripAttachments';
 import { openZipTables, type ZipKind } from './zipEntries';
 import { openSbase } from './sbaseFile';
 import type { SbaseImportConfig, SbaseSelection } from './sbaseSelection';
@@ -19,7 +22,7 @@ import { startExcelReview, startReview, startSbaseReview, startZipReview, zipRea
 
 export const resetForm = (ctx: ImportCtx): void => {
   ctx.readAbortRef.current?.abort(); ctx.sbaseRead.current += 1; ctx.setSbase(null); ctx.setSbaseReading(false); ctx.setSelectedSbaseTable(''); ctx.setStep('pick'); ctx.setReviews([]); ctx.setSelectedReview(''); ctx.setReviewError(''); ctx.setApplyToAll(true); ctx.setSharedCleanup(NO_CLEANUP); ctx.setCleanupByFile({});
-  ctx.setFile(null); ctx.setLooseFiles([]); ctx.setTitle(''); ctx.setIncludeData(true); ctx.setIncludeAttachments(true); ctx.setIncludeAutomations(false); ctx.setIncludeSystemColumns(false); ctx.setDragging(false); ctx.setFileError(''); ctx.setPhase('pick'); ctx.setPercent(0); ctx.setJob(null); ctx.setError(''); ctx.setProblems([]);
+  ctx.setFile(null); ctx.setLooseFiles([]); ctx.setZipEntries([]); ctx.setTitle(''); ctx.setIncludeData(true); ctx.setIncludeAttachments(true); ctx.setIncludeAutomations(false); ctx.setIncludeSystemColumns(false); ctx.setDragging(false); ctx.setFileError(''); ctx.setPhase('pick'); ctx.setPercent(0); ctx.setJob(null); ctx.setError(''); ctx.setProblems([]);
 };
 
 // The Jobs panel follows the import from now on: it is tracked there, and this dialog stops asking the server for it
@@ -84,7 +87,8 @@ export const pickFile = async (ctx: ImportCtx, picked: File | null): Promise<voi
     return;
   }
   // a file over 25 MB is refused here, before it is read or uploaded (every format)
-  const tooBig = picked ? importFileSizeProblem(picked.name, picked.size) : '';
+  // (a large .zip is kept: it can still be imported with "Import attachment" off, which leaves its attachments out)
+  const tooBig = picked && !isOversizedZip(picked) ? importFileSizeProblem(picked.name, picked.size) : '';
   if (tooBig) {
     ctx.setFile(null);
     ctx.setFileError(tooBig);
@@ -123,9 +127,53 @@ export const pickLoose = async (ctx: ImportCtx, picked: File[]): Promise<void> =
     ctx.setFileError(badZip);
     return;
   }
+  if (result.zip && result.zip !== file) {
+    await takeZip(ctx, result.zip, looseKind);
+    return;
+  }
+  zipPick += 1;
   ctx.setLooseFiles(result.files);
   ctx.setFile(result.zip);
+  ctx.setZipEntries([]);
   ctx.setFileError(result.error);
+};
+
+// each pick of a zip has its own number, so the listing of a zip that was replaced meanwhile is not applied
+let zipPick = 0;
+
+/**
+ * Takes a picked .zip of csv or json files: its table files are listed one by one under it, so the user sees what is in it and
+ * can leave files out with their x. Nothing is left out by itself: a file that is not valid is listed too, the review shows its
+ * error, and Import Base waits until the user removes it. The zip stays what is uploaded, so its name and its attachments/ go with it.
+ */
+const takeZip = async (ctx: ImportCtx, zip: File, kind: LooseKind): Promise<void> => {
+  // the zip is shown at once; its files are listed under it when they have been read
+  const pick = ++zipPick;
+  ctx.setLooseFiles([]); ctx.setFile(zip); ctx.setZipEntries([]); ctx.setFileError('');
+  const entries = await listZip(zip, kind);
+  // not listed (zipProblem already passed it): it stays one file, as before
+  if (pick !== zipPick || !entries) return;
+  ctx.setZipEntries(entries);
+};
+
+/** Leaves one file of the picked zip out of the import: the zip is repacked without it, and the review is read again */
+export const removeZipEntry = async (ctx: ImportCtx, name: string): Promise<void> => {
+  const zip = ctx.file;
+  if (!zip) return;
+  const rest = ctx.zipEntries.filter((e) => e.name !== name);
+  if (rest.length === 0) {
+    // the last file: nothing is left to import, so the zip is dropped
+    ctx.setFile(null); ctx.setZipEntries([]); ctx.setFileError('');
+    return;
+  }
+  try {
+    const kept = await zipWithout(zip, name);
+    ctx.setFile(kept);
+    ctx.setZipEntries(rest);
+    ctx.setFileError('');
+  } catch {
+    ctx.setFileError(`${zip.name} could not be read.`);
+  }
 };
 
 export const removeLoose = (ctx: ImportCtx, index: number): void => {
@@ -208,7 +256,10 @@ const showFailedJob = (ctx: ImportCtx, finished: ImportJob, isAttached: boolean)
 
 const importOptions = (ctx: ImportCtx, config?: ImportCsvConfig | SbaseImportConfig) => {
   const { isFlat, includeData } = ctx;
-  return { title: ctx.title, includeData, includeAttachments: ctx.includeAttachments && !ctx.attachmentsOff, includeAutomations: !isFlat && ctx.includeAutomations, includeSystemColumns: !isFlat && includeData && ctx.includeSystemColumns, format: ctx.format, ...(config ? { config } : {}) };
+  // With no name typed, a name already used is numbered here (and kept within 50 characters) instead of by the server
+  const sourceName = isFlat ? ctx.defaultBaseName : ctx.sbase?.opened.doc.base.title?.trim() ?? '';
+  const title = ctx.title.trim() || (sourceName ? numberedName(sourceName, ctx.existingBases) : ctx.title);
+  return { title, includeData, includeAttachments: ctx.includeAttachments && !ctx.attachmentsOff, includeAutomations: !isFlat && ctx.includeAutomations, includeSystemColumns: !isFlat && includeData && ctx.includeSystemColumns, format: ctx.format, ...(config ? { config } : {}) };
 };
 
 const showFinishedJob = (ctx: ImportCtx, finished: ImportJob, attached: () => boolean): void => {
@@ -237,8 +288,32 @@ const showImportError = (ctx: ImportCtx, e: any, attached: () => boolean): void 
 
 const isAbort = (e: any): boolean => e?.name === 'AbortError';
 
+// A zip over the limit is imported without its attachments: with "Import attachment" on it is refused, in words that say so
+const oversizedProblem = (ctx: ImportCtx): string => {
+  if (ctx.hasLoose || !isOversizedZip(ctx.file)) return '';
+  if (ctx.includeAttachments && !ctx.attachmentsOff) {
+    return `The file ${ctx.file!.name} is over ${IMPORT_MAX_BYTES >> 20} MB. Untick "Import attachment" to import it without its attachments.`;
+  }
+  return '';
+};
+
 export const start = async (ctx: ImportCtx, config?: ImportCsvConfig | SbaseImportConfig): Promise<void> => {
   if (!ctx.hasFile || !ctx.workspaceId || ctx.nameError) return;
+  let upload: File | File[] = ctx.hasLoose ? ctx.looseFiles : (ctx.file as File);
+  if (!ctx.hasLoose && isOversizedZip(ctx.file)) {
+    const problem = oversizedProblem(ctx);
+    if (problem) { ctx.setFileError(problem); ctx.setReviewError(problem); return; }
+    ctx.setPhase('running'); ctx.setPercent(0);
+    try {
+      const stripped = await stripAttachments(ctx.file as File);
+      const tooBig = importFileSizeProblem(stripped.name, stripped.size);
+      if (tooBig) { ctx.setPhase('pick'); ctx.setFileError(tooBig); ctx.setReviewError(tooBig); return; }
+      upload = stripped;
+    } catch {
+      ctx.setPhase('pick'); ctx.setFileError('The file could not be read');
+      return;
+    }
+  }
   const controller = new AbortController();
   ctx.abortRef.current = controller;
   ctx.jobIdRef.current = null;
@@ -249,7 +324,7 @@ export const start = async (ctx: ImportCtx, config?: ImportCsvConfig | SbaseImpo
   try {
     const finished = await importBaseFromSbase(
       ctx.workspaceId,
-      ctx.hasLoose ? ctx.looseFiles : (ctx.file as File),
+      upload,
       importOptions(ctx, config),
       (value) => { if (attached()) ctx.setPercent(value); },
       controller.signal,
@@ -288,6 +363,11 @@ export const importReviewed = (ctx: ImportCtx): void => {
 };
 
 export const nextStep = (ctx: ImportCtx): void => {
+  const oversized = oversizedProblem(ctx);
+  if (oversized) {
+    ctx.setFileError(oversized);
+    return;
+  }
   if (ctx.hasLoose) startReview(ctx);
   else if (ctx.looseXlsx) startExcelReview(ctx);
   else if (ctx.zipReview) void startZipReview(ctx);
@@ -301,6 +381,7 @@ export interface ImportHandlers {
   pickFile: (picked: File | null) => Promise<void>;
   pickLoose: (picked: File[]) => Promise<void>;
   removeLoose: (index: number) => void;
+  removeZipEntry: (name: string) => Promise<void>;
   changeMapping: (fileName: string, key: string, patch: Partial<ImportColumnMapping>) => void;
   cleanupOf: (fileName: string) => ImportCleanupOptionsState;
   changeCleanup: (fileName: string, next: ImportCleanupOptionsState) => void;
@@ -316,6 +397,7 @@ export const makeHandlers = (ctx: ImportCtx): ImportHandlers => ({
   pickFile: (picked) => pickFile(ctx, picked),
   pickLoose: (picked) => pickLoose(ctx, picked),
   removeLoose: (index) => removeLoose(ctx, index),
+  removeZipEntry: (name) => removeZipEntry(ctx, name),
   changeMapping: (fileName, key, patch) => changeMapping(ctx, fileName, key, patch),
   cleanupOf: (fileName) => cleanupOf(ctx, fileName),
   changeCleanup: (fileName, next) => changeCleanup(ctx, fileName, next),

@@ -122,7 +122,7 @@ const DropZone: React.FC<{ dragging: boolean; onActivate: () => void; onDragging
       onDragging(false);
       onDropFiles(Array.from(e.dataTransfer.files || []));
     }}
-    className={`w-full border-2 border-dashed rounded-xl p-8 flex flex-col items-center gap-2 cursor-pointer transition-colors ${dragging ? 'bg-green-50 border-green-400' : 'hover:bg-gray-50'}`}
+    className={`w-full min-w-0 overflow-hidden border-2 border-dashed rounded-xl p-8 flex flex-col items-center gap-2 cursor-pointer transition-colors ${dragging ? 'bg-green-50 border-green-400' : 'hover:bg-gray-50'}`}
   >
     {children}
   </button>
@@ -352,7 +352,7 @@ const LooseDropContent: React.FC<{ looseLabel: string }> = ({ looseLabel }) => (
 
 const FileDropContent: React.FC<{ file: File | null }> = ({ file }) => (
   <>
-    <span className="text-sm text-gray-700 font-medium">{file?.name}</span>
+    <span className="block w-full min-w-0 text-sm text-gray-700 font-medium truncate text-center px-4" title={file?.name}>{file?.name}</span>
     <span className="text-xs text-gray-500">{file ? formatFileSizeKb(file.size) : null}</span>
   </>
 );
@@ -404,6 +404,29 @@ const LooseFileList: React.FC<StageProps> = ({ ctx, h }) => {
         ))}
       </ul>
       <span className="text-xs text-gray-500">{looseFiles.length} {looseFiles.length === 1 ? 'file' : 'files'}, {formatFileSizeKb(ctx.looseTotalBytes)} in total</span>
+    </div>
+  );
+};
+
+// The table files inside a picked .zip, each with its size and a button to leave it out of the import
+const ZipFileList: React.FC<StageProps> = ({ ctx, h }) => {
+  const { zipEntries, looseLabel } = ctx;
+  const total = zipEntries.reduce((sum, e) => sum + e.size, 0);
+  return (
+    <div className="flex flex-col gap-y-1.5" aria-label={`${looseLabel} files in the zip`}>
+      <ul className="flex flex-col gap-y-1 max-h-40 overflow-y-auto">
+        {zipEntries.map((e) => (
+          <li key={e.name} className="flex items-center gap-2 text-sm text-gray-700 border rounded-lg px-3 py-1.5">
+            <FileText className="w-4 h-4 text-green-600 shrink-0" />
+            <span className="truncate flex-1" title={e.name}>{e.name}</span>
+            <span className="text-xs text-gray-500 shrink-0">{formatFileSizeKb(e.size)}</span>
+            <button type="button" onClick={() => void h.removeZipEntry(e.name)} className="w-6 h-6 rounded hover:bg-gray-100 flex items-center justify-center shrink-0" aria-label={`Remove ${e.name}`}>
+              <X className="w-3.5 h-3.5 text-gray-500" />
+            </button>
+          </li>
+        ))}
+      </ul>
+      <span className="text-xs text-gray-500">{zipEntries.length} {zipEntries.length === 1 ? 'file' : 'files'} in the zip, {formatFileSizeKb(total)} in total</span>
     </div>
   );
 };
@@ -488,7 +511,7 @@ const AdvancedSettings: React.FC<{ ctx: ImportCtx }> = ({ ctx }) => {
           type="checkbox"
           checked={includeAttachments && !attachmentsOff}
           disabled={attachmentsOff}
-          onChange={(e) => ctx.setIncludeAttachments(e.target.checked)}
+          onChange={(e) => { ctx.setIncludeAttachments(e.target.checked); ctx.setFileError(''); }}
         />
         Import attachment<InfoTip label="import attachment" text={attachmentTip} />
       </label>
@@ -538,6 +561,7 @@ const PickForm: React.FC<StageProps> = ({ ctx, h }) => {
       {fileError && <p className="text-xs text-red-600 -mt-2" role="alert">{fileError}</p>}
 
       {hasLoose && <LooseFileList ctx={ctx} h={h} />}
+      {ctx.zipEntries.length > 0 && <ZipFileList ctx={ctx} h={h} />}
 
       <NameField ctx={ctx} />
 

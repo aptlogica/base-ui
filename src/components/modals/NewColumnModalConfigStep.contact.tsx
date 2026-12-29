@@ -104,7 +104,7 @@ export function renderContactConfigStep(props: any) {
             </div>
             <div>
               <button
-                className="flex flex-col items-center gap-2 text-primary-brand text-sm font-medium hover:text-(--color-brand-800) my-3 gap-y-2"
+                className="flex items-center gap-2 text-primary-brand text-sm font-medium hover:text-(--color-brand-800) my-3"
                 onClick={() => setShowPhoneDefault((v: boolean) => !v)}
               >
                 <Plus className="w-5 h-5" />
@@ -131,7 +131,7 @@ export function renderContactConfigStep(props: any) {
             setShowDescription,
             description,
             setDescription,
-            'flex flex-col items-center gap-2 text-primary-brand text-sm font-medium hover:text-(--color-brand-800) mb-3 gap-y-2',
+            'flex items-center gap-2 text-primary-brand text-sm font-medium hover:text-(--color-brand-800) mb-3',
             'absolute right-2 top-0.5 text-gray-400 hover:text-red-500 text-sm'
           )}
         </>
@@ -148,7 +148,7 @@ export function renderContactConfigStep(props: any) {
           <div className="mb-0">
             <button
               type="button"
-              className="flex flex-col items-center gap-2 text-primary-brand text-sm font-medium hover:text-(--color-brand-800) my-3 gap-y-2"
+              className="flex items-center gap-2 text-primary-brand text-sm font-medium hover:text-(--color-brand-800) my-3"
               onClick={() => setShowEmailDefault((v: boolean) => !v)}
             >
               <Plus className="w-5 h-5" />
@@ -172,7 +172,7 @@ export function renderContactConfigStep(props: any) {
             setShowDescription,
             description,
             setDescription,
-            'flex flex-col items-center gap-2 text-primary-brand text-sm font-medium hover:text-(--color-brand-800) my-3 gap-y-2',
+            'flex items-center gap-2 text-primary-brand text-sm font-medium hover:text-(--color-brand-800) my-3',
             'absolute right-2 top-2 text-gray-400 hover:text-red-500'
           )}
         </>
@@ -215,7 +215,7 @@ export function renderContactConfigStep(props: any) {
             setShowDescription,
             description,
             setDescription,
-            'flex flex-col items-center gap-2 text-primary-brand text-sm font-medium hover:text-(--color-brand-800) mb-3 gap-y-2',
+            'flex items-center gap-2 text-primary-brand text-sm font-medium hover:text-(--color-brand-800) mb-3',
             'absolute right-2 top-2 text-gray-400 hover:text-red-500'
           )}
         </>

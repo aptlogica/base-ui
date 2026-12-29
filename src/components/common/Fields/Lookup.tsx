@@ -124,7 +124,9 @@ export const Lookup: React.FC<LookupProps> = ({
 
   const visibleItems = (isAttachmentLookup || isJsonLookup || isLongTextLookup) ? normalizedValues : normalizedValues.slice(0, visibleCount);
   const hiddenItems = (isAttachmentLookup || isJsonLookup || isLongTextLookup) ? [] : normalizedValues.slice(visibleCount);
-  const searchableItems = (isAttachmentLookup || isJsonLookup || isLongTextLookup) ? normalizedValues : hiddenItems;
+  // Multi-select records collapse their options into +N in the cell, so the dropdown has to list every record
+  const hasMultiSelectRecords = sourceFieldType === 'multiSelect' && normalizedValues.some((item: any) => Array.isArray(item));
+  const searchableItems = (isAttachmentLookup || isJsonLookup || isLongTextLookup || hasMultiSelectRecords) ? normalizedValues : hiddenItems;
 
   // Filter hidden items based on search
   const filteredHiddenItems = useMemo(() => {
@@ -155,6 +157,42 @@ export const Lookup: React.FC<LookupProps> = ({
       document.removeEventListener('mousedown', handleClickOutside);
     };
   }, [isDropdownOpen]);
+
+  // Toggle the dropdown, anchored to the cell (used by both the ellipsis and the +N badges)
+  const toggleDropdown = (e: React.MouseEvent<HTMLButtonElement>) => {
+    e.stopPropagation();
+    if (!isDropdownOpen && containerRef.current) {
+      const rect = containerRef.current.getBoundingClientRect();
+      const viewportPadding = 12;
+      // Keep the dropdown proportional to the cell instead of a fixed large width
+      const minWidth = 220;
+      const maxWidth = 320;
+      const maxAllowedWidth = window.innerWidth - viewportPadding * 2;
+      const width = Math.min(Math.max(rect.width, minWidth), maxWidth, maxAllowedWidth);
+
+      // Dropdown is position: fixed, so use viewport coordinates (no scroll offsets)
+      const left = Math.min(
+        Math.max(rect.left, viewportPadding),
+        window.innerWidth - width - viewportPadding
+      );
+
+      const estimatedHeight = 300;
+      const belowTop = rect.bottom + 4;
+      const aboveTop = rect.top - estimatedHeight - 4;
+      const bottomOverflow =
+        belowTop + estimatedHeight > window.innerHeight - viewportPadding;
+      const top = bottomOverflow && aboveTop > viewportPadding
+        ? aboveTop
+        : belowTop;
+
+      setDropdownPosition({
+        top,
+        left,
+        width
+      });
+    }
+    setIsDropdownOpen(!isDropdownOpen);
+  };
 
   // Render wrapper for items
   const renderItemsWrapper = (renderedItems: any[], isInDropdown: boolean) => {
@@ -198,7 +236,12 @@ export const Lookup: React.FC<LookupProps> = ({
       : sourceColumn;
 
     const renderedItems = items
-      .map((item, index) => renderLookupValue(item, sourceColumnWithContext, index))
+      .map((item, index) => renderLookupValue(
+        item,
+        sourceColumnWithContext,
+        index,
+        isInDropdown ? { showAll: true } : { onShowMore: toggleDropdown }
+      ))
       .filter((item) => item !== null);
     return renderItemsWrapper(renderedItems, isInDropdown);
   };
@@ -254,40 +297,7 @@ export const Lookup: React.FC<LookupProps> = ({
         {hiddenItems.length > 0 && !isAttachmentLookup && !isJsonLookup && !isLongTextLookup && (
           <button
             type="button"
-            onClick={(e) => {
-              e.stopPropagation()
-              if (!isDropdownOpen && containerRef.current) {
-                const rect = containerRef.current.getBoundingClientRect();
-                const viewportPadding = 12;
-                // Keep the dropdown proportional to the cell instead of a fixed large width
-                const minWidth = 220;
-                const maxWidth = 320;
-                const maxAllowedWidth = window.innerWidth - viewportPadding * 2;
-                const width = Math.min(Math.max(rect.width, minWidth), maxWidth, maxAllowedWidth);
-
-                // Dropdown is position: fixed, so use viewport coordinates (no scroll offsets)
-                const left = Math.min(
-                  Math.max(rect.left, viewportPadding),
-                  window.innerWidth - width - viewportPadding
-                );
-
-                const estimatedHeight = 300;
-                const belowTop = rect.bottom + 4;
-                const aboveTop = rect.top - estimatedHeight - 4;
-                const bottomOverflow =
-                  belowTop + estimatedHeight > window.innerHeight - viewportPadding;
-                const top = bottomOverflow && aboveTop > viewportPadding
-                  ? aboveTop
-                  : belowTop;
-
-                setDropdownPosition({
-                  top,
-                  left,
-                  width
-                });
-              }
-              setIsDropdownOpen(!isDropdownOpen)
-            }}
+            onClick={toggleDropdown}
             className="inline-flex items-center px-2.5 py-1 rounded-full text-sm bg-gray-100 text-gray-700 border hover:bg-gray-200 transition-colors"
           >
             <MoreHorizontal className="w-3 h-3" />
@@ -295,8 +305,8 @@ export const Lookup: React.FC<LookupProps> = ({
         )}
       </div>
 
-      {/* Dropdown for hidden items - rendered in portal to escape table cell overflow */}
-      {isDropdownOpen && hiddenItems.length > 0 && !isAttachmentLookup && !isJsonLookup && !isLongTextLookup && createPortal(
+      {/* Dropdown - rendered in portal to escape table cell overflow */}
+      {isDropdownOpen && searchableItems.length > 0 && !isAttachmentLookup && !isJsonLookup && !isLongTextLookup && createPortal(
         <div
           ref={dropdownRef}
           className="fixed z-50 bg-gray-100 border rounded-xl shadow-lg"

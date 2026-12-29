@@ -33,11 +33,16 @@ const checkBaseName = (typedName: string, title: string, existingBases: Existing
 const fileNameLengthWord = (name: string): string => (name.trim().length < 3 ? 'shorter than 3' : 'longer than 50');
 
 // the name the base will get when none is typed: the name of the file, numbered when a base already has it
-const numberedName = (defaultBaseName: string, existingBases: ExistingItem[]): string => {
-  let used = defaultBaseName;
+const MAX_BASE_NAME = 50;
+
+// the name is cut so that, with its " (n)" suffix, it never goes over the 50 characters a base name may have
+export const numberedName = (defaultBaseName: string, existingBases: ExistingItem[]): string => {
+  // a name stored in the file may be longer than a base name can be: cut it
+  let used = defaultBaseName.length > MAX_BASE_NAME ? defaultBaseName.slice(0, MAX_BASE_NAME).trimEnd() : defaultBaseName;
   let n = 2;
   while (used && isNameDuplicate(used, existingBases)) {
-    used = `${defaultBaseName} (${n})`;
+    const suffix = ` (${n})`;
+    used = `${defaultBaseName.slice(0, MAX_BASE_NAME - suffix.length).trimEnd()}${suffix}`;
     n += 1;
   }
   return used;

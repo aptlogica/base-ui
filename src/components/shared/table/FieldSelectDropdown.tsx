@@ -62,10 +62,10 @@ export const FieldSelectDropdown: React.FC<FieldSelectDropdownProps> = ({
         aria-haspopup="listbox"
         aria-expanded={isOpen}
       >
-        <span className="flex-1 text-left">
+        <span className="flex-1 min-w-0 text-left">
           {selectedOption ? (
-            <span className="flex-1 text-left flex items-center text-primary">
-              <span className="mr-2 align-middle text-primary">
+            <span className="flex-1 min-w-0 text-left flex items-center text-primary">
+              <span className="mr-2 align-middle text-primary shrink-0">
                 {getFieldTypeIconComponent(
                   selectedOption.uidt || selectedOption.type || 'text',
                   iconClassName,
@@ -74,7 +74,7 @@ export const FieldSelectDropdown: React.FC<FieldSelectDropdownProps> = ({
                   <Type className="w-4 h-4 text-gray-400" />
                 )}
               </span>
-              <span className={`${labelClassName ? labelClassName(selectedOption, true) : ''} text-primary`}>
+              <span className={`${labelClassName ? labelClassName(selectedOption, true) : ''} text-primary min-w-0 truncate`} title={selectedOption.title}>
                 {selectedOption.title}
               </span>
             </span>
@@ -83,9 +83,9 @@ export const FieldSelectDropdown: React.FC<FieldSelectDropdownProps> = ({
           )}
         </span>
         {isOpen ? (
-          <ChevronUp className="w-4 h-4 text-gray-400" />
+          <ChevronUp className="w-4 h-4 text-gray-400 shrink-0 ml-1" />
         ) : (
-          <ChevronDown className="w-4 h-4 text-gray-400" />
+          <ChevronDown className="w-4 h-4 text-gray-400 shrink-0 ml-1" />
         )}
       </button>
 
@@ -113,7 +113,7 @@ export const FieldSelectDropdown: React.FC<FieldSelectDropdownProps> = ({
                 onClick={() => onSelect(option.key)}
                 type="button"
               >
-                <span className="text-gray-500">
+                <span className="text-gray-500 shrink-0">
                   {getFieldTypeIconComponent(
                     option.uidt || option.type || 'text',
                     iconClassName,
@@ -122,8 +122,8 @@ export const FieldSelectDropdown: React.FC<FieldSelectDropdownProps> = ({
                     <Type className="w-4 h-4 text-gray-400" />
                   )}
                 </span>
-                <span className={labelClasses}>{option.title}</span>
-                {showCheck && isSelected && <Check className="w-4 h-4 ml-auto" />}
+                <span className={`${labelClasses} min-w-0 truncate`} title={option.title}>{option.title}</span>
+                {showCheck && isSelected && <Check className="w-4 h-4 ml-auto shrink-0" />}
               </button>
             );
           })}

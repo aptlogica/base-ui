@@ -135,7 +135,7 @@ const CreateRecordModal: React.FC<CreateRecordModalProps> = ({
     }, [isOpen, fields, JSON.stringify(initialValues)]);
 
     // Emptying a text input again means the typed text is gone, so it no longer counts as a change
-    const handleInput = (e: React.FormEvent<HTMLElement>) => {
+    const handleInput = (e: React.InputEvent<HTMLElement>) => {
         const target = e.target as HTMLInputElement | HTMLTextAreaElement;
         // Long text (textarea / rich text editor) only counts once its text is saved into rowData
         if (target.tagName === 'TEXTAREA' || target.isContentEditable) return;

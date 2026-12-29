@@ -203,7 +203,7 @@ const Layout = () => {
           onClose={() => {
             const currentState = (location.state) || {};
             const { importSummary: _omit, ...rest } = currentState;
-            navigate(location.pathname, { replace: true, state: rest });
+            void navigate(location.pathname, { replace: true, state: rest });
           }}
         />
       </div>

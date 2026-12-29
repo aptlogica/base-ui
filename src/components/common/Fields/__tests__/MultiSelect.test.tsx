@@ -183,6 +183,44 @@ describe('MultiSelect Component', () => {
 
       await waitFor(() => expect(screen.getAllByText('Option 1')).toHaveLength(1)); // only dropdown left
     });
+
+    it('waits for the dropdown to close before reporting a pick by default', async () => {
+      render(<MultiSelect value={[]} onChange={mockOnChange} options={defaultOptions} />);
+      await userEvent.click(screen.getByRole('button'));
+      await userEvent.click(screen.getByText('Option 1').closest('button')!);
+      expect(mockOnChange).not.toHaveBeenCalled();
+    });
+
+    it('reports each pick at once with commitOnSelect, while the dropdown stays open', async () => {
+      const onChange = vi.fn();
+      const TestWrapper = () => {
+        const [value, setValue] = useState<string[]>([]);
+        return (
+          <MultiSelect
+            value={value}
+            onChange={(v) => { onChange(v); setValue(v); }}
+            options={defaultOptions}
+            commitOnSelect={true}
+          />
+        );
+      };
+      render(<TestWrapper />);
+      const mainButton = screen.getByRole('button');
+      await userEvent.click(mainButton);
+
+      await userEvent.click(screen.getByText('Option 1').closest('button')!);
+      expect(onChange).toHaveBeenLastCalledWith(['Option 1']);
+      const option2 = screen.getAllByText('Option 2').find(el => el.closest('button') !== mainButton)!;
+      await userEvent.click(option2.closest('button')!);
+      expect(onChange).toHaveBeenLastCalledWith(['Option 1', 'Option 2']);
+      // unpicking is reported too, and closing the dropdown reports nothing more
+      const dropdownOption1 = screen.getAllByText('Option 1').find(el => el.closest('button') !== mainButton)!;
+      await userEvent.click(dropdownOption1.closest('button')!);
+      expect(onChange).toHaveBeenLastCalledWith(['Option 2']);
+      const calls = onChange.mock.calls.length;
+      await userEvent.click(mainButton);
+      expect(onChange).toHaveBeenCalledTimes(calls);
+    });
   });
 
   describe('Dropdown Interaction', () => {

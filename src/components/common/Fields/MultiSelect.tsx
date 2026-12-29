@@ -25,6 +25,9 @@ interface MultiSelectProps {
   allowEdit?: boolean; // true = single click opens dropdown, false = double click for manual edit
   readOnly?: boolean; // true = completely prevent editing
   helperText?: string;
+  // true = report every pick at once. By default a pick is reported when the dropdown closes, which a container that
+  // stops mousedown (a filter popover) never lets happen.
+  commitOnSelect?: boolean;
   config?: {
     defaultValue?: string[];
     options?: Array<string | SelectOption>;
@@ -47,6 +50,7 @@ export const MultiSelect: React.FC<MultiSelectProps> = ({
   allowEdit = true,
   readOnly = false,
   helperText,
+  commitOnSelect = false,
   config = {}
 }) => {
   const { options: configOptions = options, maxSelections: configMaxSelections = maxSelections } = config;
@@ -145,7 +149,18 @@ export const MultiSelect: React.FC<MultiSelectProps> = ({
     }
 
     setLocalValue(newValue);
+    if (commitOnSelect) {
+      reportNow(newValue);
+      return;
+    }
     setIsDirty(true);
+  };
+
+  // Reports a value at once, without waiting for the dropdown to close; the value is kept until the parent passes it back
+  const reportNow = (nextValue: string[]) => {
+    pendingCommitRef.current = nextValue;
+    onChange(nextValue);
+    setError(validate(nextValue));
   };
 
   const handleRemoveOption = (option: string, e: React.MouseEvent) => {
@@ -153,7 +168,9 @@ export const MultiSelect: React.FC<MultiSelectProps> = ({
     if (readOnly) return;
     const newValue = localValue.filter(v => v !== option);
     setLocalValue(newValue);
-    if (isOpen) {
+    if (commitOnSelect) {
+      reportNow(newValue);
+    } else if (isOpen) {
       setIsDirty(true);
     } else {
       commitSelection(newValue);

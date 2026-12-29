@@ -30,7 +30,7 @@ function renderDescriptionToggle({
   setShowDescription,
   description,
   setDescription,
-  buttonClassName = 'flex flex-col items-center gap-2 text-primary-brand text-sm font-medium hover:text-(--color-brand-800) mb-3 gap-y-2',
+  buttonClassName = 'flex items-center gap-2 text-primary-brand text-sm font-medium hover:text-(--color-brand-800) mb-3',
   wrapperClassName = 'relative',
   clearButtonClassName = 'absolute right-2 top-2 text-gray-400 hover:text-red-500',
 }: {
@@ -76,7 +76,7 @@ function renderDescriptionToggle({
   );
 }
 
-const descriptionButtonClassName = 'flex flex-col items-center gap-2 text-primary-brand text-sm font-medium hover:text-(--color-brand-800) my-3 gap-y-2';
+const descriptionButtonClassName = 'flex items-center gap-2 text-primary-brand text-sm font-medium hover:text-(--color-brand-800) my-3';
 const descriptionWrapperClassName = 'relative';
 const descriptionClearButtonClassName = 'absolute right-2 top-2 text-gray-400 hover:text-red-500';
 
@@ -1202,7 +1202,7 @@ export function renderNewColumnConfigStep(props: any) {
     setShow,
     children,
     label = 'Set default value',
-    buttonClassName = 'flex flex-col items-center gap-2 text-primary-brand text-sm font-medium hover:text-(--color-brand-800) mb-3 gap-y-2',
+    buttonClassName = 'flex items-center gap-2 text-primary-brand text-sm font-medium hover:text-(--color-brand-800) mb-3',
     wrapperClassName = '',
   }: {
     show: boolean;
@@ -1424,7 +1424,7 @@ export function renderNewColumnConfigStep(props: any) {
                 />
               </>
             )}
-            <button className="flex flex-col items-center gap-2 text-primary-brand text-sm font-medium hover:text-(--color-brand-800) my-3 gap-y-2" onClick={() => setShowPercentDefault((v: boolean) => !v)}>
+            <button className="flex items-center gap-2 text-primary-brand text-sm font-medium hover:text-(--color-brand-800) my-3" onClick={() => setShowPercentDefault((v: boolean) => !v)}>
               <Plus className="w-5 h-5" />
               Set default value
             </button>
@@ -1446,7 +1446,7 @@ export function renderNewColumnConfigStep(props: any) {
               />
             )}
             <div className="relative">
-              <button className="flex flex-col items-center gap-2 text-primary-brand text-sm font-medium hover:text-(--color-brand-800) my-3 gap-y-2" onClick={() => setShowDescription((v: boolean) => !v)}>
+              <button className="flex items-center gap-2 text-primary-brand text-sm font-medium hover:text-(--color-brand-800) my-3" onClick={() => setShowDescription((v: boolean) => !v)}>
                 <Plus className="w-5 h-5" />
                 Add description
               </button>
@@ -1486,7 +1486,7 @@ export function renderNewColumnConfigStep(props: any) {
               placeholder="Select precision"
               clearable
             />
-            <button className="flex flex-col items-center gap-2 text-primary-brand text-sm font-medium hover:text-(--color-brand-800) my-3 gap-y-2" onClick={() => setShowCurrencyDefault((v: boolean)  => !v)}>
+            <button className="flex items-center gap-2 text-primary-brand text-sm font-medium hover:text-(--color-brand-800) my-3" onClick={() => setShowCurrencyDefault((v: boolean)  => !v)}>
               <Plus className="w-5 h-5" />
               Set default value
             </button>
@@ -1506,7 +1506,7 @@ export function renderNewColumnConfigStep(props: any) {
               />
             )}
             <div className="relative">
-              <button className="flex flex-col items-center gap-2 text-primary-brand text-sm font-medium hover:text-(--color-brand-800) my-3 gap-y-2" onClick={() => setShowDescription((v: boolean) => !v)}>
+              <button className="flex items-center gap-2 text-primary-brand text-sm font-medium hover:text-(--color-brand-800) my-3" onClick={() => setShowDescription((v: boolean) => !v)}>
                 <Plus className="w-5 h-5" />
                 Add description
               </button>
@@ -1539,7 +1539,7 @@ export function renderNewColumnConfigStep(props: any) {
               onChange={(val) => setDurationFormat(val as string)}
             />
 
-            <button className="flex flex-col items-center gap-2 text-primary-brand text-sm font-medium hover:text-(--color-brand-800) my-3 gap-y-2" onClick={() => setShowDurationDefault((v: boolean) => !v)}>
+            <button className="flex items-center gap-2 text-primary-brand text-sm font-medium hover:text-(--color-brand-800) my-3" onClick={() => setShowDurationDefault((v: boolean) => !v)}>
               <Plus className="w-5 h-5" />
               Set default value
             </button>
@@ -1556,7 +1556,7 @@ export function renderNewColumnConfigStep(props: any) {
             )}
 
             <div className="relative">
-              <button className="flex flex-col items-center gap-2 text-primary-brand text-sm font-medium hover:text-(--color-brand-800) my-3 gap-y-2" onClick={() => setShowDescription((v: boolean) => !v)}>
+              <button className="flex items-center gap-2 text-primary-brand text-sm font-medium hover:text-(--color-brand-800) my-3" onClick={() => setShowDescription((v: boolean) => !v)}>
                 <Plus className="w-5 h-5" />
                 Add description
               </button>
@@ -1650,7 +1650,7 @@ export function renderNewColumnConfigStep(props: any) {
               setShowDescription,
               description,
               setDescription,
-              buttonClassName: 'flex flex-col items-center gap-2 text-primary-brand text-sm font-medium hover:text-(--color-brand-800) my-3 gap-y-2',
+              buttonClassName: 'flex items-center gap-2 text-primary-brand text-sm font-medium hover:text-(--color-brand-800) my-3',
               wrapperClassName: 'relative',
             })}
           </>
@@ -1695,7 +1695,7 @@ export function renderNewColumnConfigStep(props: any) {
               setShowDescription,
               description,
               setDescription,
-              buttonClassName: 'flex flex-col items-center gap-2 text-primary-brand text-sm font-medium hover:text-(--color-brand-800) my-3 gap-y-2',
+              buttonClassName: 'flex items-center gap-2 text-primary-brand text-sm font-medium hover:text-(--color-brand-800) my-3',
               wrapperClassName: 'relative',
             })}
           </>
@@ -1707,7 +1707,7 @@ export function renderNewColumnConfigStep(props: any) {
             setShowDescription,
             description,
             setDescription,
-            buttonClassName: 'flex flex-col items-center gap-2 text-primary-brand text-sm font-medium hover:text-(--color-brand-800) my-3 gap-y-2',
+            buttonClassName: 'flex items-center gap-2 text-primary-brand text-sm font-medium hover:text-(--color-brand-800) my-3',
             wrapperClassName: 'mb-3 relative',
           })
         );
@@ -1734,7 +1734,7 @@ export function renderNewColumnConfigStep(props: any) {
               setShowDescription,
               description,
               setDescription,
-              buttonClassName: 'flex flex-col items-center gap-2 text-primary-brand text-sm font-medium hover:text-(--color-brand-800) mb-3 gap-y-2',
+              buttonClassName: 'flex items-center gap-2 text-primary-brand text-sm font-medium hover:text-(--color-brand-800) mb-3',
               wrapperClassName: 'relative',
             })}
           </>
@@ -1747,7 +1747,7 @@ export function renderNewColumnConfigStep(props: any) {
             setShowDescription,
             description,
             setDescription,
-            buttonClassName: 'flex flex-col items-center gap-2 text-primary-brand text-sm font-medium hover:text-(--color-brand-800) mb-3 gap-y-2',
+            buttonClassName: 'flex items-center gap-2 text-primary-brand text-sm font-medium hover:text-(--color-brand-800) mb-3',
             wrapperClassName: 'relative',
           })
         );

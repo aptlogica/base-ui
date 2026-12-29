@@ -150,7 +150,7 @@ describe('validateTableName', () => {
     const longName = 'a'.repeat(51);
     const result = validateTableName(longName, existingTables);
     expect(result.isValid).toBe(false);
-    expect(result.error).toBe('Table name must be less than 50 characters');
+    expect(result.error).toBe('Table name must be 50 characters or fewer');
   });
 
   it('should return error for duplicate name', () => {
@@ -203,7 +203,7 @@ describe('validateViewName', () => {
     const longName = 'a'.repeat(51);
     const result = validateViewName(longName, existingViews);
     expect(result.isValid).toBe(false);
-    expect(result.error).toBe('View name must be less than 50 characters');
+    expect(result.error).toBe('View name must be 50 characters or fewer');
   });
 
   it('should return error for duplicate name', () => {
@@ -263,7 +263,7 @@ describe('validateBaseName', () => {
     const longName = 'a'.repeat(51);
     const result = validateBaseName(longName, existingBases);
     expect(result.isValid).toBe(false);
-    expect(result.error).toBe('Base name must be less than 50 characters');
+    expect(result.error).toBe('Base name must be 50 characters or fewer');
   });
 
   it('should return error for duplicate name', () => {
@@ -336,7 +336,7 @@ describe('validateWorkspaceName', () => {
     const longName = 'a'.repeat(51);
     const result = validateWorkspaceName(longName, existingWorkspaces);
     expect(result.isValid).toBe(false);
-    expect(result.error).toBe('Workspace name must be less than 50 characters');
+    expect(result.error).toBe('Workspace name must be 50 characters or fewer');
   });
 
   it('should return error for duplicate name', () => {

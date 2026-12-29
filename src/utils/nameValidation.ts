@@ -109,7 +109,7 @@ export const validateTableName = (
   }
 
   if (trimmedName.length > 50) {
-    return { isValid: false, error: 'Table name must be less than 50 characters' };
+    return { isValid: false, error: 'Table name must be 50 characters or fewer' };
   }
 
   if (isNameDuplicate(trimmedName, existingTables, currentItemId)) {
@@ -141,7 +141,7 @@ export const validateViewName = (
   }
 
   if (trimmedName.length > 50) {
-    return { isValid: false, error: 'View name must be less than 50 characters' };
+    return { isValid: false, error: 'View name must be 50 characters or fewer' };
   }
 
   if (isNameDuplicate(trimmedName, existingViews, currentItemId)) {
@@ -180,7 +180,7 @@ export const validateBaseName = (
   }
 
   if (trimmedName.length > 50) {
-    return { isValid: false, error: 'Base name must be less than 50 characters' };
+    return { isValid: false, error: 'Base name must be 50 characters or fewer' };
   }
 
   if (isNameDuplicate(trimmedName, existingBases, currentItemId)) {
@@ -212,7 +212,7 @@ export const validateWorkspaceName = (
   }
 
   if (trimmedName.length > 50) {
-    return { isValid: false, error: 'Workspace name must be less than 50 characters' };
+    return { isValid: false, error: 'Workspace name must be 50 characters or fewer' };
   }
 
   if (isNameDuplicate(trimmedName, existingWorkspaces, currentItemId)) {

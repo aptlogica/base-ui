@@ -103,4 +103,29 @@ describe('renderBasicConfigStep', () => {
     fireEvent.change(screen.getByTestId('decimal-field'), { target: { value: '2.5' } });
     expect(baseProps.setDefaultValue).toHaveBeenCalledWith('2.5');
   });
+
+  it.each(['text', 'longText', 'number', 'decimal'])('toggles the default value of a %s field', (key) => {
+    render(<div>{renderBasicConfigStep({ ...baseProps, selectedType: { key } })}</div>);
+    fireEvent.click(screen.getByRole('button', { name: /Set default value/ }));
+    expect(baseProps.setShowTextDefault).toHaveBeenCalledTimes(1);
+    const toggle = baseProps.setShowTextDefault.mock.calls[0][0];
+    expect(toggle(false)).toBe(true);
+  });
+
+  it('renders long text and number defaults', () => {
+    const { rerender } = render(<div>{renderBasicConfigStep({ ...baseProps, selectedType: { key: 'longText' }, showTextDefault: true })}</div>);
+    fireEvent.change(screen.getByTestId('long-text'), { target: { value: 'abc' } });
+    expect(baseProps.setDefaultValue).toHaveBeenCalledWith('abc');
+    fireEvent.click(screen.getByLabelText(/rich text/i));
+    expect(baseProps.setRichText).toHaveBeenCalledWith(true);
+    rerender(<div>{renderBasicConfigStep({ ...baseProps, selectedType: { key: 'number' }, showTextDefault: true })}</div>);
+    fireEvent.change(screen.getByTestId('number-field'), { target: { value: '7' } });
+    expect(baseProps.setDefaultValue).toHaveBeenCalledWith('7');
+    fireEvent.click(screen.getByLabelText(/thousands/i));
+    expect(baseProps.setShowThousands).toHaveBeenCalledWith(true);
+  });
+
+  it('renders nothing for an unknown type', () => {
+    expect(renderBasicConfigStep({ ...baseProps, selectedType: { key: 'zzz' } })).toBeNull();
+  });
 });

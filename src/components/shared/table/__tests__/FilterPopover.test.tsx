@@ -75,6 +75,10 @@ vi.mock('../LinkFilterValue', () => ({
   ),
 }));
 
+vi.mock('../../../../hooks/useLookupFilterColumns', () => ({
+  useLookupFilterColumns: (columns: unknown[]) => columns,
+}));
+
 vi.mock('../../../../hooks/useApi', () => ({
   useGetTenantUsers: vi.fn(() => ({
     data: [
@@ -307,6 +311,41 @@ describe('FilterPopover', () => {
         operator: 'is equal',
         value: '',
       });
+    });
+
+    it('keeps the type of a lookup when an existing filter is changed to it, and drops it for any other field', async () => {
+      const columns: any[] = [
+        ...defaultColumns,
+        { id: 'col-l', title: 'Tags lookup', column_name: 'lk', uidt: 'multiSelect', lookupType: 'multiSelect', config: {} },
+      ];
+      const { rerender } = render(
+        <FilterPopover
+          columns={columns}
+          filters={[{ column: 'name', operator: 'contains', value: 'abc', logic: 'AND' }]}
+          onAddFilter={mockOnAddFilter}
+          onRemoveFilter={mockOnRemoveFilter}
+          onUpdateFilter={mockOnUpdateFilter}
+        />
+      );
+      await userEvent.click(screen.getByRole('button', { name: /Filter/i }));
+      await userEvent.click(screen.getByRole('button', { name: /Name/i }));
+      await userEvent.click(within(screen.getByTestId('filter-field-options-0')).getByText('Tags lookup'));
+      expect(mockOnUpdateFilter).toHaveBeenLastCalledWith(0, expect.objectContaining({ column: 'lk', lookupType: 'multiSelect' }));
+
+      rerender(
+        <FilterPopover
+          columns={columns}
+          filters={[{ column: 'lk', operator: 'is equal', value: '', logic: 'AND', lookupType: 'multiSelect' }]}
+          onAddFilter={mockOnAddFilter}
+          onRemoveFilter={mockOnRemoveFilter}
+          onUpdateFilter={mockOnUpdateFilter}
+        />
+      );
+      await userEvent.click(screen.getByRole('button', { name: /Tags lookup/i }));
+      await userEvent.click(within(screen.getByTestId('filter-field-options-0')).getByText('Count'));
+      const [, updates] = mockOnUpdateFilter.mock.calls.at(-1)!;
+      expect(updates).toMatchObject({ column: 'count' });
+      expect('lookupType' in updates && updates.lookupType === undefined).toBe(true);
     });
   });
 
@@ -750,6 +789,40 @@ describe('FilterPopover', () => {
         value: '',
         logic: 'AND',
       });
+    });
+
+    it('keeps the type of a lookup field on the filter it adds', async () => {
+      render(
+        <FilterPopover
+          columns={[{ id: 'col-l', title: 'Lk', column_name: 'lk', uidt: 'percent', lookupType: 'percent', config: {} }]}
+          filters={[]}
+          onAddFilter={mockOnAddFilter}
+          onRemoveFilter={mockOnRemoveFilter}
+          onUpdateFilter={mockOnUpdateFilter}
+        />
+      );
+
+      await userEvent.click(screen.getByRole('button', { name: /Filter/i }));
+      await userEvent.click(screen.getByRole('button', { name: /Select field/i }));
+      await userEvent.click(within(screen.getByTestId('filter-new-field-options')).getByText('Lk'));
+      await userEvent.click(document.querySelector('button[title="Apply filter"]') as HTMLButtonElement);
+
+      expect(mockOnAddFilter).toHaveBeenCalledWith(expect.objectContaining({ column: 'lk', lookupType: 'percent' }));
+    });
+
+    it('disables the value input until a field is chosen', async () => {
+      render(
+        <FilterPopover
+          columns={defaultColumns}
+          filters={[]}
+          onAddFilter={mockOnAddFilter}
+          onRemoveFilter={mockOnRemoveFilter}
+          onUpdateFilter={mockOnUpdateFilter}
+        />
+      );
+      await userEvent.click(screen.getByRole('button', { name: /Filter/i }));
+      const input = screen.queryByPlaceholderText('Enter a value');
+      if (input) expect(input).toBeDisabled();
     });
   });
 });

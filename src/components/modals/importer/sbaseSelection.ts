@@ -4,7 +4,7 @@
 // Support: support@aptlogica.com | support@serenibase.com
 
 import type { SbaseDoc, SbaseField, SbaseTable } from './sbaseFile';
-import { validateColumnTitle } from './importColumnTitle';
+import { validateColumnTitle, validateTableTitle } from './importColumnTitle';
 import type { ImportCleanupOptionsState } from './ImportCleanupOptions';
 import { SBASE_FIELD_TYPES, hasNoDefault } from './sbaseFieldType';
 
@@ -504,7 +504,7 @@ const markFieldsShown = (ctx: ResolveCtx, t: SbaseTable, lostKeys: { table: stri
 const checkTableTitles = (ctx: ResolveCtx, t: SbaseTable, fieldIncluded: Record<string, boolean>, problems: string[]): number => {
   const choice = ctx.sel.tables[t.key];
   const title = (choice?.title ?? t.title).trim();
-  const tableProblem = validateColumnTitle(title);
+  const tableProblem = validateTableTitle(title);
   if (tableProblem) problems.push(`Table "${t.title}": ${tableProblem.toLowerCase()}`);
   return checkTableFields(t, choice, title, fieldIncluded, problems);
 };
