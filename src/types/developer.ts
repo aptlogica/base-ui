@@ -391,6 +391,27 @@ export interface CreateAppUserRequest {
   link_base_id?: string;
 }
 
+/** Several users, all with the same roles, apps, attributes and password. At most 50 emails */
+export interface CreateAppUsersRequest extends Omit<CreateAppUserRequest, 'email' | 'first_name' | 'last_name'> {
+  emails: string[];
+}
+
+/** What became of one email */
+export interface CreateAppUserResult {
+  email: string;
+  status: 'added' | 'exists' | 'failed';
+  id?: string;
+  code?: string;
+  message?: string;
+  /** Added, but the invite or welcome email could not be queued */
+  email_failed?: boolean;
+}
+
+export interface CreateAppUsersResult {
+  added: number;
+  results: CreateAppUserResult[];
+}
+
 /** An app with a redirect address, which links in emails can open */
 export interface EmailLinkApp {
   base_id: string;

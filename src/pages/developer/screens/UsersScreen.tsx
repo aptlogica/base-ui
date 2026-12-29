@@ -26,6 +26,7 @@ import type {
   AppUserDetail,
   AppUserEmail,
   AppUserStatus,
+  CreateAppUserResult,
   EmailLinkApp,
   UserAttribute,
   WorkspaceLoginSettings,
@@ -691,6 +692,56 @@ const AttributeInputs: React.FC<{ attributes: UserAttribute[]; values: Record<st
   </div>
 );
 
+const MAX_EMAILS = 50;
+/** Emails sent in one request: each takes a moment, and a request must end within 30 seconds */
+const EMAILS_PER_REQUEST = 10;
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/** The emails in a pasted list, each once whatever its case */
+const splitEmails = (text: string) => {
+  const seen = new Map<string, string>();
+  for (const e of text.split(/[\s,;]+/)) if (e && !seen.has(e.toLowerCase())) seen.set(e.toLowerCase(), e);
+  return [...seen.values()];
+};
+
+const RESULT: Record<CreateAppUserResult['status'], { label: string; tone: Tone }> = {
+  added: { label: 'Added', tone: 'green' },
+  exists: { label: 'Already exists', tone: 'gray' },
+  failed: { label: 'Not added', tone: 'red' },
+};
+
+const AddResults: React.FC<{ results: CreateAppUserResult[]; total: number; invite: boolean }> = ({ results, total, invite }) => {
+  const count = (s: CreateAppUserResult['status']) => results.filter((r) => r.status === s).length;
+  return (
+    <div className="flex flex-col gap-3">
+      <p role="status" className="text-sm text-primary">
+        {results.length < total
+          ? `${results.length} of ${total} done. Keep this window open.`
+          : `${count('added')} added, ${count('exists')} already existed, ${count('failed')} not added.`}
+      </p>
+      <ul aria-label="Results" className="flex flex-col divide-y rounded-xl border">
+        {results.map((r) => (
+          <li key={r.email} className="flex items-center gap-3 px-4 py-2.5 text-sm">
+            <span className="flex-1 min-w-0">
+              <span className="block truncate text-primary">{r.email}</span>
+              {r.status === 'failed' && <span className="block text-xs text-red-700">{r.message}</span>}
+              {r.email_failed && (
+                <span className="block text-xs text-amber-700">
+                  {invite ? 'The invite could not be sent. Open the user to send it again.' : 'The welcome email could not be sent.'}
+                </span>
+              )}
+            </span>
+            <Badge tone={RESULT[r.status].tone}>{RESULT[r.status].label}</Badge>
+          </li>
+        ))}
+      </ul>
+      {results.length === total && count('exists') > 0 && (
+        <p className="text-xs text-secondary">Users who already existed were not changed: their roles and apps are as before.</p>
+      )}
+    </div>
+  );
+};
+
 const AddUserModal: React.FC<{ baseId: string; workspaceId: string; baseTitle: string; workspaceTitle: string; onClose: () => void; onAdded: (u: AppUser) => void }> = ({
   baseId,
   workspaceId,
@@ -703,9 +754,13 @@ const AddUserModal: React.FC<{ baseId: string; workspaceId: string; baseTitle: s
   const { ws, defaultRoles, redirects } = useWorkspaceSettings(workspaceId, baseId);
   const roleNames = useRoleNames(workspaceId, baseId);
   const { data: wsStatus } = useWorkspaceAppAuth(workspaceMode ? workspaceId : undefined);
-  const { create } = useAppUserMutations(workspaceId, baseId);
+  const { create, createMany } = useAppUserMutations(workspaceId, baseId);
   const toast = useToast();
   const [invite, setInvite] = useState(true);
+  const [many, setMany] = useState(false);
+  const [list, setList] = useState('');
+  const [sending, setSending] = useState(false);
+  const [results, setResults] = useState<CreateAppUserResult[] | null>(null);
   const [email, setEmail] = useState('');
   const [first, setFirst] = useState('');
   const [last, setLast] = useState('');
@@ -726,26 +781,63 @@ const AddUserModal: React.FC<{ baseId: string; workspaceId: string; baseTitle: s
   // In the workspace the server finds a base with a redirect address for the invite link
   const noRedirect = !workspaceMode && invite && redirects === 0;
   const chosenRoles = roles ?? defaultRoles ?? [];
-  const emailOk = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
+  const emails = splitEmails(list);
+  const badEmails = emails.filter((e) => !EMAIL_PATTERN.test(e));
+  const listError =
+    emails.length > MAX_EMAILS
+      ? `At most ${MAX_EMAILS} at a time: this list has ${emails.length}.`
+      : badEmails.length
+        ? `Not an email address: ${badEmails.slice(0, 3).join(', ')}${badEmails.length > 3 ? ` and ${badEmails.length - 3} more` : ''}`
+        : undefined;
+  // A list has no names, so it can't be used where they are required
+  const namesRequired = !!(profile?.first_name_required || profile?.last_name_required);
   const missing =
-    !emailOk ||
-    (profile?.first_name_required && !first.trim()) ||
-    (profile?.last_name_required && !last.trim()) ||
+    (many
+      ? !emails.length || !!listError || namesRequired
+      : !EMAIL_PATTERN.test(email.trim()) || (profile?.first_name_required && !first.trim()) || (profile?.last_name_required && !last.trim())) ||
     (profile?.attributes ?? []).some((a) => a.required && !(attrs[a.name] ?? []).length) ||
     (!invite && password.length < minLength);
 
-  const submit = () =>
+  const shared = {
+    attributes: Object.keys(attrs).length ? attrs : undefined,
+    password: invite ? undefined : password,
+    invite,
+    ...(workspaceMode ? { base_ids: apps } : { base_id: baseId }),
+    ...(workspaceMode && invite && link ? { link_base_id: link.base_id } : {}),
+    roles: chosenRoles,
+  };
+
+  const submitMany = async () => {
+    setSending(true);
+    let done: CreateAppUserResult[] = [];
+    setResults(done);
+    try {
+      for (let i = 0; i < emails.length; i += EMAILS_PER_REQUEST) {
+        const { results: part } = await createMany.mutateAsync({ ...shared, emails: emails.slice(i, i + EMAILS_PER_REQUEST) });
+        done = [...done, ...part];
+        setResults(done);
+      }
+    } catch (e) {
+      // What refuses one request would refuse the next, so the rest is not sent
+      const message = (e as Error).message;
+      setResults([...done, ...emails.slice(done.length).map((x) => ({ email: x, status: 'failed' as const, message }))]);
+    } finally {
+      setSending(false);
+    }
+  };
+  const failed = (results ?? []).filter((r) => r.status === 'failed');
+  const retry = () => {
+    setList(failed.map((r) => r.email).join(', '));
+    setResults(null);
+  };
+
+  const submitOne = () =>
     create.mutate(
       {
+        ...shared,
         email: email.trim(),
         first_name: first.trim() || undefined,
         last_name: last.trim() || undefined,
-        attributes: Object.keys(attrs).length ? attrs : undefined,
-        password: invite ? undefined : password,
-        invite,
-        ...(workspaceMode ? { base_ids: apps } : { base_id: baseId }),
-        ...(workspaceMode && invite && link ? { link_base_id: link.base_id } : {}),
-        roles: chosenRoles,
       },
       {
         onSuccess: (u) => {
@@ -762,106 +854,141 @@ const AddUserModal: React.FC<{ baseId: string; workspaceId: string; baseTitle: s
     <Modal
       open
       size="lg"
-      title="Add an app user"
+      title={many ? 'Add app users' : 'Add an app user'}
       subtitle={`One account for every base in ${workspaceTitle}.`}
       icon={<UserPlus />}
-      onClose={onClose}
+      onClose={() => !sending && onClose()}
       footer={
-        <>
-          <Button onClick={onClose}>Cancel</Button>
-          <Button variant="primary" busy={create.isPending} disabled={!!missing || !!noRedirect} onClick={submit}>
-            {invite ? 'Send invite' : 'Add user'}
-          </Button>
-        </>
+        results ? (
+          <>
+            {failed.length > 0 && !sending && <Button onClick={retry}>Try the failed ones again</Button>}
+            <Button variant="primary" busy={sending} onClick={onClose}>
+              Done
+            </Button>
+          </>
+        ) : (
+          <>
+            <Button onClick={onClose}>Cancel</Button>
+            <Button variant="primary" busy={create.isPending} disabled={!!missing || !!noRedirect} onClick={many ? () => void submitMany() : submitOne}>
+              {many
+                ? `${invite ? 'Send' : 'Add'} ${emails.length || ''} ${invite ? 'invite' : 'user'}${emails.length === 1 ? '' : 's'}`.replace('  ', ' ')
+                : invite
+                  ? 'Send invite'
+                  : 'Add user'}
+            </Button>
+          </>
+        )
       }
     >
-      <div className="flex flex-col gap-5">
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          {(
-            [
-              [true, 'Invite by email', 'They choose their own password from the email.'],
-              [false, 'Set a password', `You give them the password: the welcome email doesn’t contain it.${ws?.verify_added_users ? ' Their email is marked verified.' : ''}`],
-            ] as const
-          ).map(([value, label, hint]) => (
-            <ChoiceCard key={label} name="mode" label={label} hint={hint} checked={invite === value} onSelect={() => setInvite(value)} />
-          ))}
-        </div>
-        {noRedirect && (
-          <Note>Add a redirect address on Login settings › This base first: the invite link opens it.</Note>
-        )}
-        <Field label="Email *">
-          <input autoFocus type="email" className={inputClass} value={email} onChange={(e) => setEmail(e.target.value)} />
-        </Field>
-        <div className="grid grid-cols-2 gap-4">
-          <Field label={`First name${profile?.first_name_required ? ' *' : ''}`}>
-            <input className={inputClass} value={first} onChange={(e) => setFirst(e.target.value)} />
-          </Field>
-          <Field label={`Last name${profile?.last_name_required ? ' *' : ''}`}>
-            <input className={inputClass} value={last} onChange={(e) => setLast(e.target.value)} />
-          </Field>
-        </div>
-        {!invite && (
-          <Field label="Password *" hint={`At least ${minLength} characters${ws?.require_letter_and_digit ? ', with a letter and a digit' : ''}.`}>
-            <input type="password" autoComplete="new-password" className={inputClass} value={password} onChange={(e) => setPassword(e.target.value)} />
-          </Field>
-        )}
-        {profile && profile.attributes.length > 0 && <AttributeInputs attributes={profile.attributes} values={attrs} onChange={setAttrs} />}
-        <fieldset>
-          <legend className="text-sm font-medium text-primary mb-1.5">
-            {workspaceMode ? 'Roles' : `Roles on ${baseTitle}`}
-            {workspaceMode && <span className="ml-2 text-xs font-normal text-secondary">Apply to every base; each base’s rules set what they allow there</span>}
-          </legend>
-          {roleNames.length === 0 ? (
-            <p className="text-sm text-secondary">Only Authenticated. Add custom roles on Roles & rules.</p>
-          ) : (
-            <div className="flex flex-wrap gap-x-5 gap-y-2">
-              {roleNames.map((r) => (
-                  <label key={r.name} className="flex items-center gap-2.5 text-sm text-primary">
-                    <input
-                      type="checkbox"
-                      className={checkboxClass}
-                      checked={chosenRoles.includes(r.name)}
-                      onChange={(e) => setRoles(e.target.checked ? [...chosenRoles, r.name] : chosenRoles.filter((x) => x !== r.name))}
-                    />
-                    {r.name}
-                  </label>
-                ))}
-            </div>
+      {results ? (
+        <AddResults results={results} total={emails.length} invite={invite} />
+      ) : (
+        <div className="flex flex-col gap-5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <ChoiceCard name="count" label="One user" hint="With their name." checked={!many} onSelect={() => setMany(false)} />
+            <ChoiceCard name="count" label="Several users" hint={`Up to ${MAX_EMAILS} emails, with the same roles.`} checked={many} onSelect={() => setMany(true)} />
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            {(
+              [
+                [true, 'Invite by email', 'They choose their own password from the email.'],
+                [false, 'Set a password', `You give them the password: the welcome email doesn’t contain it.${ws?.verify_added_users ? ' Their email is marked verified.' : ''}`],
+              ] as const
+            ).map(([value, label, hint]) => (
+              <ChoiceCard key={label} name="mode" label={label} hint={hint} checked={invite === value} onSelect={() => setInvite(value)} />
+            ))}
+          </div>
+          {noRedirect && (
+            <Note>Add a redirect address on Login settings › This base first: the invite link opens it.</Note>
           )}
-        </fieldset>
-        {workspaceMode && (
+          {many ? (
+            <>
+              {namesRequired && <Note>This workspace requires a name for every user, so add them one at a time.</Note>}
+              <Field label="Emails *" hint={`Separated by commas, spaces or new lines.${emails.length ? ` ${emails.length} so far.` : ''}`} error={listError}>
+                <textarea autoFocus className={`${inputClass} h-28! py-2`} value={list} onChange={(e) => setList(e.target.value)} />
+              </Field>
+            </>
+          ) : (
+            <>
+              <Field label="Email *">
+                <input autoFocus type="email" className={inputClass} value={email} onChange={(e) => setEmail(e.target.value)} />
+              </Field>
+              <div className="grid grid-cols-2 gap-4">
+                <Field label={`First name${profile?.first_name_required ? ' *' : ''}`}>
+                  <input className={inputClass} value={first} onChange={(e) => setFirst(e.target.value)} />
+                </Field>
+                <Field label={`Last name${profile?.last_name_required ? ' *' : ''}`}>
+                  <input className={inputClass} value={last} onChange={(e) => setLast(e.target.value)} />
+                </Field>
+              </div>
+            </>
+          )}
+          {!invite && (
+            <Field label="Password *" hint={`At least ${minLength} characters${ws?.require_letter_and_digit ? ', with a letter and a digit' : ''}.`}>
+              <input type="password" autoComplete="new-password" className={inputClass} value={password} onChange={(e) => setPassword(e.target.value)} />
+            </Field>
+          )}
+          {many && !invite && (
+            <Note>Everyone gets this same password, so any of them can sign in as another until they change it. Use invites for real users.</Note>
+          )}
+          {profile && profile.attributes.length > 0 && <AttributeInputs attributes={profile.attributes} values={attrs} onChange={setAttrs} />}
           <fieldset>
             <legend className="text-sm font-medium text-primary mb-1.5">
-              Apps they can use
-              <span className="ml-2 text-xs font-normal text-secondary">
-                {ws?.app_access === 'every_app' ? 'App access is “Every app”: this counts once you change it' : 'None until chosen'}
-              </span>
+              {workspaceMode ? 'Roles' : `Roles on ${baseTitle}`}
+              {workspaceMode && <span className="ml-2 text-xs font-normal text-secondary">Apply to every base; each base’s rules set what they allow there</span>}
             </legend>
-            <div className="flex flex-wrap gap-2">
-              {(wsStatus?.bases ?? []).map((b) => {
-                const on = apps.includes(b.base_id);
-                return (
-                  <button
-                    key={b.base_id}
-                    type="button"
-                    aria-pressed={on}
-                    disabled={!b.api_on}
-                    title={b.api_on ? undefined : 'API off'}
-                    onClick={() => setApps(on ? apps.filter((x) => x !== b.base_id) : [...apps, b.base_id])}
-                    className={`rounded-full border px-3 py-1 text-sm transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
-                      on ? 'border-brand-300 bg-brand-50 text-green-800' : 'text-gray-700 hover:bg-gray-50'
-                    }`}
-                  >
-                    {b.title}
-                    {!b.api_on && <span className="ml-1 text-xs">(API off)</span>}
-                  </button>
-                );
-              })}
-            </div>
+            {roleNames.length === 0 ? (
+              <p className="text-sm text-secondary">Only Authenticated. Add custom roles on Roles & rules.</p>
+            ) : (
+              <div className="flex flex-wrap gap-x-5 gap-y-2">
+                {roleNames.map((r) => (
+                    <label key={r.name} className="flex items-center gap-2.5 text-sm text-primary">
+                      <input
+                        type="checkbox"
+                        className={checkboxClass}
+                        checked={chosenRoles.includes(r.name)}
+                        onChange={(e) => setRoles(e.target.checked ? [...chosenRoles, r.name] : chosenRoles.filter((x) => x !== r.name))}
+                      />
+                      {r.name}
+                    </label>
+                  ))}
+              </div>
+            )}
           </fieldset>
-        )}
-        {invite && <EmailLinkPicker links={links} value={link} onPick={setLinkBase} />}
-      </div>
+          {workspaceMode && (
+            <fieldset>
+              <legend className="text-sm font-medium text-primary mb-1.5">
+                Apps they can use
+                <span className="ml-2 text-xs font-normal text-secondary">
+                  {ws?.app_access === 'every_app' ? 'App access is “Every app”: this counts once you change it' : 'None until chosen'}
+                </span>
+              </legend>
+              <div className="flex flex-wrap gap-2">
+                {(wsStatus?.bases ?? []).map((b) => {
+                  const on = apps.includes(b.base_id);
+                  return (
+                    <button
+                      key={b.base_id}
+                      type="button"
+                      aria-pressed={on}
+                      disabled={!b.api_on}
+                      title={b.api_on ? undefined : 'API off'}
+                      onClick={() => setApps(on ? apps.filter((x) => x !== b.base_id) : [...apps, b.base_id])}
+                      className={`rounded-full border px-3 py-1 text-sm transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
+                        on ? 'border-brand-300 bg-brand-50 text-green-800' : 'text-gray-700 hover:bg-gray-50'
+                      }`}
+                    >
+                      {b.title}
+                      {!b.api_on && <span className="ml-1 text-xs">(API off)</span>}
+                    </button>
+                  );
+                })}
+              </div>
+            </fieldset>
+          )}
+          {invite && <EmailLinkPicker links={links} value={link} onPick={setLinkBase} />}
+        </div>
+      )}
     </Modal>
   );
 };

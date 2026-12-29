@@ -11,7 +11,7 @@ Shared pieces: `src/pages/developer/screens/ui.tsx` (Screen, Card, Toggle, Modal
 | `src/pages/developer/screens/UsersScreen.tsx` | List, side panel, Add user and Edit user dialogs |
 | `useAppUsers(ws, base, {search, status, page, page_size})` | `GET /workspace/{ws}/app-users?base_id=…` (keeps the previous page while loading) |
 | `useAppUser` | `GET /workspace/{ws}/app-users/{uid}?base_id=…` (roles, sessions, last email); refetches while that email is queued |
-| `useAppUserMutations` | create, update, remove, action (`POST …/{uid}/{action}`), roles (`PUT /base/{id}/app-users/{uid}/roles`) |
+| `useAppUserMutations` | create, createMany (`POST /workspace/{ws}/app-users/bulk`), update, remove, action (`POST …/{uid}/{action}`), roles (`PUT /base/{id}/app-users/{uid}/roles`) |
 
 ## Flow
 
@@ -29,7 +29,9 @@ UsersScreen
 │     `pending_reason` is missing, activate (pending), send verification again (unverified),
 │     send password reset, block (confirm) / unblock, delete (confirm)
 └─ Add user → AddUserModal: invite by email (needs a redirect address) or set a password;
-   required names and attributes from the user profile; roles preset to the base's default roles
+   required names and attributes from the user profile; roles preset to the base's default roles.
+   "Several users": up to 50 pasted emails with the same roles, apps, attributes and, without invite, password. Sent 10 per
+   request; the dialog then lists a result per email and can try the failed ones again. Not for workspaces that require names
 ```
 
 ## From a customer's server

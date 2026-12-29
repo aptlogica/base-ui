@@ -499,6 +499,7 @@ export const GUIDE_TOPICS: GuideTopic[] = [
           'Choose **Invite by email** to let them choose their own password, or **Set a password** to choose it for them. They get a welcome email without the password, so give it to them yourself.',
           'Fill in their email address and choose their roles.',
           'Select **Send invite** or **Add user**.',
+          'To add up to 50 people at once, choose **Several users** and paste their emails, separated by commas. They all get the same roles, and you see what happened to each email.',
         ],
       },
       {

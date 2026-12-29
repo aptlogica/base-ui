@@ -28,6 +28,8 @@ import type {
   AppUserQuery,
   CreateApiKeyRequest,
   CreateAppUserRequest,
+  CreateAppUsersRequest,
+  CreateAppUsersResult,
   EmailLinkApp,
   CreatedApiKey,
   LoginSettings,
@@ -163,6 +165,9 @@ export const developerService = {
     call('get', `${w(workspaceId)}/app-users/${u(userId)}`, undefined, { base_id: baseId }),
   createUser: (workspaceId: string, req: CreateAppUserRequest): Promise<AppUserDetail> =>
     call('post', `${w(workspaceId)}/app-users`, req),
+  /** POST /workspace/{ws}/app-users/bulk: a result per email; one that fails doesn't stop the others */
+  createUsers: (workspaceId: string, req: CreateAppUsersRequest): Promise<CreateAppUsersResult> =>
+    call('post', `${w(workspaceId)}/app-users/bulk`, req),
   updateUser: (workspaceId: string, baseId: string, userId: string, req: UpdateAppUserRequest): Promise<AppUser> =>
     call('patch', `${w(workspaceId)}/app-users/${u(userId)}`, req, { base_id: baseId }),
   deleteUser: (workspaceId: string, userId: string): Promise<void> =>

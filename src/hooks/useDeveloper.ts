@@ -19,6 +19,7 @@ import type {
   AppUserQuery,
   CreateApiKeyRequest,
   CreateAppUserRequest,
+  CreateAppUsersRequest,
   RuleChange,
   UpdateAppUserRequest,
   UpdateBaseLoginSettings,
@@ -406,6 +407,7 @@ export const useAppUserMutations = (workspaceId: string, baseId: string) => {
   const refresh = () => void qc.invalidateQueries({ queryKey: ['developer', 'users'] });
   return {
     create: useMutation({ mutationFn: (req: CreateAppUserRequest) => developerService.createUser(workspaceId, req), onSuccess: refresh }),
+    createMany: useMutation({ mutationFn: (req: CreateAppUsersRequest) => developerService.createUsers(workspaceId, req), onSettled: refresh }),
     update: useMutation({
       mutationFn: ({ id, req }: { id: string; req: UpdateAppUserRequest }) => developerService.updateUser(workspaceId, baseId, id, req),
       onSuccess: refresh,
