@@ -23,6 +23,7 @@ import {
 } from '../../../utils/filterUtils';
 import { DateRangePicker, Duration, MultiSelect, Rating, SingleSelect, Time, User } from '../../common/Fields';
 import { useGetTenantUsers } from '../../../hooks/useApi';
+import { usePeopleNames } from '../../../hooks/usePeople';
 import { fieldsToExcludeInViewFilter } from '../../../types/constants';
 import { FieldSelectDropdown, FieldSelectOption } from './FieldSelectDropdown';
 import { LinkFilterValue } from './LinkFilterValue';
@@ -93,7 +94,7 @@ export function FilterPopover({ columns, filters, onAddFilter, onRemoveFilter, o
   // Fetch tenant users once so 'user' column filters can resolve ids to display names,
   // the same way User.tsx and the lookup/FieldDisplay renderers already do.
   const { data: tenantUsers = [] } = useGetTenantUsers();
-  const userDisplayNameMap = useMemo(() => {
+  const staffNames = useMemo(() => {
     const map: Record<string, string> = {};
     (tenantUsers as any[]).forEach((user: any) => {
       const displayName = user.display_name ||
@@ -104,6 +105,8 @@ export function FilterPopover({ columns, filters, onAddFilter, onRemoveFilter, o
     });
     return map;
   }, [tenantUsers]);
+  // App users picked in the filters
+  const userDisplayNameMap = usePeopleNames(filters.map((f) => f.value).concat(newFilter.value), staffNames);
 
   // Function to close popover and clear form values
   const handleClosePopover = () => {

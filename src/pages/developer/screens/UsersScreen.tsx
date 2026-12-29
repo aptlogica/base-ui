@@ -11,6 +11,7 @@ import {
   useAppUser,
   useAppUserMutations,
   useAppUsers,
+  useEmailLinks,
   useLoginSettings,
   useUserSummary,
   useWorkspaceAppAuth,
@@ -25,6 +26,7 @@ import type {
   AppUserDetail,
   AppUserEmail,
   AppUserStatus,
+  EmailLinkApp,
   UserAttribute,
   WorkspaceLoginSettings,
 } from '../../../types/developer';
@@ -296,6 +298,36 @@ const LastEmail: React.FC<{ user: AppUserDetail; busy: boolean; onResend: (a: Ap
   );
 };
 
+/** The actions that send an email with a link */
+const EMAIL_ACTIONS: ReadonlySet<AppUserAction> = new Set<AppUserAction>(['password-reset', 'resend-invite', 'resend-verification']);
+
+// Shows the address the link in the email opens, before it is sent; with several apps, one is picked
+const EmailLinkPicker: React.FC<{ links: EmailLinkApp[]; value?: EmailLinkApp; onPick: (baseId: string) => void }> = ({ links, value, onPick }) => {
+  if (!value) return null;
+  return (
+    <div className="flex flex-col gap-1.5 text-xs text-secondary">
+      {links.length > 1 && (
+        <label className="flex items-center gap-2">
+          <span className="shrink-0">Links in emails open</span>
+          <select aria-label="App the email link opens" className={selectClass} value={value.base_id} onChange={(e) => onPick(e.target.value)}>
+            {links.map((l) => (
+              <option key={l.base_id} value={l.base_id}>
+                {l.title}
+                {l.access ? '' : ' (no access)'}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      <span>
+        {links.length > 1 ? 'Address: ' : 'Links in emails open '}
+        <span className="break-all font-mono text-primary">{value.url}</span>
+      </span>
+      {!value.access && <span className="text-amber-700">This user has no access to {value.title}, so they can’t sign in there.</span>}
+    </div>
+  );
+};
+
 // Side panel: profile, roles on this base, devices and actions
 const UserPanel: React.FC<{ baseId: string; workspaceId: string; userId: string; baseTitle: string; onClose: () => void }> = ({
   baseId,
@@ -314,8 +346,13 @@ const UserPanel: React.FC<{ baseId: string; workspaceId: string; userId: string;
   const [editing, setEditing] = useState(false);
   const [confirm, setConfirm] = useState<'delete' | 'block' | null>(null);
 
+  // The app the links in emails open: the one picked, else the first, which is one the user can use if there is one
+  const { data: links = [] } = useEmailLinks(workspaceId, baseId, userId);
+  const [linkBase, setLinkBase] = useState('');
+  const link = links.find((l) => l.base_id === linkBase) ?? links[0];
+
   const run = (action: AppUserAction) =>
-    m.action.mutate({ id: userId, action }, { onSuccess: () => toast.success(ACTION_DONE[action]), onError: (e) => toast.error((e as Error).message) });
+    m.action.mutate({ id: userId, action, ...(workspaceMode && link && EMAIL_ACTIONS.has(action) ? { linkBaseId: link.base_id } : {}) }, { onSuccess: () => toast.success(ACTION_DONE[action]), onError: (e) => toast.error((e as Error).message) });
 
   // In the workspace the roles are one list: the user gets the same roles in every app
   const heldRoles = (u: AppUserDetail) => (workspaceMode ? [...new Set(u.apps.flatMap((a) => a.roles ?? []))] : (u.roles ?? []));
@@ -494,6 +531,11 @@ const UserPanel: React.FC<{ baseId: string; workspaceId: string; userId: string;
 
               <section>
                 <h3 className="text-xs font-semibold uppercase tracking-wide text-gray-500 mb-2">Actions</h3>
+                {user.status !== 'blocked' && (
+                  <div className="mb-3">
+                    <EmailLinkPicker links={links} value={link} onPick={setLinkBase} />
+                  </div>
+                )}
                 <div className="flex flex-wrap gap-2">
                   {user.status === 'pending' && (
                     <>
@@ -672,6 +714,13 @@ const AddUserModal: React.FC<{ baseId: string; workspaceId: string; baseTitle: s
   const [roles, setRoles] = useState<string[] | null>(null);
   const [apps, setApps] = useState<string[]>([]);
 
+  // The invite opens the app picked, else the first app chosen that has an address, else the first of the workspace
+  const { data: allLinks = [] } = useEmailLinks(workspaceId, baseId);
+  const [linkBase, setLinkBase] = useState('');
+  const links = allLinks.map((l) => ({ ...l, access: !workspaceMode || ws?.app_access === 'every_app' || apps.includes(l.base_id) }));
+  const byApp = apps.map((id) => links.find((l) => l.base_id === id)).find(Boolean);
+  const link = links.find((l) => l.base_id === linkBase) ?? byApp ?? links[0];
+
   const profile = ws?.user_profile;
   const minLength = ws?.min_password_length ?? 8;
   // In the workspace the server finds a base with a redirect address for the invite link
@@ -695,6 +744,7 @@ const AddUserModal: React.FC<{ baseId: string; workspaceId: string; baseTitle: s
         password: invite ? undefined : password,
         invite,
         ...(workspaceMode ? { base_ids: apps } : { base_id: baseId }),
+        ...(workspaceMode && invite && link ? { link_base_id: link.base_id } : {}),
         roles: chosenRoles,
       },
       {
@@ -808,13 +858,9 @@ const AddUserModal: React.FC<{ baseId: string; workspaceId: string; baseTitle: s
                 );
               })}
             </div>
-            {invite && (
-              <p className="mt-2 text-xs text-secondary">
-                The invite link opens the redirect address of the first app chosen that has one, else of another base of the workspace.
-              </p>
-            )}
           </fieldset>
         )}
+        {invite && <EmailLinkPicker links={links} value={link} onPick={setLinkBase} />}
       </div>
     </Modal>
   );

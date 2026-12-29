@@ -5,7 +5,10 @@ import ApiDocsPage from '../ApiDocsPage';
 import { useBaseApi } from '../../components/platform/useBaseApi';
 import { ENDPOINT_GROUPS, ENDPOINT_SUMMARY } from '../../components/platform/docs/apiDocsContent';
 
-vi.mock('../../components/platform/useBaseApi', () => ({ useBaseApi: vi.fn() }));
+vi.mock('../../components/platform/useBaseApi', () => ({
+  useBaseApi: vi.fn(),
+  useDocsUrls: (_: unknown, base: string) => ({ isPrivate: false, ready: true, urls: { swagger: `${base}/docs`, redoc: `${base}/redoc`, spec: '', postman: '' } }),
+}));
 vi.mock('../../service/clientService', () => ({ getApiOrigin: () => 'https://api.example.com' }));
 
 const useBaseApiMock = vi.mocked(useBaseApi);

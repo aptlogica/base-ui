@@ -39,7 +39,7 @@ export const INVERSE_DISPLAY_COLUMN_KEY = 'inverse_display_column_id';
 const NON_LABEL_TYPES = new Set(['links', 'lookup', 'rollup', 'attachment', 'json']);
 const TEXT_TYPES = new Set(['text', 'longtext']);
 
-const columnName = (column: LabelColumn): string => String(column.column_name ?? column.columnName ?? column.key ?? '');
+export const columnName = (column: LabelColumn): string => String(column.column_name ?? column.columnName ?? column.key ?? '');
 
 const columnType = (column: LabelColumn): string => String(column.uidt ?? column.type ?? '').toLowerCase();
 

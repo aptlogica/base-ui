@@ -6,11 +6,13 @@ import React from "react";
 import { AuditUser } from './AuditUser';
 
 interface AuditLastModifiedByProps {
+  value?: unknown;
   placeholder?: string;
 }
 
 export const AuditLastModifiedBy: React.FC<AuditLastModifiedByProps> = ({
+  value,
   placeholder = "Last Modified by...",
 }) => {
-  return <AuditUser placeholder={placeholder} />;
+  return <AuditUser value={value} placeholder={placeholder} />;
 };

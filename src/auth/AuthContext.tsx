@@ -5,6 +5,7 @@
 import React, { createContext, useContext, useState, useEffect, useRef, ReactNode, useMemo } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useNavigationStore } from '../stores/navigationStore';
+import { usePeopleStore } from '../stores/peopleStore';
 import { isAuthenticated, logout as clientLogout } from '../service/clientService';
 import { clearAllLastNavigation, cleanupOldTokenKeys } from '../utils/navigationPersistence';
 
@@ -197,6 +198,11 @@ export function DefaultAuthProvider({ children }: Readonly<{ children: ReactNode
     globalThis.addEventListener('storage', onStorage);
     return () => globalThis.removeEventListener('storage', onStorage);
   }, [clearUserNavigation, queryClient]);
+
+  // Names of people read by one user must not stay for the next
+  React.useEffect(() => {
+    if (!user) usePeopleStore.getState().clear();
+  }, [user]);
 
   // Listen for token expiration events
   React.useEffect(() => {

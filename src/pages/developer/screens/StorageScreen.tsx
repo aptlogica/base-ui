@@ -4,7 +4,7 @@
 // Support: support@aptlogica.com | support@serenibase.com
 import React, { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { FolderOpen, Plus, ShieldCheck, Trash2, X } from 'lucide-react';
+import { FolderOpen, Globe, Plus, ShieldCheck, Trash2, X } from 'lucide-react';
 import { useToast } from '../../../components/common/Toast';
 import { useStorageMutations, useStorageSettings } from '../../../hooks/useDeveloper';
 import type { AppAuthStatus, StorageSettings, UpdateStorageRequest } from '../../../types/developer';
@@ -44,6 +44,8 @@ const StorageScreen: React.FC<{ baseId: string; status: AppAuthStatus }> = ({ ba
   const [newFolder, setNewFolder] = useState('');
   const [newType, setNewType] = useState('');
   const [deleting, setDeleting] = useState<string | null>(null);
+  // A folder to make public: asked first, because anyone can then open its files
+  const [publishing, setPublishing] = useState<string | null>(null);
   // A folder the server refused to delete because it has files: asked again before they are deleted
   const [notEmpty, setNotEmpty] = useState<string | null>(null);
 
@@ -96,6 +98,15 @@ const StorageScreen: React.FC<{ baseId: string; status: AppAuthStatus }> = ({ ba
       onError: (err) => toast.error((err as Error).message),
     });
   };
+
+  const setPublic = (name: string, isPublic: boolean) =>
+    m.setFolderPublic.mutate(
+      { name, isPublic },
+      {
+        onSuccess: () => toast.success(isPublic ? `${name}/ is public` : `${name}/ is private`),
+        onError: (err) => toast.error((err as Error).message),
+      }
+    );
 
   const addType = () => {
     const t = newType.trim().toLowerCase();
@@ -167,8 +178,19 @@ const StorageScreen: React.FC<{ baseId: string; status: AppAuthStatus }> = ({ ba
                       <FolderOpen className="w-4 h-4 text-gray-400" />
                       <span className="flex-1 font-mono text-sm text-primary">{f.name}/</span>
                       {f.pending && <Badge tone="amber">Rules pending</Badge>}
+                      {f.public && <Badge tone="amber">Public</Badge>}
                       <span className="text-xs text-secondary">
                         {f.file_count > 0 && `${filesOf(f.name)} · `}Added {formatDate(f.created_at)}
+                      </span>
+                      <span className="flex items-center gap-1.5 text-xs text-secondary">
+                        <Globe className="w-3.5 h-3.5" aria-hidden />
+                        Public
+                        <Toggle
+                          label={`Public folder ${f.name}`}
+                          checked={!!f.public}
+                          disabled={m.setFolderPublic.isPending}
+                          onChange={(v) => (v ? setPublishing(f.name) : setPublic(f.name, false))}
+                        />
                       </span>
                       <button type="button" aria-label={`Delete ${f.name}`} className={`${iconButtonClass} -mr-2 hover:bg-red-50 hover:text-red-600`} onClick={() => setDeleting(f.name)}>
                         <Trash2 className="w-4 h-4" />
@@ -251,6 +273,8 @@ const StorageScreen: React.FC<{ baseId: string; status: AppAuthStatus }> = ({ ba
                     ['GET', '/storage/{folder}/{path}', 'Download a file'],
                     ['PUT', '/storage/{folder}/{path}', 'Upload or replace a file'],
                     ['DELETE', '/storage/{folder}/{path}', 'Delete a file'],
+                    ['GET', '/storage/{folder}/{path}?link=true', 'Get a link for <img>, for 1 hour'],
+                    ['GET', '/files/{folder}/{path}', 'Open a file of a public folder'],
                   ].map(([method, path, what]) => (
                     <tr key={`${method}${path}`}>
                       <td>
@@ -292,6 +316,18 @@ const StorageScreen: React.FC<{ baseId: string; status: AppAuthStatus }> = ({ ba
         </>
       )}
 
+      <ConfirmModal
+        isOpen={!!publishing}
+        title={`Make ${publishing ?? ''}/ public?`}
+        message="Anyone on the internet can open the files in this folder, without a key or login, if they have or guess the address. Folder rules no longer protect downloads. Only use it for files everyone may see, such as logos."
+        confirmLabel="Make public"
+        onClose={() => setPublishing(null)}
+        onConfirm={() => {
+          const name = publishing;
+          setPublishing(null);
+          if (name) setPublic(name, true);
+        }}
+      />
       <ConfirmModal
         isOpen={!!deleting}
         title={`Delete folder ${deleting ?? ''}/?`}

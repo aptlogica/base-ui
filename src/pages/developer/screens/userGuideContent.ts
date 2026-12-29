@@ -3,6 +3,7 @@
 // Websites: https://www.aptlogica.com | https://www.serenibase.com
 // Support: support@aptlogica.com | support@serenibase.com
 import type { DeveloperScreen } from '../../../types/developer';
+import { STEP_GUIDES } from './stepGuides';
 
 // The text of Developer › Documentation › User guide, for people who don't write code. Use the words shown on
 // the screens, and update a topic when its screen changes. **bold** is the only markup, and not in tables.
@@ -31,6 +32,8 @@ export interface GuideTopic {
   /** The screen the topic is about */
   screen?: DeveloperScreen;
   needsAppLogin?: boolean;
+  /** One of the step-by-step guides (stepGuides.ts), which follow one job from start to end */
+  stepByStep?: boolean;
 }
 
 export const GUIDE_TOPICS: GuideTopic[] = [
@@ -74,7 +77,7 @@ export const GUIDE_TOPICS: GuideTopic[] = [
           'On **Roles & rules**, choose who may read and write each table.',
           'On **Login settings**, choose how people sign up and sign in. Skip this if your app has no login.',
           'On **Test as user**, check that each kind of user sees only what they should.',
-          'Give the person who builds your app the **Base URL**, a public key and this guide. They start with **Connect a frontend** or **Connect a backend**.',
+          'Give the person who builds your app the **Base URL**, a public key and this guide. They start with **Your first app**.',
         ],
       },
     ],
@@ -91,7 +94,7 @@ export const GUIDE_TOPICS: GuideTopic[] = [
         q: 'Can I send these guides to the person who builds my app?',
         a: 'Yes. Select **Download .md** on Documentation or API reference. The file has this guide, the Developer guide and the API reference, with the address of this base but no API key.',
       },
-      { q: 'Who can open the Developer section?', a: 'Only owners and co-owners.' },
+      { q: 'Who can open the Developer section?', a: 'Owners and co-owners. Workspace maintainers see the status, the logs and the API docs, but can’t change anything. This guide is open to everyone.' },
       {
         q: 'Why are some menu items locked?',
         a: 'They need the API or app login, which lets people sign in to your apps. Turn app login on in the workspace’s Developer, then the API on the base’s Overview. If app login can’t be turned on, ask the administrator of your SereniBase server.',
@@ -99,6 +102,7 @@ export const GUIDE_TOPICS: GuideTopic[] = [
     ],
     screen: 'overview',
   },
+  ...STEP_GUIDES,
   {
     key: 'overview',
     title: 'Overview',
@@ -140,7 +144,8 @@ export const GUIDE_TOPICS: GuideTopic[] = [
     ],
     careful: [
       'Changing tables through the Base management API is for real: deleting a table or field also deletes its data.',
-      'The documentation pages of the API (Swagger UI, ReDoc and the OpenAPI spec) open without a key. They show the names of your tables and fields, but no records.',
+      'The documentation pages of the API (Swagger UI, ReDoc and the OpenAPI spec) show the names of your tables and fields, but no records. For a new base they are private. Bases from before this setting stay open to everyone with the address until you turn on **Private docs** on Documentation.',
+      '**Services that need attention** names a service of your server that is missing or doesn’t answer, and what doesn’t work without it. Show it to the administrator of your server.',
     ],
     screen: 'overview',
   },
@@ -207,7 +212,7 @@ export const GUIDE_TOPICS: GuideTopic[] = [
       },
       {
         q: 'Does every request need an API key?',
-        a: 'Yes, also when the user is logged in. Only the API’s documentation pages open without one.',
+        a: 'Yes, also when the user is logged in.',
       },
       {
         q: 'What is the difference between an API key and an access token?',
@@ -216,6 +221,10 @@ export const GUIDE_TOPICS: GuideTopic[] = [
       {
         q: 'Can I use a public key without a login?',
         a: 'Yes. The request then counts as **Anonymous** and gets only what the Anonymous role may do.',
+      },
+      {
+        q: 'Are there test keys?',
+        a: 'No. Make a separate base for testing, with its own keys and records, so a mistake never touches real data. See **Go live**.',
       },
       {
         q: 'I lost my secret key. What now?',
@@ -298,8 +307,8 @@ export const GUIDE_TOPICS: GuideTopic[] = [
         table: {
           head: ['Setting', 'Default', 'What it does'],
           rows: [
-            ['Redirect addresses', 'None', 'The page of your app that links in emails open. Up to 20 for each base; emails use the first one'],
-            ['Allowed origins', 'Any website', 'The websites your apps run on, up to 20. Saved, but not enforced yet'],
+            ['Redirect addresses', 'None', 'The pages of your app that links in emails open. Up to 20 for each base. Emails you send use the first one, marked Used in emails; your app can ask for another. http:// only for localhost'],
+            ['Allowed origins', 'Any website', 'The websites whose pages may use a public key, up to 20. Once there is one, every other website is refused'],
           ],
         },
       },
@@ -339,7 +348,7 @@ export const GUIDE_TOPICS: GuideTopic[] = [
       'Default roles, the Anonymous setting and allowed origins used to be set for each base. If the screen says that each base still uses its own value, save them once to use one value everywhere.',
       'Without a redirect address, you can’t invite users, and people can’t sign up while email verification is on.',
       'Removing a custom attribute from the user profile deletes its values for every user when you save.',
-      '**Allowed origins** are saved but not enforced yet. Don’t rely on them to keep other websites out.',
+      '**Allowed origins** stop other websites from using your public key in a browser. They don’t stop a program that isn’t a browser, so the rules must still protect your data. Remember to add localhost while you develop.',
     ],
     faq: [
       {
@@ -507,12 +516,17 @@ export const GUIDE_TOPICS: GuideTopic[] = [
       'An account works for **every base in the workspace**. Blocking or deleting someone affects all your apps.',
       'Roles you choose in the workspace’s Developer are given in every base. Your own server gives roles in one base only.',
       'What a role allows can differ: the rules are set for each base.',
+      'Before you send an email with a link, the panel shows the address it opens. With several apps, choose the right one under **Links in emails open**.',
       'If you are not sure, block a user instead of deleting them. You can unblock them later.',
     ],
     faq: [
       {
         q: 'What does the “Email verified” column mean?',
         a: 'Whether the email address is confirmed. It doesn’t stop anyone: an **Active** user can sign in either way. Users you add with a password count as verified, unless you turn off **Mark added users as verified** in Login settings › Emails.',
+      },
+      {
+        q: 'Can users change their own name and password?',
+        a: 'Yes, if your app has a page for it: see the code above. A new password logs them out on every other device. Their email can only be changed by you.',
       },
       {
         q: 'Can my own server add users and give them a role?',
@@ -623,6 +637,7 @@ export const GUIDE_TOPICS: GuideTopic[] = [
             ['Largest file', '10 MB', 'The largest file an app may upload, 1 to 32 MB'],
             ['Allowed file types', 'Any type', 'MIME types such as image/png or application/pdf, or image/* for every image'],
             ['Folders', 'None', 'Up to 40 characters: lower-case letters, digits, - and _. Each folder has its own rules'],
+            ['Public (on a folder)', 'Off', 'On: anyone can open the folder’s files without a key or login. Use it only for files everyone may see, such as logos'],
           ],
         },
       },
@@ -641,6 +656,8 @@ export const GUIDE_TOPICS: GuideTopic[] = [
     ],
     careful: [
       'A file can be up to 32 MB. Every file is checked for viruses before it is stored.',
+      'Everyone who has or guesses the address can open a file in a public folder. The folder rules then only cover listing, uploading and deleting.',
+      'A link made with **link=true** opens the file for anyone who has it, for up to an hour.',
       'The switches count for secret keys too. A secret key only skips the folder rules.',
       'The type of a file is read from its content, so renaming a file doesn’t get it past the allowed types.',
       'There are no public links to files: every download needs a key and, depending on the rules, a login.',
@@ -667,18 +684,18 @@ export const GUIDE_TOPICS: GuideTopic[] = [
     careful: [
       'Never put a secret key in a frontend, also not in a build setting such as VITE_ or NEXT_PUBLIC_. Everyone can read it there.',
       'Hiding a button is not protection. What users may do is decided by Roles & rules, so test those.',
-      'The helper keeps the login in localStorage, which every script on your page can read. Only load scripts you trust, or keep the login on your own server.',
+      'The helper keeps the access token in memory, and the refresh token until the tab is closed. Don’t put them in localStorage, where a harmful script finds them long after. Every script on your page can still use the login while the page is open, so only load scripts you trust.',
       'Tables and fields can also be named by ID (tbl_… and fld_…). Use IDs if your app must keep working when someone renames a table.',
       'Server-side code of Next.js, Nuxt and the like is a backend: see Connect a backend.',
     ],
     faq: [
       {
         q: 'Does the browser block the requests (CORS)?',
-        a: 'No. The API answers every website, so you can also develop on localhost. The key and the rules decide what is allowed.',
+        a: 'No, as long as **Allowed origins** in Login settings is empty. If your app’s address isn’t on that list, the answer is a 403 that says so: add it, and http://localhost:3000 or whichever address you develop on.',
       },
       {
         q: 'Can I use this in React Native or Flutter?',
-        a: 'Yes, with the same requests. Keep the tokens in the phone’s secure storage instead of localStorage.',
+        a: 'Yes, with the same requests. Keep the refresh token in the phone’s secure storage instead of sessionStorage.',
       },
       {
         q: 'Where are all the filters, operators and field types?',
@@ -708,12 +725,12 @@ export const GUIDE_TOPICS: GuideTopic[] = [
       'Keep the secret key in your server’s environment settings or a secrets manager, not in your code or Git.',
       'Rules don’t limit a secret key. Check on your server what each person may do before you read or save something for them.',
       'Requests that add records can be sent again safely with an **Idempotency-Key**. It is remembered for 24 hours.',
-      'A bulk request saves all of its records or none, and takes up to 100. Link fields can only be set when you save one record at a time.',
+      'A bulk request saves all of its records or none, and takes up to 100. Links are saved together with their records.',
     ],
     faq: [
       {
         q: 'Can SereniBase call my server when a record changes?',
-        a: 'Not through this API. Ask for new records from time to time instead, for example those created since your last check: filter[created_at][gte].',
+        a: 'Not yet. Ask for the changes from time to time instead: see **Lists, search and paging**.',
       },
       {
         q: 'Can I generate a client for another language?',
@@ -731,8 +748,14 @@ export const GUIDE_TOPICS: GuideTopic[] = [
       rows: [
         ['unauthorized', '401', 'The API key is missing, revoked, expired or from another base. Check it on API keys'],
         ['invalid_token', '401', 'The login has expired. The app must renew it, or the user signs in again'],
-        ['invalid_credentials', '401', 'Wrong email or password'],
-        ['forbidden', '403', 'The rules don’t allow it: run Test as user. If the message names app login, turn it on in the workspace’s Developer'],
+        ['invalid_credentials', '401', 'Wrong email or password. After several wrong passwords the account is locked for a while, and the right password gives this too: wait, or send a password reset'],
+        ['forbidden', '403', 'The rules don’t allow it: select the request on Logs & usage to see which rule is missing. If the message names a website, add it to Allowed origins. If it names app login, turn it on in the workspace’s Developer'],
+        ['redirect_not_allowed', '400', 'The app asked for an address that isn’t saved. Add it in Login settings, exactly as the app sends it'],
+        ['invalid_one_time_token', '400', 'The email link was used already or has expired. Send a new one'],
+        ['password_policy_violation', '400', 'The new password is too weak. The message names the rule'],
+        ['account_setup_incomplete', '403', 'The user didn’t confirm their email or choose a password yet. Send the email again'],
+        ['user_disabled', '401 or 403', 'The user is blocked. Unblock them on App users'],
+        ['record_changed', '409', 'Someone else changed the record in the meantime. The app reads it again and repeats the change'],
         ['app_access_required', '403', 'The user may not use this app. Give access on App users, or change App access'],
         ['feature_disabled', '403', 'The Storage API, Base management API or User management API is off, or one of the storage switches'],
         ['signup_disabled', '403', 'Let people sign up is off in Login settings'],
@@ -741,7 +764,6 @@ export const GUIDE_TOPICS: GuideTopic[] = [
         ['user_exists', '409', 'There is already an account with this email, maybe from another base. Give it a role instead'],
         ['payload_too_large', '413', 'More than 100 records in one request, or the file is over the largest size'],
         ['validation_failed', '422', 'A value doesn’t fit its field. The details name the field. For files: the type isn’t allowed, or a virus was found'],
-        ['account_locked', '423', 'Too many wrong passwords. Wait, or send a password reset'],
         ['rate_limited', '429', 'Too many requests. Wait as long as the answer says in Retry-After'],
         ['query_timeout', '503', 'A search took over 10 seconds. Ask for fewer records or a narrower filter'],
         ['unavailable', '503', 'A service is busy or down for a moment. Try again. If it stays, tell your administrator'],
@@ -760,6 +782,8 @@ export const GUIDE_TOPICS: GuideTopic[] = [
             ['Records in one answer', '50, or up to 200 when the app asks for it'],
             ['Records saved in one request', '100'],
             ['Conditions in one filter', '50'],
+            ['Tables in one base', '200'],
+            ['Fields in one table', '200'],
             ['File size', '10 MB, or up to 32 MB'],
             ['Time for one search', '10 seconds'],
           ],
@@ -788,6 +812,7 @@ export const GUIDE_TOPICS: GuideTopic[] = [
       {
         title: 'Check before you go live',
         items: [
+          'Follow the guide **Go live**. The most important checks:',
           'Test **Anonymous** with Read and Write on every table with personal data. Each answer should be Denied.',
           'Make sure that no secret key is in your website or app.',
           'Add the redirect address of the live app, not of a test version, as the first one. Then try sign-up and password reset with a real email address.',
@@ -818,7 +843,8 @@ export const GUIDE_TOPICS: GuideTopic[] = [
         ['Frontend', 'The part of an app that users see, in their browser or on their phone'],
         ['Header', 'A labelled line sent along with a request. The API key travels in one called X-Api-Key'],
         ['Origin', 'The address of a website without the page, such as https://app.example.com'],
-        ['Owner of a record', 'The app user who created it. Rules with Own use it'],
+        ['One-time token', 'The code in an email link. It works once and only for a limited time'],
+        ['Owner of a record', 'The app user it belongs to: who created it, or who an owner or your server chose. Rules with Own use it'],
         ['Public key', 'An API key that others may see. The rules limit what it can do'],
         ['Redirect address', 'The page of your app that a link in an email opens'],
         ['Request', 'One question or instruction from an app, such as “show me the products”'],

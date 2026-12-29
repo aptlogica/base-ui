@@ -214,6 +214,13 @@ const LogDetail: React.FC<{ entry: ApiLogEntry }> = ({ entry }) => {
           </React.Fragment>
         ))}
       </dl>
+      {f.refusal && (
+        <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-sm text-red-800">
+          <p className="font-medium">Why it was refused</p>
+          <p className="mt-1">{f.refusal}</p>
+          <p className="mt-1 text-xs">Only you see this. The app got a general message.</p>
+        </div>
+      )}
       {(f.friendly || f.suggestion) && (
         <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-sm text-amber-800">
           {f.friendly && <p>{f.friendly}</p>}

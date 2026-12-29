@@ -5,7 +5,7 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, BookOpen, Search } from 'lucide-react';
 import { getApiOrigin } from '../../../service/clientService';
-import { useBaseApi } from '../useBaseApi';
+import { useBaseApi, useDocsUrls } from '../useBaseApi';
 import ApiDocsGuidePage, { GETTING_STARTED, GUIDE_PAGE_EXAMPLES, REFERENCE } from './ApiDocsGuidePage';
 import { ENDPOINT_GROUPS, SAMPLE_BASE_PATH, type DocEndpoint, type HttpMethod } from './apiDocsContent';
 import { CopyButton, EndpointDoc, ExamplesPanel, MethodBadge, endpointSections, sectionDomId } from './ApiDocsBlocks';
@@ -62,6 +62,7 @@ const ApiDocsView: React.FC<Readonly<ApiDocsViewProps>> = ({ baseId, onBack, bac
   // The examples use the base's own address once its API is on, and a sample one until then
   const enabled = Boolean(status?.enabled && status.base_path);
   const baseUrl = `${getApiOrigin()}${enabled ? status?.base_path : SAMPLE_BASE_PATH}`;
+  const { urls: docsUrls } = useDocsUrls(baseId, baseUrl);
 
   const pageIndex = Math.max(0, PAGES.findIndex((p) => p.id === pageId));
   const page = PAGES[pageIndex];
@@ -196,7 +197,7 @@ const ApiDocsView: React.FC<Readonly<ApiDocsViewProps>> = ({ baseId, onBack, bac
                 <EndpointDoc endpoint={page.endpoint} baseUrl={baseUrl} language={language} onLanguage={setLanguage} />
               ) : (
                 <div className="space-y-6">
-                  <ApiDocsGuidePage id={page.id} baseUrl={baseUrl} enabled={enabled} />
+                  <ApiDocsGuidePage id={page.id} baseUrl={baseUrl} enabled={enabled} docsUrls={docsUrls} />
                   {GUIDE_PAGE_EXAMPLES[page.id] && (
                     <ExamplesPanel key={page.id} examples={GUIDE_PAGE_EXAMPLES[page.id]} baseUrl={baseUrl} language={language} onLanguage={setLanguage} />
                   )}

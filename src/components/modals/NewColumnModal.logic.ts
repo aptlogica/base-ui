@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 // Websites: https://www.aptlogica.com | https://www.serenibase.com
 // Support: support@aptlogica.com | support@serenibase.com
+import type { UserSource } from '../../utils/people';
 import { IdGeneration, UUID_DEFAULT_VERSION } from '../../types/uuid.types';
 
 export interface FormulaFormatting {
@@ -54,6 +55,7 @@ export interface BuildFieldMetaParams {
   urlValid: boolean;
   urlDefault: string;
   allowMultipleUsers: boolean;
+  userSource?: UserSource;
   selectedUsers: string | string[] | null;
   selectedTableId: string;
   selectedTable: any;
@@ -417,6 +419,7 @@ export const buildFieldMeta = (params: BuildFieldMetaParams): BuildFieldMetaResu
     url: () => applyContactDefault(params.urlDefault, 'urlValid'),
     user: () => {
       config.allowMultiple = params.allowMultipleUsers;
+      config.userSource = params.userSource ?? 'serenibase';
       if (params.selectedUsers) {
         config.defaultValue = params.selectedUsers;
       }

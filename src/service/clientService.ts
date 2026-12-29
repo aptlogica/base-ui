@@ -704,9 +704,20 @@ export interface BaseApiSettings {
   base_management: BaseManagementSettings;
   // Missing from servers that don't have the feature yet
   user_management?: UserManagementSettings;
+  // Who may open the base's API docs; missing from servers that don't have the setting yet
+  docs?: { private: boolean };
 }
 
-export type BaseApiFeature = keyof BaseApiSettings;
+export type BaseApiFeature = 'base_management' | 'user_management';
+
+// Signed paths of a base's docs on the API server; they stop working at expires_at
+export interface DocsLink {
+  docs: string;
+  redoc: string;
+  openapi: string;
+  postman: string;
+  expires_at: string;
+}
 
 // The SDK has no methods for the base API endpoints yet, so they go through the base service's HTTP client.
 const baseHttp = () => (client.baseService as unknown as {
@@ -730,6 +741,21 @@ export async function enableBaseApiService(id: string) {
 // PATCH /base/:id/api/settings; owner and co-owner only. Only the features sent change.
 export async function updateBaseApiSettingsService(id: string, settings: Partial<Record<BaseApiFeature, { enabled: boolean }>>) {
   return await makeAuthenticatedCall(() => baseHttp().patch<BaseApiStatus>(`/base/${id}/api/settings`, settings));
+}
+
+// PATCH /base/:id/api/settings: whether the docs are for everyone with the address, or only with a link
+export async function setDocsPrivateService(id: string, isPrivate: boolean) {
+  return await makeAuthenticatedCall(() => baseHttp().patch<BaseApiStatus>(`/base/${id}/api/settings`, { docs: { private: isPrivate } }));
+}
+
+// GET /base/:id/api/docs-link: a link to the docs for the signed-in user, for an hour
+export async function getDocsLinkService(id: string) {
+  return await makeAuthenticatedCall(() => baseHttp().get<DocsLink>(`/base/${id}/api/docs-link`));
+}
+
+// POST /base/:id/api/docs-link: a link for someone without an account; owner and co-owner only
+export async function createDocsLinkService(id: string, days: number) {
+  return await makeAuthenticatedCall(() => baseHttp().post<DocsLink>(`/base/${id}/api/docs-link`, { days }));
 }
 
 // What a log entry of the base API carries. Entries are the log service's own, sent as they are; fields holds the

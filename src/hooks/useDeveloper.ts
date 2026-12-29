@@ -181,6 +181,21 @@ export const useWorkspaceAppAuth = (workspaceId: string | undefined) =>
     staleTime: 15_000,
   });
 
+/**
+ * Whether the bases of a workspace offer Developer: the workspace is turned on first. A server without the login
+ * service has nothing to turn on. When the state can't be read the bases keep Developer; the server checks it anyway.
+ */
+export const useWorkspaceDeveloperOn = (workspaceId: string | undefined, enabled = true) => {
+  const { data, isLoading, isError } = useQuery({
+    queryKey: [...wsKeys.appAuth(workspaceId ?? ''), 'state'],
+    queryFn: () => developerService.getWorkspaceAppState(workspaceId as string),
+    enabled: enabled && !!workspaceId,
+    staleTime: 60_000,
+    retry: false,
+  });
+  return { on: isError || (!!data && (!data.configured || data.state === 'on')), isLoading };
+};
+
 export const useWorkspaceLoginSettings = (workspaceId: string) =>
   useQuery({
     queryKey: wsKeys.login(workspaceId),
@@ -375,6 +390,15 @@ export const useAppUser = (workspaceId: string, baseId: string, userId: string |
     },
   });
 
+/** The apps a link in an email can open: the base's own, or those of the workspace, the user's own apps first */
+export const useEmailLinks = (workspaceId: string, baseId: string, userId = '') =>
+  useQuery({
+    queryKey: ['developer', 'users', 'email-links', workspaceId, baseId, userId],
+    queryFn: () => developerService.emailLinks(workspaceId, baseId, userId),
+    enabled: !!workspaceId,
+    staleTime: 30_000,
+  });
+
 export const useAppUserMutations = (workspaceId: string, baseId: string) => {
   const qc = useQueryClient();
   const scope = usersScope(workspaceId, baseId);
@@ -388,7 +412,8 @@ export const useAppUserMutations = (workspaceId: string, baseId: string) => {
     }),
     remove: useMutation({ mutationFn: (id: string) => developerService.deleteUser(workspaceId, id), onSuccess: refresh }),
     action: useMutation({
-      mutationFn: ({ id, action }: { id: string; action: AppUserAction }) => developerService.userAction(workspaceId, baseId, id, action),
+      mutationFn: ({ id, action, linkBaseId }: { id: string; action: AppUserAction; linkBaseId?: string }) =>
+        developerService.userAction(workspaceId, baseId, id, action, linkBaseId),
       onSuccess: (user) => {
         qc.setQueryData(devKeys.user(scope, user.id), user);
         refresh();
@@ -483,6 +508,10 @@ export const useStorageMutations = (baseId: string) => {
   return {
     update: useMutation({ mutationFn: (req: UpdateStorageRequest) => developerService.updateStorage(baseId, req), onSuccess: done }),
     addFolder: useMutation({ mutationFn: (name: string) => developerService.createFolder(baseId, name), onSuccess: done }),
+    setFolderPublic: useMutation({
+      mutationFn: ({ name, isPublic }: { name: string; isPublic: boolean }) => developerService.updateFolder(baseId, name, isPublic),
+      onSuccess: done,
+    }),
     removeFolder: useMutation({
       mutationFn: ({ name, force }: { name: string; force?: boolean }) => developerService.deleteFolder(baseId, name, force),
       onSuccess: done,

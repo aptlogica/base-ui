@@ -6,11 +6,13 @@ import React from "react";
 import { AuditUser } from './AuditUser';
 
 interface AuditCreatedByProps {
+  value?: unknown;
   placeholder?: string;
 }
 
 export const AuditCreatedBy: React.FC<AuditCreatedByProps> = ({
+  value,
   placeholder = "Created by...",
 }) => {
-  return <AuditUser placeholder={placeholder} />;
+  return <AuditUser value={value} placeholder={placeholder} />;
 };

@@ -7,7 +7,7 @@ import { Download } from 'lucide-react';
 import { useToast } from '../../components/common/Toast';
 import { downloadTextContent } from '../../components/modals/importer/importDownload';
 import type { AppAuthStatus } from '../../types/developer';
-import { docsUrls } from './docsUrls';
+import { apiBaseUrl } from './docsUrls';
 import { Button } from './screens/ui';
 
 // "Sales CRM" -> sales-crm-developer-docs.md; a title without letters or digits leaves only the ending
@@ -24,7 +24,7 @@ const DownloadDocsButton: React.FC<{ status: AppAuthStatus }> = ({ status }) => 
     try {
       // Loaded only when it is used
       const { docsMarkdown } = await import('./docsMarkdown');
-      const text = docsMarkdown({ title: status.base_title, baseUrl: docsUrls(status).base });
+      const text = docsMarkdown({ title: status.base_title, baseUrl: apiBaseUrl(status) });
       downloadTextContent(text, docsFileName(status.base_title));
     } catch {
       toast.error('The documentation could not be downloaded. Try again.');

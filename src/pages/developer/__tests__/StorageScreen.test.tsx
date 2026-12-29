@@ -4,8 +4,9 @@ import { MemoryRouter } from 'react-router-dom';
 import StorageScreen from '../screens/StorageScreen';
 import type { AppAuthStatus } from '../../../types/developer';
 
-const { removeFolder, refetch, toastError, settings } = vi.hoisted(() => ({
+const { removeFolder, setFolderPublic, refetch, toastError, settings } = vi.hoisted(() => ({
   removeFolder: vi.fn(),
+  setFolderPublic: vi.fn(),
   refetch: vi.fn(),
   toastError: vi.fn(),
   settings: {
@@ -19,7 +20,7 @@ vi.mock('../../../hooks/useDeveloper', () => {
   const idle = { mutate: vi.fn(), isPending: false };
   return {
     useStorageSettings: () => ({ data: settings, isLoading: false, error: null, refetch }),
-    useStorageMutations: () => ({ update: idle, addFolder: idle, removeFolder: { mutate: removeFolder, isPending: false } }),
+    useStorageMutations: () => ({ update: idle, addFolder: idle, setFolderPublic: { mutate: setFolderPublic, isPending: false }, removeFolder: { mutate: removeFolder, isPending: false } }),
   };
 });
 
@@ -52,6 +53,15 @@ describe('StorageScreen', () => {
     deleteDocs();
     await waitFor(() => expect(toastError).toHaveBeenCalledWith('No such folder'));
     expect(screen.queryByText(/for good/)).toBeNull();
+  });
+
+  it('warns before it makes a folder public', () => {
+    render(<MemoryRouter><StorageScreen baseId="b1" status={status} /></MemoryRouter>);
+    fireEvent.click(screen.getByRole('switch', { name: 'Public folder docs' }));
+    expect(screen.getByText(/Anyone on the internet can open the files/)).toBeTruthy();
+    expect(setFolderPublic).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Make public' }));
+    expect(setFolderPublic).toHaveBeenCalledWith({ name: 'docs', isPublic: true }, expect.anything());
   });
 
   it('allows files up to 32 MB', () => {

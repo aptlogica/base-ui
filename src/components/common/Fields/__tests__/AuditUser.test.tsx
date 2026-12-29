@@ -1,324 +1,72 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { AuditUser } from '../AuditUser';
-import { getUserInitials, useCurrentUser } from '@/auth/useCurrentUser';
-import { useUserProfile } from '@/hooks/useApi';
+import { AuditCreatedBy } from '../AuditCreatedBy';
+import { AuditLastModifiedBy } from '../AuditLastModifiedBy';
+import { developerService } from '@/service/developerService';
+import { useNavigationStore } from '@/stores/navigationStore';
+import { usePeopleStore } from '@/stores/peopleStore';
 
-vi.mock('@/auth/useCurrentUser');
-vi.mock('@/hooks/useApi');
+vi.mock('@/service/developerService', () => ({ developerService: { lookupPeople: vi.fn() } }));
 
-describe('AuditUser Component', () => {
+const lookup = vi.mocked(developerService.lookupPeople);
+const STAFF = '11111111-1111-4111-8111-111111111111';
+const APP = 'app_user:22222222-2222-4222-8222-222222222222';
+const KEY = 'api_key:33333333-3333-4333-8333-333333333333';
+const GONE = 'app_user:44444444-4444-4444-8444-444444444444';
+
+describe('who created or changed a record', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    usePeopleStore.getState().clear();
+    useNavigationStore.setState({ selectedBaseId: 'b1' });
+    lookup.mockResolvedValue([
+      { ref: STAFF, id: 'u', type: 'serenibase_user', name: 'Asha Rao', avatar: 'a.png' },
+      { ref: APP, id: 'a', type: 'app_user', name: 'Ben Lee' },
+      { ref: KEY, id: 'k', type: 'api_key', name: 'Import' },
+    ]);
   });
 
-  describe('Rendering', () => {
-    it('should render placeholder when current user is null', () => {
-      const mockUseCurrentUser = vi.mocked(useCurrentUser);
-      const mockUseUserProfile = vi.mocked(useUserProfile);
-
-      mockUseCurrentUser.mockReturnValue(null);
-      mockUseUserProfile.mockReturnValue({ data: undefined } as any);
-
-      render(<AuditUser placeholder="No user" />);
-
-      expect(screen.getByText('No user')).toBeInTheDocument();
-    });
-
-    it('should render default placeholder when none is provided and user is null', () => {
-      const mockUseCurrentUser = vi.mocked(useCurrentUser);
-      const mockUseUserProfile = vi.mocked(useUserProfile);
-
-      mockUseCurrentUser.mockReturnValue(null);
-      mockUseUserProfile.mockReturnValue({ data: undefined } as any);
-
-      render(<AuditUser />);
-
-      expect(screen.getByText('User...')).toBeInTheDocument();
-    });
-
-    it('should render user display name when current user exists', () => {
-      const mockUseCurrentUser = vi.mocked(useCurrentUser);
-      const mockUseUserProfile = vi.mocked(useUserProfile);
-
-      mockUseCurrentUser.mockReturnValue({
-        id: '1',
-        display_name: 'Jane Doe',
-        avatar: '',
-      } as any);
-      mockUseUserProfile.mockReturnValue({ data: undefined } as any);
-
-      render(<AuditUser />);
-
-      expect(screen.getByText('Jane Doe')).toBeInTheDocument();
-    });
-
-    it('should fallback to default email when display name is missing', () => {
-      const mockUseCurrentUser = vi.mocked(useCurrentUser);
-      const mockUseUserProfile = vi.mocked(useUserProfile);
-
-      mockUseCurrentUser.mockReturnValue({
-        id: '1',
-        display_name: '',
-        avatar: '',
-      } as any);
-      mockUseUserProfile.mockReturnValue({ data: undefined } as any);
-
-      render(<AuditUser />);
-
-      expect(screen.getByText('user@example.com')).toBeInTheDocument();
-    });
-
-    it('should render avatar from user profile when available', () => {
-      const mockUseCurrentUser = vi.mocked(useCurrentUser);
-      const mockUseUserProfile = vi.mocked(useUserProfile);
-
-      mockUseCurrentUser.mockReturnValue({
-        id: '1',
-        display_name: 'Jane Doe',
-        avatar: 'user-avatar.png',
-      } as any);
-
-      mockUseUserProfile.mockReturnValue({
-        data: {
-          data: {
-            avatar: 'profile-avatar.png',
-          },
-        },
-      } as any);
-
-      render(<AuditUser />);
-
-      const image = screen.getByAltText('Profile') as HTMLImageElement;
-      expect(image).toBeInTheDocument();
-      expect(image.src).toContain('profile-avatar.png');
-    });
-
-    it('should render avatar from current user when profile avatar is missing', () => {
-      const mockUseCurrentUser = vi.mocked(useCurrentUser);
-      const mockUseUserProfile = vi.mocked(useUserProfile);
-
-      mockUseCurrentUser.mockReturnValue({
-        id: '1',
-        display_name: 'Jane Doe',
-        avatar: 'user-avatar.png',
-      } as any);
-
-      mockUseUserProfile.mockReturnValue({ data: undefined } as any);
-
-      render(<AuditUser />);
-
-      const image = screen.getByAltText('Profile') as HTMLImageElement;
-      expect(image).toBeInTheDocument();
-      expect(image.src).toContain('user-avatar.png');
-    });
-
-    it('should render user initials when no avatar is available', () => {
-      const mockUseCurrentUser = vi.mocked(useCurrentUser);
-      const mockUseUserProfile = vi.mocked(useUserProfile);
-      const mockGetUserInitials = vi.mocked(getUserInitials);
-
-      mockUseCurrentUser.mockReturnValue({
-        id: '1',
-        display_name: 'Jane Doe',
-        avatar: '',
-      } as any);
-      mockUseUserProfile.mockReturnValue({ data: undefined } as any);
-      mockGetUserInitials.mockReturnValue('JD');
-
-      render(<AuditUser />);
-
-      expect(screen.getByText('JD')).toBeInTheDocument();
-    });
-
-    it('should prioritize profile avatar over user avatar', () => {
-      const mockUseCurrentUser = vi.mocked(useCurrentUser);
-      const mockUseUserProfile = vi.mocked(useUserProfile);
-
-      mockUseCurrentUser.mockReturnValue({
-        id: '1',
-        display_name: 'Jane Doe',
-        avatar: 'user-avatar.png',
-      } as any);
-
-      mockUseUserProfile.mockReturnValue({
-        data: {
-          data: {
-            avatar: 'profile-avatar.png',
-          },
-        },
-      } as any);
-
-      render(<AuditUser />);
-
-      const image = screen.getByAltText('Profile') as HTMLImageElement;
-      expect(image.src).toContain('profile-avatar.png');
-      expect(image.src).not.toContain('user-avatar.png');
-    });
-
-    it('should use user avatar when profile data exists but avatar is missing', () => {
-      const mockUseCurrentUser = vi.mocked(useCurrentUser);
-      const mockUseUserProfile = vi.mocked(useUserProfile);
-
-      mockUseCurrentUser.mockReturnValue({
-        id: '1',
-        display_name: 'Jane Doe',
-        avatar: 'user-avatar.png',
-      } as any);
-
-      mockUseUserProfile.mockReturnValue({
-        data: {
-          data: {},
-        },
-      } as any);
-
-      render(<AuditUser />);
-
-      const image = screen.getByAltText('Profile') as HTMLImageElement;
-      expect(image.src).toContain('user-avatar.png');
-    });
+  it('names the person the record holds, whoever looks at it', async () => {
+    sessionStorage.setItem('user_display_name', 'Viewer');
+    render(<AuditCreatedBy value={STAFF} />);
+    expect(await screen.findByText('Asha Rao')).toBeInTheDocument();
+    expect((screen.getByAltText('Profile') as HTMLImageElement).src).toContain('a.png');
+    expect(screen.queryByText('Viewer')).not.toBeInTheDocument();
   });
 
-  describe('Function Calls', () => {
-    it('should call useUserProfile with user id when user exists', () => {
-      const mockUseCurrentUser = vi.mocked(useCurrentUser);
-      const mockUseUserProfile = vi.mocked(useUserProfile);
-
-      mockUseCurrentUser.mockReturnValue({
-        id: '1',
-        display_name: 'Jane Doe',
-        avatar: '',
-      } as any);
-      mockUseUserProfile.mockReturnValue({ data: undefined } as any);
-
-      render(<AuditUser />);
-
-      expect(mockUseUserProfile).toHaveBeenCalledWith('1');
-    });
-
-    it('should call useUserProfile with empty string when user id is missing', () => {
-      const mockUseCurrentUser = vi.mocked(useCurrentUser);
-      const mockUseUserProfile = vi.mocked(useUserProfile);
-
-      mockUseCurrentUser.mockReturnValue({
-        id: '',
-        display_name: 'Jane Doe',
-        avatar: '',
-      } as any);
-      mockUseUserProfile.mockReturnValue({ data: undefined } as any);
-
-      render(<AuditUser />);
-
-      expect(mockUseUserProfile).toHaveBeenCalledWith('');
-    });
-
-    it('should call useUserProfile with empty string when user is null', () => {
-      const mockUseCurrentUser = vi.mocked(useCurrentUser);
-      const mockUseUserProfile = vi.mocked(useUserProfile);
-
-      mockUseCurrentUser.mockReturnValue(null);
-      mockUseUserProfile.mockReturnValue({ data: undefined } as any);
-
-      render(<AuditUser />);
-
-      expect(mockUseUserProfile).toHaveBeenCalledWith('');
-    });
+  it('names app users and API keys, with one request for all of them', async () => {
+    render(
+      <>
+        <AuditCreatedBy value={APP} />
+        <AuditLastModifiedBy value={KEY} />
+        <AuditUser value={APP} />
+      </>,
+    );
+    expect(await screen.findAllByText('Ben Lee')).toHaveLength(2);
+    expect(screen.getAllByTitle('Ben Lee (App user)')).toHaveLength(2);
+    expect(screen.getAllByText('BL')).toHaveLength(2);
+    expect(screen.getByTitle('Import (API key)')).toBeInTheDocument();
+    expect(lookup).toHaveBeenCalledTimes(1);
+    expect(lookup).toHaveBeenCalledWith('b1', [APP, KEY]);
   });
 
-  describe('Edge Cases', () => {
-    it('should handle undefined user gracefully', () => {
-      const mockUseCurrentUser = vi.mocked(useCurrentUser);
-      const mockUseUserProfile = vi.mocked(useUserProfile);
-
-      mockUseCurrentUser.mockReturnValue(undefined as any);
-      mockUseUserProfile.mockReturnValue({ data: undefined } as any);
-
-      render(<AuditUser />);
-
-      expect(screen.getByText('User...')).toBeInTheDocument();
-    });
-
-    it('should handle user with no id', () => {
-      const mockUseCurrentUser = vi.mocked(useCurrentUser);
-      const mockUseUserProfile = vi.mocked(useUserProfile);
-
-      mockUseCurrentUser.mockReturnValue({
-        display_name: 'Jane Doe',
-        avatar: '',
-      } as any);
-      mockUseUserProfile.mockReturnValue({ data: undefined } as any);
-
-      render(<AuditUser />);
-
-      expect(mockUseUserProfile).toHaveBeenCalledWith('');
-      expect(screen.getByText('Jane Doe')).toBeInTheDocument();
-    });
-
-    it('should handle null profile response', () => {
-      const mockUseCurrentUser = vi.mocked(useCurrentUser);
-      const mockUseUserProfile = vi.mocked(useUserProfile);
-
-      mockUseCurrentUser.mockReturnValue({
-        id: '1',
-        display_name: 'Jane Doe',
-        avatar: '',
-      } as any);
-      mockUseUserProfile.mockReturnValue({ data: null } as any);
-
-      render(<AuditUser />);
-
-      expect(screen.getByText('Jane Doe')).toBeInTheDocument();
-    });
-
-    it('should handle profile response with null data property', () => {
-      const mockUseCurrentUser = vi.mocked(useCurrentUser);
-      const mockUseUserProfile = vi.mocked(useUserProfile);
-
-      mockUseCurrentUser.mockReturnValue({
-        id: '1',
-        display_name: 'Jane Doe',
-        avatar: '',
-      } as any);
-      mockUseUserProfile.mockReturnValue({
-        data: {
-          data: null,
-        },
-      } as any);
-
-      render(<AuditUser />);
-
-      expect(screen.getByText('Jane Doe')).toBeInTheDocument();
-    });
+  it('says so when the person is gone', async () => {
+    render(<AuditUser value={GONE} />);
+    expect(await screen.findByText('Unknown user')).toBeInTheDocument();
   });
 
-  describe('Custom Placeholder', () => {
-    it('should use custom placeholder text', () => {
-      const mockUseCurrentUser = vi.mocked(useCurrentUser);
-      const mockUseUserProfile = vi.mocked(useUserProfile);
+  it('keeps the kind of person when names cannot be read', async () => {
+    lookup.mockRejectedValue(new Error('no answer'));
+    render(<AuditUser value={KEY} />);
+    await vi.waitFor(() => expect(lookup).toHaveBeenCalled());
+    expect(screen.getByText('API key')).toBeInTheDocument();
+  });
 
-      mockUseCurrentUser.mockReturnValue(null);
-      mockUseUserProfile.mockReturnValue({ data: undefined } as any);
-
-      render(<AuditUser placeholder="Unknown Author" />);
-
-      expect(screen.getByText('Unknown Author')).toBeInTheDocument();
-    });
-
-    it('should apply placeholder with current user null', () => {
-      const mockUseCurrentUser = vi.mocked(useCurrentUser);
-      const mockUseUserProfile = vi.mocked(useUserProfile);
-
-      mockUseCurrentUser.mockReturnValue(null);
-      mockUseUserProfile.mockReturnValue({ data: undefined } as any);
-
-      const { rerender } = render(<AuditUser placeholder="Creator..." />);
-
-      expect(screen.getByText('Creator...')).toBeInTheDocument();
-
-      rerender(<AuditUser placeholder="Editor..." />);
-
-      expect(screen.getByText('Editor...')).toBeInTheDocument();
-    });
+  it('shows the placeholder for a record without one', () => {
+    render(<AuditCreatedBy />);
+    expect(screen.getByText('Created by...')).toBeInTheDocument();
+    expect(lookup).not.toHaveBeenCalled();
   });
 });

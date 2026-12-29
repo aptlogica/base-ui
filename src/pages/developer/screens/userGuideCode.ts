@@ -8,7 +8,9 @@
 // files of "Connect a frontend" (serenibase.js) and "Connect a backend" (serenibase-server.js / .py).
 // __BASE__ and __KEY__ become the base's address and public key; a secret key is never filled in.
 
-export type CodeLanguage = 'js' | 'python' | 'bash';
+import { STEP_GUIDE_CODE } from './stepGuidesCode';
+
+export type CodeLanguage = 'js' | 'python' | 'bash' | 'html';
 
 export interface GuideSample {
   /** The tab: where the code runs, or the language */
@@ -34,59 +36,80 @@ const FRONTEND_HELPER = `// serenibase.js: the only file that knows the address,
 const BASE_URL = '__BASE__'
 const PUBLIC_KEY = '__KEY__' // a public key (pk_), never a secret key
 
-let session = JSON.parse(localStorage.getItem('session') ?? 'null')
-export const isLoggedIn = () => session !== null
+// The access token is only in memory. The refresh token stays until the tab is closed, so a reload keeps the login
+let accessToken = null
+let refreshToken = sessionStorage.getItem('refresh_token')
+export const isLoggedIn = () => refreshToken !== null
 
 function saveSession(tokens) {
-  session = tokens
-  if (tokens) localStorage.setItem('session', JSON.stringify(tokens))
-  else localStorage.removeItem('session')
+  accessToken = tokens?.access_token ?? null
+  refreshToken = tokens?.refresh_token ?? null
+  if (refreshToken) sessionStorage.setItem('refresh_token', refreshToken)
+  else sessionStorage.removeItem('refresh_token')
 }
 
-function send(path, { method = 'GET', body, headers } = {}) {
+const wait = (seconds) => new Promise((done) => setTimeout(done, seconds * 1000))
+
+async function send(path, { method = 'GET', body, headers } = {}) {
   const isFile = body instanceof Blob
-  return fetch(BASE_URL + path, {
-    method,
-    headers: {
-      'X-Api-Key': PUBLIC_KEY,
-      ...(session && { Authorization: \`Bearer \${session.access_token}\` }),
-      ...(body && !isFile && { 'Content-Type': 'application/json' }),
-      ...headers,
-    },
-    body: body && !isFile ? JSON.stringify(body) : body,
+  for (let attempt = 1; ; attempt++) {
+    const res = await fetch(BASE_URL + path, {
+      method,
+      headers: {
+        'X-Api-Key': PUBLIC_KEY,
+        ...(accessToken && { Authorization: \`Bearer \${accessToken}\` }),
+        ...(body && !isFile && { 'Content-Type': 'application/json' }),
+        ...headers,
+      },
+      body: body && !isFile ? JSON.stringify(body) : body,
+    })
+    // Too many requests: wait as long as the server says, but don't let the user wait for more than 10 seconds
+    const seconds = Number(res.headers.get('Retry-After') ?? 1)
+    if (res.status !== 429 || attempt === 3 || seconds > 10) return res
+    await wait(seconds)
+  }
+}
+
+// An Error with status, code, details and requestId. A proxy can answer with a web page, so the answer may not be JSON
+async function toError(res) {
+  const answer = await res.json().catch(() => null)
+  const error = answer?.error
+  return Object.assign(new Error(error?.message ?? \`The server answered \${res.status}. Try again.\`), {
+    status: res.status, code: error?.code ?? 'unknown', details: error?.details, requestId: answer?.meta?.request_id,
   })
 }
 
-// The access token is short-lived: get a new one, once, even when many requests fail together
+// The access token is short-lived: get a new one, once, even when many requests need it together
 let refreshing = null
 function refresh() {
   refreshing ??= (async () => {
-    const res = await send('/auth/refresh', { method: 'POST', body: { refresh_token: session.refresh_token } })
+    accessToken = null
+    const res = await send('/auth/refresh', { method: 'POST', body: { refresh_token: refreshToken } })
     if (res.ok) saveSession((await res.json()).data)
     else if (res.status < 429) saveSession(null) // the login has ended: ask the user to log in again
+    else throw await toError(res) // the server is busy: the login stays
     return res.ok
   })().finally(() => { refreshing = null })
   return refreshing
 }
 
-// One request. Returns the response, or throws an Error with status, code, details and requestId
+// One request. Returns the response, or throws the Error of toError
 export async function request(path, options) {
+  if (refreshToken && !accessToken) await refresh() // after a reload
   let res = await send(path, options)
-  if (res.status === 401 && session) {
-    const { error } = await res.clone().json()
+  if (res.status === 401 && accessToken) {
+    const error = await toError(res.clone())
     if (error.code === 'invalid_token' && (await refresh())) res = await send(path, options)
   }
-  if (!res.ok) {
-    const { error, meta } = await res.json()
-    throw Object.assign(new Error(error.message), {
-      status: res.status, code: error.code, details: error.details, requestId: meta?.request_id,
-    })
-  }
+  if (!res.ok) throw await toError(res)
   return res
 }
 
 // The same, for answers in JSON: { data, meta }
-export const api = async (path, options) => (await request(path, options)).json()
+export async function api(path, options) {
+  const res = await request(path, options)
+  return res.json().catch(() => { throw new Error('The answer was not JSON. Check the address in BASE_URL.') })
+}
 
 export async function login(email, password) {
   saveSession(null)
@@ -94,13 +117,16 @@ export async function login(email, password) {
   saveSession(data)
 }
 
+// Logs the user out on every other device too, and keeps this one logged in
+export async function changePassword(current_password, new_password) {
+  const { data } = await api('/auth/change-password', { method: 'POST', body: { current_password, new_password } })
+  saveSession(data)
+}
+
 export async function logout() {
-  const refresh_token = session?.refresh_token
-  try {
-    if (refresh_token) await api('/auth/logout', { method: 'POST', body: { refresh_token } })
-  } finally {
-    saveSession(null)
-  }
+  const refresh_token = refreshToken
+  saveSession(null)
+  if (refresh_token) await send('/auth/logout', { method: 'POST', body: { refresh_token } })
 }`;
 
 const FRONTEND_RECORDS = `import { api } from './serenibase.js'
@@ -176,10 +202,11 @@ export async function server(path, { method = 'GET', body, headers } = {}) {
       await wait(Number(res.headers.get('Retry-After') ?? 1))
       continue
     }
-    const answer = await res.json()
-    if (!res.ok) {
-      const { code, message, details } = answer.error
-      throw Object.assign(new Error(message), { status: res.status, code, details, requestId: answer.meta?.request_id })
+    // A proxy in between can answer with a web page instead of JSON
+    const answer = await res.json().catch(() => null)
+    if (!res.ok || !answer) {
+      const { code = 'unknown', message = \`The server answered \${res.status}\`, details } = answer?.error ?? {}
+      throw Object.assign(new Error(message), { status: res.status, code, details, requestId: answer?.meta?.request_id })
     }
     return answer // { data, meta }
   }
@@ -214,7 +241,10 @@ def server(method, path, **options):
         if res.status_code != 429:
             break
         time.sleep(int(res.headers.get("Retry-After", "1")))  # too many requests
-    answer = res.json()
+    try:
+        answer = res.json()
+    except ValueError:  # a proxy in between can answer with a web page
+        raise RuntimeError(f"The server answered {res.status_code}, not JSON") from None
     if not res.ok:
         error = answer["error"]
         raise RuntimeError(f"{error['code']}: {error['message']} ({answer['meta']['request_id']})")
@@ -294,6 +324,7 @@ app.post('/orders', requireUser, async (req, res, next) => {
 app.listen(3000)`;
 
 export const GUIDE_CODE: Record<string, GuideCode[]> = {
+  ...STEP_GUIDE_CODE,
   keys: [
     {
       title: 'Use a key',
@@ -350,10 +381,13 @@ curl -X POST "__BASE__/tables/Orders/columns" \\
 const { data: profile } = await api('/auth/user-profile')
 console.log(profile.fields, profile.attributes)
 
+// The page the email's link opens. It must be a saved redirect address, letter for letter
+const redirect_url = \`\${location.origin}/callback\`
+
 export async function signUp({ email, password, firstName, company }) {
   const { data: user } = await api('/auth/signup', {
     method: 'POST',
-    body: { email, password, first_name: firstName, attributes: { company: [company] } },
+    body: { email, password, first_name: firstName, attributes: { company: [company] }, redirect_url },
   })
   if (user.pending_activation) return 'Check your email to confirm your address.'
   await login(email, password)
@@ -364,7 +398,7 @@ export async function signUp({ email, password, firstName, company }) {
     },
     {
       title: 'The page that links in emails open',
-      intro: 'Put this page at the **first** redirect address of the base. Links arrive with a **token** and a **type** in the address. A token works once.',
+      intro: 'Put this page at a redirect address of the base. Links arrive with a **token** and a **type** in the address. A token works once. The whole flow is in **Email links**.',
       samples: [
         {
           label: 'Frontend (JavaScript)',
@@ -387,14 +421,36 @@ export async function choosePassword(newPassword) {
   await api('/auth/password', { method: 'POST', body: { token, new_password: newPassword } })
 }
 
-// "Forgot password?" and "Send the email again" links. The answer never tells whether the account exists
-export const forgotPassword = (email) => api('/auth/forgot-password', { method: 'POST', body: { email } })
-export const sendAgain = (email) => api('/auth/resend-verification', { method: 'POST', body: { email } })`,
+// "Forgot password?" and "Send the email again" links. The answer never tells whether the account exists.
+// redirect_url must be a saved redirect address; without it the link opens the first one
+const redirect_url = \`\${location.origin}/callback\`
+export const forgotPassword = (email) => api('/auth/forgot-password', { method: 'POST', body: { email, redirect_url } })
+export const sendAgain = (email) => api('/auth/resend-verification', { method: 'POST', body: { email, redirect_url } })`,
         },
       ],
     },
   ],
   rules: [
+    {
+      title: 'Hide what the user can’t do',
+      intro: 'Ask once after login. This only makes your screens tidy: the server checks the rules on every request, whatever your app shows.',
+      samples: [
+        {
+          label: 'Frontend (JavaScript)',
+          language: 'js',
+          text: `import { api } from './serenibase.js'
+
+// Works for visitors too. read and write are 'all', 'own' or 'none'
+const { data: me } = await api('/auth/permissions')
+
+export const hasRole = (role) => me.roles.includes(role)
+export const may = (action, table) => (me.tables.find((t) => t.name === table)?.[action] ?? 'none') !== 'none'
+
+document.querySelector('#admin').hidden = !hasRole('manager')
+document.querySelector('#new-order').hidden = !may('write', 'Orders')`,
+        },
+      ],
+    },
     {
       title: 'Work with rules in your code',
       intro: 'You don’t send roles or rules. The server looks up the user of the access token and applies them to every request.',
@@ -480,6 +536,32 @@ server("PUT", f"/users/{user['id']}/roles", json={"roles": ["seller"]})`,
       ],
     },
     {
+      title: 'Let users change their own profile and password',
+      intro: 'Uses **serenibase.js** from Connect a frontend. Users can’t change their email themselves yet: you do that on App users.',
+      samples: [
+        {
+          label: 'Frontend (JavaScript)',
+          language: 'js',
+          text: `import { api, changePassword } from './serenibase.js'
+
+// Only what you send changes. Attributes are lists
+export const saveProfile = (first_name, company) =>
+  api('/auth/profile', { method: 'PATCH', body: { first_name, attributes: { company: [company] } } })
+
+export async function onChangePassword(current, next) {
+  try {
+    await changePassword(current, next)
+    return 'Password changed. Other devices were logged out.'
+  } catch (e) {
+    if (e.code === 'invalid_credentials') return 'Your current password is wrong.'
+    if (e.code === 'password_policy_violation') return e.message // names the rule, such as the minimum length
+    throw e
+  }
+}`,
+        },
+      ],
+    },
+    {
       title: 'Show who is logged in',
       samples: [
         {
@@ -552,19 +634,24 @@ console.log('Search for', id)`,
         {
           label: 'Frontend (JavaScript)',
           language: 'js',
-          text: `import { api, request } from './serenibase.js'
+          text: `import { api } from './serenibase.js'
 
 const address = (folder, path) => \`/storage/\${folder}/\${path.split('/').map(encodeURIComponent).join('/')}\`
 
 // file comes from <input type="file">. The same path again replaces the file
 export const upload = (folder, path, file) => api(address(folder, path), { method: 'PUT', body: file })
 
-// Downloads need the key and the login, so an <img> can't load the address itself: fetch it, then show it
+// An <img> can't send the key, so ask for a link. It works for up to an hour: save the path, not the link.
+// Files in a public folder always have a url, which doesn't expire
 export async function showImage(img, folder, path) {
-  const res = await request(address(folder, path))
-  img.src = URL.createObjectURL(await res.blob())
-  img.onload = () => URL.revokeObjectURL(img.src)
+  const { data } = await api(\`\${address(folder, path)}?link=true\`)
+  img.src = data.url
 }
+
+// Attach an uploaded file to a record. The list replaces the field, so send the files it has too.
+// uploaded is the data that upload() answered with
+export const attach = (table, id, field, files, uploaded) =>
+  api(\`/tables/\${encodeURIComponent(table)}/records/\${id}\`, { method: 'PATCH', body: { fields: { [field]: [...files, uploaded] } } })
 
 export const list = (folder, prefix = '') => api(\`/storage/\${folder}?\${new URLSearchParams({ prefix, limit: '50' })}\`)
 export const remove = (folder, path) => api(address(folder, path), { method: 'DELETE' })`,
@@ -598,7 +685,7 @@ curl "__BASE__/storage/invoices?prefix=2026/" -H "X-Api-Key: $SERENIBASE_SECRET_
   frontend: [
     {
       title: '1. Add the helper file',
-      intro: 'Save this as **serenibase.js**. It sends the key and the login with every request, renews the login in the background and turns refusals into errors. The other samples of this guide use it.',
+      intro: 'Save this as **serenibase.js**. It sends the key and the login with every request, renews the login in the background, waits when there are too many requests and turns refusals into errors. The other samples of this guide use it.',
       samples: [{ label: 'serenibase.js', language: 'js', text: FRONTEND_HELPER }],
     },
     {

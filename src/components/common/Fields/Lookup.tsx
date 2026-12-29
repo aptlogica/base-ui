@@ -7,6 +7,7 @@ import { createPortal } from 'react-dom';
 import { MoreHorizontal, Search } from 'lucide-react';
 import { useLookupSourceColumn } from '../../../hooks/useLookupSourceColumn';
 import { useGetTenantUsers } from '../../../hooks/useApi';
+import { usePeopleNames } from '../../../hooks/usePeople';
 import { LookupAttachmentValue } from './lookupAttachmentRenderer';
 import { LookupJsonValue } from './lookupJsonRenderer';
 import { LookupLongTextValue } from './lookupLongTextRenderer';
@@ -60,7 +61,7 @@ export const Lookup: React.FC<LookupProps> = ({
     refetchOnMount: false
   });
 
-  const lookupUserDisplayMap = useMemo(() => {
+  const staffNames = useMemo(() => {
     if (!isUserLikeLookup || !Array.isArray(tenantUsers)) return {};
     return tenantUsers.reduce((acc: Record<string, string>, user: any) => {
       const userId = user?.id ? String(user.id) : '';
@@ -77,6 +78,7 @@ export const Lookup: React.FC<LookupProps> = ({
 
   // Normalize value to array
   const normalizedValues = useMemo(() => normalizeLookupValue(value), [value]);
+  const lookupUserDisplayMap = usePeopleNames(isUserLikeLookup ? normalizedValues : [], staffNames);
 
   // State for dropdown
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);

@@ -28,6 +28,7 @@ import { BaseMenu } from '../components/common/BaseMenu';
 import { useToast } from '../components/common/Toast';
 import { useWorkspaceAccess } from '../hooks/useWorkspaceAccess';
 import { useBaseAccess } from '../hooks/useBaseAccess';
+import { useWorkspaceDeveloperOn } from '../hooks/useDeveloper';
 import { formatRelativeDate, extractRelativeTimePart } from '../utils/dateUtils';
 import { getRoleLabel } from '../types/roles';
 import { useQueryClient } from '@tanstack/react-query';
@@ -56,7 +57,8 @@ const BaseMenuWrapper: React.FC<{
   const canDelete = canDeleteBaseFromWorkspace() || canDeleteBaseFromBase();
   const canAddMembers = canAssignUsers() || canManageBaseMembers();
   // Developer section (API, app login, access rules): owners and co-owners of the workspace; maintainers view-only
-  const canOpenDeveloper = isAdmin || isFullAccess;
+  const mayOpenDeveloper = isAdmin || isFullAccess;
+  const canOpenDeveloper = useWorkspaceDeveloperOn(base.workspace_id, mayOpenDeveloper).on && mayOpenDeveloper;
   const openDeveloper = (b: Base) => void navigate(`/workspace/${b.workspace_id}/base/${b.id}/developer`);
   const hasAnyAction = canEdit || canDelete || canAddMembers || canOpenDeveloper;
 

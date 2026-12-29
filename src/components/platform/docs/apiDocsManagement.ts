@@ -655,12 +655,12 @@ const CREATE_TABLE: DocEndpoint = {
     },
     {
       title: 'A column type the API cannot use yet',
-      description: 'formula, attachment and user columns are refused until the data API can read and write them.',
+      description: 'formula columns are refused until the data API can read and write them.',
       method: 'POST',
       path: '/tables',
-      body: { name: 'Files', columns: [{ title: 'Scan', uidt: 'attachment' }] },
+      body: { name: 'Files', columns: [{ title: 'Total', uidt: 'formula' }] },
       status: 422,
-      response: fail('type_not_supported', 'The type "attachment" can\'t be used through the API yet. Attachments aren\'t supported by the data API yet.'),
+      response: fail('type_not_supported', 'The type "formula" can\'t be used through the API yet. Formula values are calculated in the app, and the data API doesn\'t read or write them yet.'),
     },
     {
       title: 'Base management is off',
@@ -951,10 +951,10 @@ const CREATE_COLUMN: DocEndpoint = {
     IDEMPOTENCY,
   ],
   notes: [
-    "uidt is the app's type: text, longText, number, decimal, currency, percent, rating, boolean, date, datetime, time, duration, year, email, phoneNumber, url, select, multiSelect, json, uuid, links, lookup.",
+    "uidt is the app's type: text, longText, number, decimal, currency, percent, rating, boolean, date, datetime, time, duration, year, email, phoneNumber, url, select, multiSelect, json, uuid, user, attachment, links, lookup.",
     'select and multiSelect take their choices in meta.options. links take meta.relation: {"with": <table name or ID>, "type": "has-many" | "many-to-many" | "one-to-one"}. lookup takes meta.link_column_id (a links column of this table) and meta.lookup_column_id (a column of the linked table).',
     'meta settings: default (not together with unique or check) and id_generation (uuid columns). constraints: unique (not for links, lookups, JSON, multi select, rating or system columns) and check (a structured condition on this column). Links and lookups take no default, id_generation or constraints. default and id_generation under constraints answer 422: they are column settings, so they go in meta.',
-    'formula, attachment and user columns answer 422 type_not_supported.',
+    'formula columns answer 422 type_not_supported.',
     'A check condition is JSON, never SQL: {"all" | "any" | "none": [{"column", "op", "value"}, ...]}. The server turns it into the SQL inside CHECK (...): all is AND, any is OR, none is NOT (a OR b). Existing data must already pass, otherwise nothing is added and the answer is 422.',
     'A condition has column (a name or fld_ ID), op and, for most operators, value. No other keys. The column can be this column only; for conditions over several columns use Add a constraint. Links and lookups can not be used.',
     'Operators that work on any column: eq, neq, gt, gte, lt, lte (value: a string, number or true/false), in (value: an array of 1 to 100 such values), is_null and is_not_null (no value).',
@@ -1587,7 +1587,7 @@ const CREATE_COLUMN: DocEndpoint = {
     {
       title: 'A formula column',
       description:
-        'formula, attachment and user answer type_not_supported until the data API can use them. createdTime, lastModifiedTime, createdBy, lastModifiedBy and button are set by the system and cannot be created.',
+        'formula answers type_not_supported until the data API can use it. createdTime, lastModifiedTime, createdBy, lastModifiedBy and button are set by the system and cannot be created.',
       method: 'POST',
       path: '/tables/Orders/columns',
       body: { title: 'Total', uidt: 'formula' },
@@ -3617,7 +3617,7 @@ export const MANAGEMENT_ERROR_CODES: {
   {
     code: 'type_not_supported',
     status: 422,
-    when: 'formula, attachment and user columns cannot be created through the API yet',
+    when: 'formula columns cannot be created through the API yet',
   },
   {
     code: 'unavailable',
@@ -3892,16 +3892,6 @@ export const COLUMN_TYPES_NOT_ALLOWED: UnsupportedColumnType[] = [
     uidt: 'formula',
     what: 'A value calculated from other columns.',
     why: 'Formulas are calculated in the SereniBase app, not on the server, so the data API cannot read or write them yet. Add them in the app. They are left out of the API: they do not appear in records or in the column list.',
-  },
-  {
-    uidt: 'attachment',
-    what: 'Files and images.',
-    why: 'The data API cannot upload or serve files yet. Add the column in the app. Existing attachment columns can be read through the API (a list of {id, url, name, size, type}) but not written.',
-  },
-  {
-    uidt: 'user',
-    what: 'One or more users of the workspace.',
-    why: 'User columns are not supported by the data API yet. Add the column in the app. Existing user columns can be read (a user ID or a list of them) but not written.',
   },
   {
     uidt: 'createdTime, lastModifiedTime',

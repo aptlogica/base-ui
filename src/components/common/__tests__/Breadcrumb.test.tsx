@@ -55,6 +55,7 @@ const useNavigationStoreImpl = vi.hoisted(() => Object.assign(
   },
 ));
 
+vi.mock('../../../hooks/useDeveloper', () => ({ useWorkspaceDeveloperOn: () => ({ on: true, isLoading: false }) }));
 vi.mock('react-router-dom', () => ({
   useLocation: () => ({ pathname: mockPathname }),
   useNavigate: () => navigateSpy,

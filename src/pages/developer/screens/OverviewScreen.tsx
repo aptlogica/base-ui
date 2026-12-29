@@ -8,12 +8,11 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Check, Copy, AlertTriangle, RefreshCw, Loader2, XCircle, ExternalLink, FileCode2 } from 'lucide-react';
 import { useToast } from '../../../components/common/Toast';
 import { developerKeys, useDisableAppAuth, useEnableAppAuth, useSyncAppAuth } from '../../../hooks/useDeveloper';
-import { useBaseApi, useEnableBaseApi, useUpdateBaseApiSettings } from '../../../components/platform/useBaseApi';
-import { liveDocsUrls } from '../../../components/platform/LiveDocsLinks';
+import { useBaseApi, useDocsUrls, useEnableBaseApi, useUpdateBaseApiSettings } from '../../../components/platform/useBaseApi';
 import { getApiOrigin, type BaseApiFeature } from '../../../service/clientService';
 import { apiErrorMessage } from '../../../utils/apiErrors';
-import type { AppAuthStatus, ChecklistItem, ChecklistKey } from '../../../types/developer';
-import { Badge, Button, Columns, ConfirmModal, CopyButton, Note, Screen, buttonClass, formatDate } from './ui';
+import type { AppAuthStatus, ChecklistItem, ChecklistKey, ServiceStatus } from '../../../types/developer';
+import { Badge, Button, Columns, ConfirmModal, CopyButton, Note, Screen, buttonClass, formatDate, linkClass } from './ui';
 
 interface Props {
   baseId: string;
@@ -91,6 +90,7 @@ const OverviewScreen: React.FC<Props> = ({ baseId, status }) => {
           App login is off for {status.workspace_title}, so this base’s API refuses every request, secret keys included.
         </Note>
       )}
+      <MissingServices services={status.services} />
       {state === 'enabling' && <TurningOnCard status={status} />}
       {state === 'failed' && (
         <FailedCard
@@ -149,6 +149,20 @@ const OverviewScreen: React.FC<Props> = ({ baseId, status }) => {
         onConfirm={turnOff}
       />
     </Screen>
+  );
+};
+
+// The services this server needs that are not set up or don't answer, and what doesn't work without them
+const MissingServices: React.FC<{ services?: ServiceStatus[] }> = ({ services = [] }) => {
+  const missing = services.filter((s) => s.state !== 'ok');
+  if (missing.length === 0) return null;
+  return (
+    <section aria-labelledby="services-title" className="flex flex-col gap-3">
+      <h2 id="services-title" className={HEADING}>Services that need attention</h2>
+      {missing.map((s) => (
+        <Note key={s.key}>{s.message || `${s.name} doesn’t answer.`}</Note>
+      ))}
+    </section>
   );
 };
 
@@ -358,7 +372,7 @@ const BaseApiCard: React.FC<{ baseId: string; status: AppAuthStatus; appLoginOn:
 
   const basePath = api?.base_path ?? status.api.base_path ?? '';
   const baseUrl = `${getApiOrigin()}${basePath}`;
-  const docs = liveDocsUrls(baseUrl);
+  const { urls: docs, isPrivate: docsPrivate } = useDocsUrls(baseId, baseUrl);
   const management = api?.settings?.base_management;
   const managementOn = management?.enabled ?? false;
   const users = api?.settings?.user_management;
@@ -415,6 +429,9 @@ const BaseApiCard: React.FC<{ baseId: string; status: AppAuthStatus; appLoginOn:
             <Button icon={<FileCode2 className="w-4 h-4" />} onClick={() => navigate(`/workspace/${workspaceId}/base/${baseId}/developer/reference`)}>
               API reference
             </Button>
+            <button type="button" className={`${linkClass} self-center`} onClick={() => navigate(`/workspace/${workspaceId}/base/${baseId}/developer/docs`)}>
+              {docsPrivate ? 'Private: share a link' : 'Public: who can open them'}
+            </button>
           </dd>
         </div>
         <div className="flex items-center gap-6 py-3 border-t border-primary">

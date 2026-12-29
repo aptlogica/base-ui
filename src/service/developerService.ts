@@ -28,8 +28,11 @@ import type {
   AppUserQuery,
   CreateApiKeyRequest,
   CreateAppUserRequest,
+  EmailLinkApp,
   CreatedApiKey,
   LoginSettings,
+  PeoplePage,
+  Person,
   RuleChange,
   StorageSettings,
   UpdateAppUserRequest,
@@ -37,6 +40,7 @@ import type {
   UpdateStorageRequest,
   UpdateWorkspaceLoginSettings,
   WorkspaceAppAuth,
+  WorkspaceAppState,
   WorkspaceLoginSettings,
   WorkspaceRoles,
   WorkspaceUserRolesRequest,
@@ -163,8 +167,11 @@ export const developerService = {
     call('patch', `${w(workspaceId)}/app-users/${u(userId)}`, req, { base_id: baseId }),
   deleteUser: (workspaceId: string, userId: string): Promise<void> =>
     call('delete', `${w(workspaceId)}/app-users/${u(userId)}`),
-  userAction: (workspaceId: string, baseId: string, userId: string, action: AppUserAction): Promise<AppUserDetail> =>
-    call('post', `${w(workspaceId)}/app-users/${u(userId)}/${action}`, undefined, { base_id: baseId }),
+  userAction: (workspaceId: string, baseId: string, userId: string, action: AppUserAction, linkBaseId?: string): Promise<AppUserDetail> =>
+    call('post', `${w(workspaceId)}/app-users/${u(userId)}/${action}`, undefined, { base_id: baseId, link_base_id: linkBaseId }),
+  /** GET /workspace/{ws}/app-auth/email-links: the apps an email's link can open, the user's own apps first */
+  emailLinks: (workspaceId: string, baseId: string, userId: string): Promise<EmailLinkApp[]> =>
+    call('get', `${w(workspaceId)}/app-auth/email-links`, undefined, { base_id: baseId, user_id: userId }),
   /** PUT /workspace/{ws}/app-users/{uid}/apps: the full list of bases whose app the user may use */
   setUserApps: (workspaceId: string, userId: string, baseIds: string[]): Promise<AppUserDetail> =>
     call('put', `${w(workspaceId)}/app-users/${u(userId)}/apps`, { base_ids: baseIds }),
@@ -216,7 +223,25 @@ export const developerService = {
     call('patch', `${b(baseId)}/app-storage`, req),
   createFolder: (baseId: string, name: string): Promise<StorageSettings> =>
     call('post', `${b(baseId)}/app-storage/folders`, { name }),
+  updateFolder: (baseId: string, name: string, isPublic: boolean): Promise<StorageSettings> =>
+    call('patch', `${b(baseId)}/app-storage/folders/${encodeURIComponent(name)}`, { public: isPublic }),
   /** A folder with files is refused (409 folder_not_empty) unless force is set, which deletes the files too */
   deleteFolder: (baseId: string, name: string, force = false): Promise<StorageSettings> =>
     call('delete', `${b(baseId)}/app-storage/folders/${encodeURIComponent(name)}`, undefined, force ? { force: true } : undefined),
+
+  /** Whether the workspace's app login is on; maintainers may read it too */
+  getWorkspaceAppState: (workspaceId: string): Promise<WorkspaceAppState> => call('get', `${w(workspaceId)}/app-auth/state`),
+
+  // ---- People in records ----
+  /** Names of the people behind stored references; unknown ones are left out */
+  lookupPeople: (baseId: string, refs: string[]): Promise<Person[]> => call('post', `${b(baseId)}/people/lookup`, { refs }),
+  /** App users who can be picked for a record of this base */
+  searchPeople: (baseId: string, search: string, page: number): Promise<PeoplePage> =>
+    call('get', `${b(baseId)}/people`, undefined, { search, page }),
+  /** The app user who owns the record. Owners and co-owners only, like the next one. */
+  getRecordOwner: (baseId: string, tableId: string, rowKey: string): Promise<{ owner: Person | null }> =>
+    call('get', `${b(baseId)}/records/owner`, undefined, { table_id: tableId, row_key: rowKey }),
+  /** null takes the owner away. All the records are changed, or none. */
+  setRecordOwner: (baseId: string, tableId: string, rowKeys: string[], userId: string | null): Promise<unknown> =>
+    call('put', `${b(baseId)}/records/owner`, { table_id: tableId, row_keys: rowKeys, user_id: userId }),
 };

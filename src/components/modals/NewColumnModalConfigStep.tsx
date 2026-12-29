@@ -1135,6 +1135,8 @@ export function renderNewColumnConfigStep(props: any) {
     setRatingDefaultHover,
     allowMultipleUsers,
     setAllowMultipleUsers,
+    userSource = 'serenibase',
+    setUserSource,
     showUserDefault,
     setShowUserDefault,
     selectedUsers,
@@ -1674,6 +1676,24 @@ export function renderNewColumnConfigStep(props: any) {
               </label>
             </div>
 
+            <label htmlFor="user-source" className="block mb-2 text-sm font-medium text-(--color-text-tertiary)">Who can be picked</label>
+            <select
+              id="user-source"
+              value={userSource}
+              onChange={e => {
+                setUserSource?.(e.target.value);
+                setSelectedUsers(null); // the default may be somebody the field no longer takes
+              }}
+              className="w-full px-3 py-2 mb-1 text-sm border rounded-lg bg-background text-(--color-text-primary)"
+            >
+              <option value="serenibase">SereniBase users</option>
+              <option value="app">App users</option>
+              <option value="both">SereniBase users and app users</option>
+            </select>
+            <p className="mb-3 text-xs text-gray-500">
+              App users are the people who sign in to the app built on this base. They need access to the app to be picked.
+            </p>
+
             {renderDefaultValueToggle({
               show: showUserDefault,
               setShow: setShowUserDefault,
@@ -1683,6 +1703,7 @@ export function renderNewColumnConfigStep(props: any) {
                   onChange={(user: any) => setSelectedUsers(user)}
                   config={{
                     allowMultiple: allowMultipleUsers,
+                    userSource,
                     showAvatar: true,
                   }}
                   isBorder={true}

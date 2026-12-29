@@ -11,6 +11,7 @@ import { useNavigationStore } from '../../stores/navigationStore';
 import { AddBaseMembersModal } from '../modals/AddBaseMembersModal';
 import { useWorkspaceAccess } from '../../hooks/useWorkspaceAccess';
 import { useBaseAccess } from '../../hooks/useBaseAccess';
+import { useWorkspaceDeveloperOn } from '../../hooks/useDeveloper';
 import { useComponentVisibility, COMPONENT_IDS } from '../../contexts/RouteContext';
 
 const HeaderMembers: React.FC = () => {
@@ -20,6 +21,9 @@ const HeaderMembers: React.FC = () => {
   const baseMembersQuery = useBaseMembers(selectedBaseId || '');
   const { canAssignUsers, isWorkspaceReadOnly, isAdmin, isFullAccess } = useWorkspaceAccess(selectedWorkspaceId || '');
   const { isBaseReadOnly, canManageBaseMembers } = useBaseAccess(selectedBaseId || undefined);
+
+  const mayOpenDeveloper = isAdmin || isFullAccess;
+  const developerOn = useWorkspaceDeveloperOn(selectedWorkspaceId || undefined, mayOpenDeveloper).on;
 
   // Route-based visibility check
   const isRouteVisible = useComponentVisibility(COMPONENT_IDS.HEADER_MEMBERS);
@@ -60,8 +64,8 @@ const HeaderMembers: React.FC = () => {
     <>
       <div className="flex items-center gap-3">
         {/* Developer section (API, app login, access rules, logs, docs): owners and co-owners, and
-            workspace maintainers view-only, as in the base menu */}
-        {(isAdmin || isFullAccess) && selectedWorkspaceId && (
+            workspace maintainers view-only, once the workspace is turned on, as in the base menu */}
+        {mayOpenDeveloper && developerOn && selectedWorkspaceId && (
           <button
             type="button"
             title="Developer"

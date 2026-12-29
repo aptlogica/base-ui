@@ -9,23 +9,11 @@ import { ENDPOINT_GROUPS, type DocEndpoint, type DocExample } from '../../compon
 import { statusText, toCurl, toFetch, toResponse } from '../../components/platform/docs/apiDocsSnippets';
 import DeveloperGuide from './screens/DeveloperGuide';
 import { formatDate } from './screens/ui';
-import { GUIDE_CODE, fillCode } from './screens/userGuideCode';
-import { GUIDE_TOPICS, type GuideTopic } from './screens/userGuideContent';
+import { bullets, code, escapeText, fence, heading, numbered, tableOf, topicBlocks } from './guideMarkdown';
+import { GUIDE_TOPICS } from './screens/userGuideContent';
 
 // The User guide, the Developer guide and the API reference as one Markdown file. Nothing is written twice:
 // topics and endpoints come from their data, and the pages written as components are rendered and converted.
-
-const escapeText = (text: string) => text.replace(/[\\*`<]/g, '\\$&');
-const code = (text: string) => `\`${text}\``;
-const fence = (text: string, language = '') => `\`\`\`${language}\n${text}\n\`\`\``;
-const bullets = (items: string[]) => items.map((item) => `- ${item}`).join('\n');
-const numbered = (items: string[]) => items.map((item, i) => `${i + 1}. ${item}`).join('\n');
-const heading = (level: number, text: string) => `${'#'.repeat(level)} ${text}`;
-
-const tableOf = (head: string[], rows: string[][]) => {
-  const line = (cells: string[]) => `| ${cells.map((c) => c.replace(/\|/g, '\\|').replace(/\s*\n\s*/g, ' ')).join(' | ')} |`;
-  return [line(head), line(head.map(() => '---')), ...rows.map(line)].join('\n');
-};
 
 // ---- Rendered pages to Markdown: the elements the guides use ----
 
@@ -100,23 +88,6 @@ const rendered = (page: React.ReactElement, headingLevel: number) =>
   blocksOf(new DOMParser().parseFromString(renderToStaticMarkup(page), 'text/html').body, headingLevel);
 
 // ---- Topics and endpoints ----
-
-// The only markup of the user guide is **bold**, which Markdown has too
-const topicBlocks = (t: GuideTopic, baseUrl: string): string[] => [
-  t.what,
-  ...(t.when ? [heading(4, 'When you need it'), bullets(t.when)] : []),
-  ...(t.table ? [tableOf(t.table.head, t.table.rows)] : []),
-  ...(t.settings ?? []).flatMap((s) => [heading(4, s.title), tableOf(s.table.head, s.table.rows)]),
-  ...(t.steps ?? []).flatMap((s) => [heading(4, s.title), numbered(s.items)]),
-  ...(t.example ? [heading(4, 'Example'), t.example] : []),
-  ...(GUIDE_CODE[t.key] ?? []).flatMap((c) => [
-    heading(4, c.title),
-    ...(c.intro ? [c.intro] : []),
-    ...c.samples.flatMap((s) => [`**${s.label}**`, fence(fillCode(s.text, baseUrl), s.language)]),
-  ]),
-  ...(t.careful ? [heading(4, 'Good to know'), bullets(t.careful)] : []),
-  ...(t.faq ? [heading(4, 'Common questions'), ...t.faq.flatMap(({ q, a }) => [`**${q}**`, a])] : []),
-];
 
 const exampleBlocks = (examples: DocExample[], baseUrl: string): string[] =>
   examples.flatMap((e) => [

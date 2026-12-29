@@ -3,7 +3,7 @@
 // Websites: https://www.aptlogica.com | https://www.serenibase.com
 // Support: support@aptlogica.com | support@serenibase.com
 import React, { useEffect, useMemo, useState, useRef } from 'react';
-import { MoreVertical, Trash2, Copy } from 'lucide-react';
+import { MoreVertical, Trash2, Copy, UserRound } from 'lucide-react';
 import FieldRenderer from '../../plugins/FormViewPlugin/components/shared/FieldRenderer';
 import { useUpdateRowData, useAddAttachment, useRemoveAttachments, useInsertRelationData } from '../../hooks/useApi';
 import {
@@ -21,7 +21,10 @@ import { cachedTableRecords, linkItemIdentity, linkItems, linkRowIds } from '../
 import { useQueryClient } from '@tanstack/react-query';
 import { useBaseAccess } from '../../hooks/useBaseAccess';
 import { useToast } from '../../components/common/Toast';
+import { useUserRole } from '../../hooks/useUserRole';
+import { useNavigationStore } from '../../stores/navigationStore';
 import RecordNavButtons from './RecordNavButtons';
+import RecordOwnerModal from './RecordOwnerModal';
 import {
   FieldRow,
   KeyAwareField,
@@ -92,6 +95,10 @@ const EditRecordModal: React.FC<EditRecordModalProps> = ({
   const baseId = table?.base_id || table?.model?.base_id;
   const { canUpdateRecord, canDeleteRecord, isBaseReadOnly } = useBaseAccess(baseId);
   const isReadOnly = isBaseReadOnly();
+  // Only owners and co-owners may say which app user a record belongs to
+  const canSetOwner = useUserRole().isAdmin();
+  const selectedBaseId = useNavigationStore(s => s.selectedBaseId);
+  const [ownerOpen, setOwnerOpen] = useState(false);
 
   const updateRowDataMutation = useUpdateRowData();
   const addAttachmentMutation = useAddAttachment();
@@ -393,6 +400,10 @@ const EditRecordModal: React.FC<EditRecordModalProps> = ({
 
   if (!isOpen) return null;
 
+  if (ownerOpen) {
+    return <RecordOwnerModal baseId={baseId || selectedBaseId || ''} tableId={String(table?.id)} rowKey={recordId} onClose={() => setOwnerOpen(false)} />;
+  }
+
   const renderKeyAwareField = (field: any) => (
     <KeyAwareField field={field} isKey={isKeyField(field)} value={rowData[field.id]}>{renderField(field)}</KeyAwareField>
   );
@@ -438,7 +449,7 @@ const EditRecordModal: React.FC<EditRecordModalProps> = ({
           {canUpdateRecord() && (
             <RecordHeaderSaveButton disabled={isSaveDisabled} onClick={() => void handleSave()} label={submitLabel} />
           )}
-          {(onDuplicate || (canDeleteRecord() && onDelete)) && (
+          {(onDuplicate || canSetOwner || (canDeleteRecord() && onDelete)) && (
             <div className="relative" ref={menuRef}>
               <RecordMenuButton onToggle={() => setMenuOpen(v => !v)} icon={<MoreVertical className="w-5 h-5 text-gray-500" />} />
               {menuOpen && (
@@ -455,6 +466,18 @@ const EditRecordModal: React.FC<EditRecordModalProps> = ({
                       }}
                     >
                       <Copy className="w-4 h-4" /> Duplicate record
+                    </button>
+                  )}
+                  {canSetOwner && (
+                    <button
+                      type="button"
+                      className="w-full flex items-center gap-2 px-3 py-2 text-sm rounded-lg hover:bg-gray-100 transition-colors"
+                      onClick={() => {
+                        setMenuOpen(false);
+                        setOwnerOpen(true);
+                      }}
+                    >
+                      <UserRound className="w-4 h-4" /> Set owner
                     </button>
                   )}
                   {canDeleteRecord() && onDelete && (

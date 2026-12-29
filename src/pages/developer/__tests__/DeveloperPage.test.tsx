@@ -9,11 +9,13 @@ import { useWorkspaceAccess } from '../../../hooks/useWorkspaceAccess';
 vi.mock('../../../service/clientService', () => ({ updateClientWorkspaceAndBase: vi.fn() }));
 vi.mock('../../../hooks/useApi', () => ({ useWorkspaces: () => ({ isLoading: false }) }));
 vi.mock('../../../hooks/useWorkspaceAccess', () => ({ useWorkspaceAccess: vi.fn() }));
-const { appAuthStatus, baseApi } = vi.hoisted(() => ({
+const { appAuthStatus, baseApi, workspace } = vi.hoisted(() => ({
+  workspace: { on: true, isLoading: false },
   appAuthStatus: vi.fn(),
   baseApi: { enabled: true },
 }));
 vi.mock('../../../hooks/useDeveloper', () => ({
+  useWorkspaceDeveloperOn: () => workspace,
   useAppAuthStatus: (baseId?: string) => {
     appAuthStatus(baseId);
     return {
@@ -127,6 +129,31 @@ describe('Developer popup', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Close' }));
     expect(useNavigationStore.getState().selectedBaseId).toBeNull();
+  });
+
+  it('asks to turn on the workspace first, and leads owners there', () => {
+    workspace.on = false;
+    try {
+      renderAt(`${DEV}/keys`);
+      expect(screen.getByText('Turn on the workspace first')).toBeInTheDocument();
+      expect(screen.queryByText('keys dialog')).not.toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'Open workspace Developer' }));
+      expect(screen.getByText('workspace developer /workspace/w1/developer')).toBeInTheDocument();
+    } finally {
+      workspace.on = true;
+    }
+  });
+
+  it('tells maintainers whom to ask while the workspace is off', () => {
+    vi.mocked(useWorkspaceAccess).mockReturnValue({ isAdmin: false, isFullAccess: true } as ReturnType<typeof useWorkspaceAccess>);
+    workspace.on = false;
+    try {
+      renderAt(DEV);
+      expect(screen.getByText(/Ask an owner or co-owner/)).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Open workspace Developer' })).not.toBeInTheDocument();
+    } finally {
+      workspace.on = true;
+    }
   });
 
   it('closes on Escape, but not while an inner dialog is open or a field has the focus', () => {

@@ -50,6 +50,15 @@ export interface AppAuthWarning {
   message: string;
 }
 
+/** A service the server works with, as last checked */
+export interface ServiceStatus {
+  key: string;
+  name: string;
+  state: 'ok' | 'not_set' | 'unreachable';
+  /** What is wrong and what doesn't work because of it */
+  message?: string;
+}
+
 export interface AppAuthStatus {
   base_id: string;
   base_title: string;
@@ -65,6 +74,8 @@ export interface AppAuthStatus {
   warnings: AppAuthWarning[];
   /** The first active public key, for the Connect snippet */
   public_key?: string;
+  /** Missing from servers that don't check their services yet */
+  services?: ServiceStatus[];
 }
 
 // Screens of the Developer section, in menu order; the screen is part of the URL
@@ -376,6 +387,17 @@ export interface CreateAppUserRequest {
   base_id?: string;
   base_ids?: string[];
   roles: string[];
+  /** The base whose address the invite opens; left out: the first with an address */
+  link_base_id?: string;
+}
+
+/** An app with a redirect address, which links in emails can open */
+export interface EmailLinkApp {
+  base_id: string;
+  title: string;
+  url: string;
+  /** The user may use this app */
+  access: boolean;
 }
 
 export interface UpdateAppUserRequest {
@@ -420,6 +442,8 @@ export interface AccessTestResult {
   /** Refused because the user may not use this app (App access), whatever the rules say */
   no_app_access?: boolean;
   would_allow: AccessRule[];
+  /** Roles that hold one of these rules */
+  allowed_roles?: string[];
   reason?: string;
   sample?: Record<string, unknown>[];
   sample_note?: string;
@@ -440,6 +464,8 @@ export interface ApiLogFields {
   error_message?: string;
   friendly?: string;
   suggestion?: string;
+  /** Which rule was missing, for a request the rules refused. The app isn't told. */
+  refusal?: string;
   record_count?: number;
   request?: Record<string, unknown>;
   response?: Record<string, unknown>;
@@ -481,6 +507,8 @@ export interface StorageFolder {
   created_at: string;
   file_count: number;
   pending: boolean;
+  /** Anyone can load the folder's files, without a key */
+  public?: boolean;
 }
 
 export interface StorageSettings {
@@ -518,6 +546,12 @@ export interface WorkspaceAppAuth {
   bases: WorkspaceBase[];
 }
 
+/** Decides whether the workspace's bases show their Developer */
+export interface WorkspaceAppState {
+  configured: boolean;
+  state: AppAuthState | string;
+}
+
 /** Names a base */
 export interface RoleBase {
   base_id: string;
@@ -544,4 +578,23 @@ export interface WorkspaceUserRolesRequest {
   roles: string[];
   /** Empty: every app of the workspace */
   base_ids?: string[];
+}
+
+// ---- People in records ----
+
+/** Who created or changed a record, or a user in a user field */
+export interface Person {
+  /** How records store the person: a SereniBase user's ID, app_user:<id> or api_key:<id> */
+  ref: string;
+  id: string;
+  type: 'serenibase_user' | 'app_user' | 'api_key';
+  name: string;
+  email?: string;
+  avatar?: string;
+}
+
+/** App users who can be picked. A page can be short while has_more is true. */
+export interface PeoplePage {
+  items: Person[];
+  has_more: boolean;
 }

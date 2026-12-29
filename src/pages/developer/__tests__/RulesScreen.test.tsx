@@ -89,6 +89,15 @@ describe('Roles & rules', () => {
     expect(screen.getByLabelText('Read for User on Old')).toHaveValue('none');
   });
 
+  it('warns when users can change records they can’t see', async () => {
+    show();
+    const write = await screen.findByLabelText('Write for User on Tasks');
+    expect(screen.queryByText(/Read is Own but write is All/)).not.toBeInTheDocument();
+    fireEvent.change(write, { target: { value: 'all' } });
+    expect(screen.getByText(/Read is Own but write is All/)).toBeInTheDocument();
+    expect(screen.getByText(/A rule covers whole records/)).toBeInTheDocument();
+  });
+
   it('filters to tables with access, and has no Own for Anonymous', async () => {
     show();
     await screen.findByText('Progress');

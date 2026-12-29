@@ -15,7 +15,7 @@ vi.mock('../../../components/common/Toast', () => ({ useToast: () => ({ success:
 vi.mock('../../../service/clientService', () => ({ getApiOrigin: () => 'https://api.example.com' }));
 vi.mock('../../../components/platform/useBaseApi', () => {
   const idle = { mutate: vi.fn(), isPending: false };
-  return { useBaseApi: () => ({ data: undefined }), useEnableBaseApi: () => idle, useUpdateBaseApiSettings: () => idle };
+  return { useBaseApi: () => ({ data: undefined }), useDocsUrls: (_: unknown, base: string) => ({ isPrivate: false, ready: true, urls: { swagger: `${base}/docs`, redoc: `${base}/redoc`, spec: '', postman: '' } }), useEnableBaseApi: () => idle, useUpdateBaseApiSettings: () => idle };
 });
 vi.mock('../../../hooks/useDeveloper', () => {
   const idle = { mutate: vi.fn(), isPending: false };

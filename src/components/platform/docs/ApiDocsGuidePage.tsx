@@ -3,7 +3,8 @@
 // Websites: https://www.aptlogica.com | https://www.serenibase.com
 // Support: support@aptlogica.com | support@serenibase.com
 import React from 'react';
-import LiveDocsLinks, { liveDocsUrls } from '../LiveDocsLinks';
+import LiveDocsLinks from '../LiveDocsLinks';
+import { liveDocsUrls } from '../liveDocsUrls';
 import {
   ENDPOINT_SUMMARY,
   ERROR_CODES,
@@ -55,9 +56,11 @@ interface ApiDocsGuidePageProps {
   baseUrl: string;
   // The base's API is on, so baseUrl is its own address and not a sample
   enabled: boolean;
+  // The live docs' addresses when they differ from baseUrl's own: private docs open with a signed link
+  docsUrls?: { swagger: string; redoc: string };
 }
 
-const ApiDocsGuidePage: React.FC<Readonly<ApiDocsGuidePageProps>> = ({ id, baseUrl, enabled }) => {
+const ApiDocsGuidePage: React.FC<Readonly<ApiDocsGuidePageProps>> = ({ id, baseUrl, enabled, docsUrls }) => {
   const liveDocs = liveDocsUrls(baseUrl);
   switch (id) {
     case 'introduction':
@@ -99,12 +102,13 @@ const ApiDocsGuidePage: React.FC<Readonly<ApiDocsGuidePageProps>> = ({ id, baseU
                 Base management needs a secret key that is allowed to make schema changes.
               </Bullet>
               <Bullet>expand and filters on a linked record&apos;s field (Customer.Country) also need read access to the linked table.</Bullet>
-              <Bullet>Rules that give only own rows answer <InlineCode>403 forbidden</InlineCode> for now.</Bullet>
+              <Bullet>Rules for own rows show a user only the records they own; another user’s record is <InlineCode>404</InlineCode>. A secret key can set <InlineCode>owner</InlineCode> when it writes a record.</Bullet>
             </Bullets>
           </div>
           <WarningNote>
-            The live docs pages open without a key, so anyone with the base URL can see the names of its tables and
-            fields, but not its records.
+            The live docs show the names of tables and fields, but no records. The docs of a new base are private: they open
+            from SereniBase, with a link you make in Developer &gt; Documentation, or with a secret key. An owner or
+            co-owner can make them public for everyone with the address.
           </WarningNote>
           <div className="space-y-3">
             <SubHeading>Endpoints</SubHeading>
@@ -122,7 +126,10 @@ const ApiDocsGuidePage: React.FC<Readonly<ApiDocsGuidePageProps>> = ({ id, baseU
             <Bullets>
               <Bullet>Send bodies as JSON with the header <InlineCode>Content-Type: application/json</InlineCode>. Every response is JSON.</Bullet>
               <Bullet>Changes to tables and fields apply to the next request. After the API is turned back on, it can take up to 10 seconds to answer again.</Bullet>
-              <Bullet>Browser apps can call it from any website: CORS is open and no cookies are used.</Bullet>
+              <Bullet>
+                Browser apps can call it from any website until you add allowed websites in Login settings. From then on a
+                public key works only on the websites listed. No cookies are used.
+              </Bullet>
               <Bullet>
                 Every response has an <InlineCode>X-Request-Id</InlineCode> header. You can send your own (up to 64
                 letters, digits, _ or -) to find a request in the server logs.
@@ -152,7 +159,7 @@ const ApiDocsGuidePage: React.FC<Readonly<ApiDocsGuidePageProps>> = ({ id, baseU
             <Bullet>Swagger UI's "Try it out" sends real requests: changes it makes are saved in your tables. Enter your key with Authorize first.</Bullet>
           </Bullets>
           {enabled ? (
-            <div data-no-export><LiveDocsLinks baseUrl={baseUrl} /></div>
+            <div data-no-export><LiveDocsLinks urls={docsUrls ?? liveDocs} /></div>
           ) : (
             <p className="text-xs text-secondary">The addresses above are samples. Turn the API on to open your base's live docs.</p>
           )}

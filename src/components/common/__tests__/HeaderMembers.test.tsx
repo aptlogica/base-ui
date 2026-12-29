@@ -39,6 +39,9 @@ vi.mock('../../../hooks/useWorkspaceAccess', () => ({
   useWorkspaceAccess: () => workspaceAccessState,
 }));
 
+const workspaceDeveloper = { on: true, isLoading: false };
+vi.mock('../../../hooks/useDeveloper', () => ({ useWorkspaceDeveloperOn: () => workspaceDeveloper }));
+
 const baseAccessState = {
   isBaseReadOnly: () => false,
 };
@@ -121,6 +124,14 @@ describe('HeaderMembers', () => {
     render(<HeaderMembers />);
     screen.getByRole('button', { name: 'Developer' }).click();
     expect(navigateMock).toHaveBeenCalledWith('/workspace/w1/base/b1/developer');
+  });
+
+  it('has no Developer button until the workspace is turned on', () => {
+    workspaceAccessState.isFullAccess = true;
+    workspaceDeveloper.on = false;
+    render(<HeaderMembers />);
+    expect(screen.queryByRole('button', { name: 'Developer' })).toBeNull();
+    workspaceDeveloper.on = true;
   });
 
   it('opens the add-base-members modal and refetches on success', async () => {

@@ -278,6 +278,22 @@ describe('EditRecordModal', () => {
   });
 
   describe('actions menu', () => {
+    it('offers the owner of the record to owners and co-owners only', async () => {
+      const props = { isOpen: true, table: mockTable, fields: mockFields, recordId: 'rec1', onClose: vi.fn(), onDelete: vi.fn() };
+      sessionStorage.setItem("user_role", "base-member");
+      const { unmount } = renderWithQueryClient(<EditRecordModal {...props} />);
+      fireEvent.click(screen.getByLabelText('Record menu'));
+      expect(screen.queryByText('Set owner')).not.toBeInTheDocument();
+      unmount();
+
+      sessionStorage.setItem('user_role', 'owner');
+      renderWithQueryClient(<EditRecordModal {...props} />);
+      fireEvent.click(screen.getByLabelText('Record menu'));
+      fireEvent.click(screen.getByText('Set owner'));
+      expect(screen.getByRole('dialog', { name: 'Record owner' })).toBeInTheDocument();
+      sessionStorage.removeItem('user_role');
+    });
+
     it('renders more options button', () => {
       renderWithQueryClient(<EditRecordModal {...defaultProps} onDelete={vi.fn()} />);
 

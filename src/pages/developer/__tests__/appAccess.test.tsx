@@ -18,6 +18,7 @@ vi.mock('../../../hooks/useDeveloper', () => {
     useAppAccessImpact: (_ws: string, value: string | null) => ({ data: value ? impact : undefined, isLoading: false }),
     useChangeAppAccess: () => ({ mutate: change, isPending: false }),
     useAppUsers: () => ({ data: { items: [user], page: 1, page_size: 20, has_more: false } }),
+    useEmailLinks: () => ({ data: [] }),
     useAppUser: () => ({ data: user }),
     useAppRules: () => ({ data: { roles: [] } }),
     useAppUserMutations: () => ({ action: idle, roles: idle, workspaceRoles: idle, apps: { mutate: setApps, isPending: false }, create: idle, update: idle, remove: idle }),

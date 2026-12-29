@@ -17,7 +17,8 @@ import { formatCompactNumber } from '../../../utils/helpers';
 import { calculateDropdownPosition } from '../../../utils/dropdownPosition';
 import { getRowKey } from '../../../utils/rowIdentity';
 import { linkItemIdentity, linkItemLabel, linkItems, resolveLinkRowId } from '../../../utils/linkValues';
-import { buildUserNameMap, getLinkDisplayColumn, getRecordLabel, getRecordSearchText, isUserColumn } from '../../../utils/recordLabel';
+import { usePeopleNames } from '../../../hooks/usePeople';
+import { buildUserNameMap, columnName, getLinkDisplayColumn, getRecordLabel, getRecordSearchText, isUserColumn } from '../../../utils/recordLabel';
 
 interface LinksFieldProps {
     value?: any;
@@ -178,10 +179,12 @@ export const LinksField: React.FC<LinksFieldProps> = ({
         staleTime: 5 * 60 * 1000,
         refetchOnMount: false,
     });
-    const userNames = useMemo(
-        () => (isUserColumn(displayColumn) ? buildUserNameMap(tenantUsers) : undefined),
-        [displayColumn, tenantUsers],
+    const staffNames = useMemo(() => buildUserNameMap(tenantUsers), [tenantUsers]);
+    const namesByUser = usePeopleNames(
+        isUserColumn(displayColumn) ? records.map((r: RelatedRecord) => r[columnName(displayColumn ?? {})]) : [],
+        staffNames,
     );
+    const userNames = isUserColumn(displayColumn) ? namesByUser : undefined;
 
     const recordsSearchIndex = useMemo(() => {
         return records.map((record: RelatedRecord) => ({

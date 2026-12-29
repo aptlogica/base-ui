@@ -21,7 +21,7 @@ import { updateClientWorkspaceAndBase, type BaseApiStatus } from '../../service/
 import { useNavigationStore } from '../../stores/navigationStore';
 import { useWorkspaceAccess } from '../../hooks/useWorkspaceAccess';
 import { useWorkspaces } from '../../hooks/useApi';
-import { useAppAuthStatus } from '../../hooks/useDeveloper';
+import { useAppAuthStatus, useWorkspaceDeveloperOn } from '../../hooks/useDeveloper';
 import { DeveloperApiError } from '../../service/developerService';
 import { useBaseApi } from '../../components/platform/useBaseApi';
 import { Loader } from '../../components/ui/Loader';
@@ -194,7 +194,11 @@ const DeveloperPage: React.FC<{ onClose: () => void }> = ({ onClose }) => {
 
   const forbidden = (!workspacesLoading && !isAdmin && !viewOnly) || (error instanceof DeveloperApiError && error.status === 403);
 
-  const loading = !ready || ((allowed || viewOnly) && isLoading && !error);
+  // The workspace is turned on first; its bases have no Developer until then
+  const workspaceDeveloper = useWorkspaceDeveloperOn(workspaceId, ready && (isAdmin || viewOnly));
+  const workspaceOff = !forbidden && (isAdmin || viewOnly) && !workspaceDeveloper.isLoading && !workspaceDeveloper.on;
+
+  const loading = !ready || ((allowed || viewOnly) && ((isLoading && !error) || workspaceDeveloper.isLoading));
 
   const moved = movedToWorkspace(screenParam, workspaceId as string, baseId as string, params);
   if (moved) return <Navigate to={moved} replace />;
@@ -251,6 +255,22 @@ const DeveloperPage: React.FC<{ onClose: () => void }> = ({ onClose }) => {
           </div>
         ) : forbidden ? (
           <NoAccess onClose={onClose} />
+        ) : workspaceOff ? (
+          <div className="flex-1 flex flex-col items-center justify-center gap-3 p-6 text-center">
+            <Building2 className="w-8 h-8 text-gray-400" />
+            <h2 className="text-base font-semibold text-primary">Turn on the workspace first</h2>
+            <p className="max-w-md text-sm text-secondary">
+              App login belongs to the workspace and is shared by its bases. Once it is on there, you can turn on the API of this base. Keys, rules and
+              settings made before are kept.
+            </p>
+            {isAdmin ? (
+              <Button icon={<Building2 className="w-4 h-4" />} onClick={() => navigate(`/workspace/${workspaceId}/developer`)}>
+                Open workspace Developer
+              </Button>
+            ) : (
+              <p className="text-sm text-secondary">Ask an owner or co-owner of the workspace to turn it on.</p>
+            )}
+          </div>
         ) : (
           <div className="flex-1 min-h-0 flex">
             {/* Left menu. Locked screens show why (NEEDS). */}

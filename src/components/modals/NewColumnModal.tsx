@@ -19,6 +19,7 @@ import { renderNewColumnConfigStep } from './NewColumnModalConfigStep';
 import { buildColumnPayload, buildFieldMeta, getUniqueColumnNameByUidt, isDuplicateFieldName, getBaseFormatDefaults, getFieldNameLengthError, MAX_FIELD_NAME_LENGTH } from './NewColumnModal.logic';
 import { CHECK_DEFAULT_CONFLICT_MESSAGE, UNIQUE_DEFAULT_CONFLICT_MESSAGE, hasDefaultValue, keyHasDefaultConflict } from './constraints/constraintUtils';
 import { apiErrorMessage } from '../../utils/apiErrors';
+import { userSourceOf, type UserSource } from '../../utils/people';
 import { validateFormula } from '../../utils/formulaHelper';
 
 interface FieldType {
@@ -331,6 +332,7 @@ export function NewColumnModal({ isOpen, onClose, onSave, initialValues, fields 
 
   const applyUserConfig = (config: any) => {
     setAllowMultipleUsers(config.allowMultiple || false);
+    setUserSource(userSourceOf(config));
   };
 
   const applyInitialConfig = (values: any) => {
@@ -389,6 +391,7 @@ export function NewColumnModal({ isOpen, onClose, onSave, initialValues, fields 
 
   // Add state for user field config
   const [allowMultipleUsers, setAllowMultipleUsers] = useState(false);
+  const [userSource, setUserSource] = useState<UserSource>('serenibase');
   const [showUserDefault, setShowUserDefault] = useState(false);
   const [selectedUsers, setSelectedUsers] = useState<string | string[] | null>(null);
 
@@ -1081,6 +1084,7 @@ export function NewColumnModal({ isOpen, onClose, onSave, initialValues, fields 
       urlValid,
       urlDefault,
       allowMultipleUsers,
+      userSource,
       selectedUsers,
       selectedTableId,
       selectedTable,
@@ -1287,6 +1291,8 @@ export function NewColumnModal({ isOpen, onClose, onSave, initialValues, fields 
     setRatingDefaultHover,
     allowMultipleUsers,
     setAllowMultipleUsers,
+    userSource,
+    setUserSource,
     showUserDefault,
     setShowUserDefault,
     selectedUsers,

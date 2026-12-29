@@ -6,8 +6,12 @@ import React, { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { BookOpen, Download, ExternalLink, FileCode2, FileJson, Send } from 'lucide-react';
 import type { AppAuthStatus } from '../../../types/developer';
-import { Button, Card, CopyButton, Screen, Tabs, buttonClass, linkClass } from './ui';
-import { docsUrls } from '../docsUrls';
+import { Button, Card, CopyButton, Loading, Screen, SettingRow, Tabs, Toggle, buttonClass, formatDate, linkClass, selectClass } from './ui';
+import { useBaseApi, useCreateDocsLink, useDocsUrls, useSetDocsPrivate } from '../../../components/platform/useBaseApi';
+import { useToast } from '../../../components/common/Toast';
+import { apiErrorMessage } from '../../../utils/apiErrors';
+import { apiBaseUrl } from '../docsUrls';
+import { PUBLIC_GUIDE_PATH } from '../../PublicGuidePage';
 import DownloadDocsButton from '../DownloadDocsButton';
 import DeveloperGuide from './DeveloperGuide';
 import UserGuide from './UserGuide';
@@ -18,7 +22,8 @@ type Tab = 'user' | 'guide' | 'swagger' | 'redoc';
 // this base (Swagger UI and ReDoc)
 const DocumentationScreen: React.FC<{ baseId: string; status: AppAuthStatus }> = ({ baseId, status }) => {
   const [tab, setTab] = useState<Tab>('user');
-  const urls = docsUrls(status);
+  const base = apiBaseUrl(status);
+  const { urls, isPrivate, ready } = useDocsUrls(baseId, base);
   const navigate = useNavigate();
   const { workspaceId } = useParams();
 
@@ -50,10 +55,11 @@ const DocumentationScreen: React.FC<{ baseId: string; status: AppAuthStatus }> =
         </div>
         <div className="mt-4 flex items-center gap-2 rounded-xl border bg-gray-50 pl-4 pr-2 py-2">
           <span className="text-xs font-semibold uppercase tracking-wide text-gray-500">Base URL</span>
-          <code className="flex-1 break-all text-sm text-gray-900">{urls.base}</code>
-          <CopyButton text={urls.base} label="Copy base URL" />
+          <code className="flex-1 break-all text-sm text-gray-900">{base}</code>
+          <CopyButton text={base} label="Copy base URL" />
         </div>
       </Card>
+      <DocsAccessCard baseId={baseId} isPrivate={isPrivate} />
 
       <Tabs<Tab>
         tabs={[
@@ -67,16 +73,95 @@ const DocumentationScreen: React.FC<{ baseId: string; status: AppAuthStatus }> =
       />
 
       {tab === 'user' && (
+        <p className="text-sm text-secondary">
+          Everyone may read this guide, also without an account:{' '}
+          <a href={PUBLIC_GUIDE_PATH} target="_blank" rel="noreferrer" className={linkClass}>
+            open the public page
+          </a>{' '}
+          to send its address to whoever builds your app.
+        </p>
+      )}
+      {tab === 'user' && (
         <UserGuide
           appLoginOn={status.state === 'on'}
-          base={urls.base}
+          base={base}
           publicKey={status.public_key}
           onOpen={(s) => navigate(`/workspace/${workspaceId}/base/${baseId}/developer/${s}`)}
         />
       )}
-      {tab === 'guide' && <DeveloperGuide base={urls.base} publicKey={status.public_key} onKeys={() => navigate(`/workspace/${workspaceId}/base/${baseId}/developer/keys`)} />}
-      {(tab === 'swagger' || tab === 'redoc') && <Embedded title={tab === 'swagger' ? 'Swagger UI' : 'ReDoc'} src={tab === 'swagger' ? urls.swagger : urls.redoc} />}
+      {tab === 'guide' && <DeveloperGuide base={base} publicKey={status.public_key} onKeys={() => navigate(`/workspace/${workspaceId}/base/${baseId}/developer/keys`)} />}
+      {(tab === 'swagger' || tab === 'redoc') && !ready && <Loading />}
+      {(tab === 'swagger' || tab === 'redoc') && ready && <Embedded title={tab === 'swagger' ? 'Swagger UI' : 'ReDoc'} src={tab === 'swagger' ? urls.swagger : urls.redoc} />}
     </Screen>
+  );
+};
+
+// Who can open the docs: everyone with the address, or only people with a link. An outside developer gets a link that
+// ends by itself; it can't be taken back.
+const DocsAccessCard: React.FC<{ baseId: string; isPrivate: boolean }> = ({ baseId, isPrivate }) => {
+  const { data: api } = useBaseApi(baseId);
+  const setPrivate = useSetDocsPrivate(baseId);
+  const create = useCreateDocsLink(baseId);
+  const toast = useToast();
+  const [days, setDays] = useState(7);
+  // A server without the setting keeps the docs open to everyone
+  if (!api?.settings?.docs) return null;
+
+  const change = (value: boolean) =>
+    setPrivate.mutate(value, {
+      onSuccess: () => toast.success(value ? 'The API docs are private' : 'Everyone with the address can open the API docs'),
+      onError: (e) => toast.error(apiErrorMessage(e, 'Could not change who can open the docs. Please try again.')),
+    });
+  const makeLink = () => create.mutate(days, { onError: (e) => toast.error(apiErrorMessage(e, 'Could not make the link. Please try again.')) });
+
+  return (
+    <Card title="Who can open the API docs" intro="Swagger UI, ReDoc and the two files show the names of your tables and fields, never your records.">
+      <SettingRow
+        label="Private docs"
+        hint={
+          isPrivate
+            ? 'They open from this screen for owners, co-owners and maintainers. Everyone else needs a link, or a secret key.'
+            : 'Off: everyone who has the address can open them.'
+        }
+      >
+        <Toggle checked={isPrivate} onChange={change} label="Private docs" disabled={setPrivate.isPending} />
+      </SettingRow>
+      {isPrivate && (
+        <div className="mt-4 flex flex-col gap-3 border-t pt-4">
+          <div className="flex flex-wrap items-center gap-3 text-sm text-primary">
+            <span className="flex-1 min-w-[14rem]">
+              A link for someone without an account
+              <span className="block text-xs text-secondary">For example an outside developer. You can’t take a link back; it ends by itself.</span>
+            </span>
+            <select aria-label="How long the link works" className={`${selectClass} w-auto!`} value={days} onChange={(e) => setDays(Number(e.target.value))}>
+              <option value={1}>1 day</option>
+              <option value={7}>7 days</option>
+              <option value={30}>30 days</option>
+            </select>
+            <Button busy={create.isPending} onClick={makeLink}>
+              Create link
+            </Button>
+          </div>
+          {create.data && (
+            <div className="flex flex-col gap-2">
+              {(
+                [
+                  ['Swagger UI', create.data.swagger],
+                  ['ReDoc', create.data.redoc],
+                ] as const
+              ).map(([name, url]) => (
+                <div key={name} className="flex items-center gap-2 rounded-xl border bg-gray-50 pl-4 pr-2 py-2">
+                  <span className="w-20 shrink-0 text-xs font-semibold text-gray-500">{name}</span>
+                  <code className="flex-1 min-w-0 truncate text-xs text-gray-900">{url}</code>
+                  <CopyButton text={url} label={`Copy ${name} link`} />
+                </div>
+              ))}
+              <p className="text-xs text-secondary">Works until {formatDate(create.data.expiresAt)}. You can also send the OpenAPI file from the top of this screen.</p>
+            </div>
+          )}
+        </div>
+      )}
+    </Card>
   );
 };
 

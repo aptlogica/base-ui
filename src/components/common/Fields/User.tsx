@@ -7,7 +7,9 @@ import { createPortal } from 'react-dom';
 import { Search, X } from 'lucide-react';
 import { useClickOutside } from '../../../hooks/useClickOutside';
 import { useGetTenantUsers } from '../../../hooks/useApi';
+import { useAppUserSearch, usePeople } from '../../../hooks/usePeople';
 import { calculateDropdownPosition } from '../../../utils/dropdownPosition';
+import { canBePerson, personKind, personName, userSourceOf } from '../../../utils/people';
 
 interface UserOption {
   id: string;
@@ -18,10 +20,15 @@ interface UserOption {
 
 interface UserConfig {
   allowMultiple?: boolean;
+  /** Who can be picked: SereniBase users (the default), app users, or both */
+  userSource?: 'serenibase' | 'app' | 'both';
   defaultUser?: string;
   defaultValue?: string;
   [key: string]: any;
 }
+
+// More SereniBase users than this are found by searching
+const MAX_STAFF_SHOWN = 100;
 
 type UserValue = string | string[] | null;
 
@@ -66,6 +73,7 @@ export const User: React.FC<UserProps> = ({
   isBorder = false
 }) => {
   const { allowMultiple = false } = config;
+  const userSource = userSourceOf(config);
 
   // Initialize with the stored value only; defaults are applied by the database to new records
   const getInitialValue = () => {
@@ -194,15 +202,24 @@ export const User: React.FC<UserProps> = ({
       });
   }, [tenantUsers]);
 
+  // App users are searched on the server: an app can have a great many
+  const appUsers = useAppUserSearch(searchTerm, isOpen && userSource !== 'serenibase');
+
   // Filter active users based on search term (for dropdown)
-  const filteredUsers = useMemo(() => {
+  const filteredStaff = useMemo(() => {
+    if (userSource === 'app') return [];
     if (!searchTerm.trim()) return activeUsers;
     const lowerSearch = searchTerm.toLowerCase();
     return activeUsers.filter(user =>
       user.name.toLowerCase().includes(lowerSearch) ||
       user.id.toLowerCase().includes(lowerSearch)
     );
-  }, [activeUsers, searchTerm]);
+  }, [activeUsers, searchTerm, userSource]);
+
+  const filteredUsers = useMemo((): UserOption[] => [
+    ...filteredStaff.slice(0, MAX_STAFF_SHOWN),
+    ...appUsers.users.map(p => ({ id: p.ref, name: p.name, email: p.email })),
+  ], [filteredStaff, appUsers.users]);
 
   const handleSelect = useCallback((user: UserOption) => {
     if (readOnly) return;
@@ -293,9 +310,18 @@ export const User: React.FC<UserProps> = ({
   }, [allowMultiple, onChange, readOnly]);
 
   // Memoize selected users from ALL users (so deactivated users can still be displayed)
-  const selectedUsers = useMemo(() => {
+  const selectedStaff = useMemo(() => {
     return allUsers.filter(user => selectedUserIds.includes(user.id));
   }, [allUsers, selectedUserIds]);
+
+  // Everyone else in the field is an app user, or a user who is gone. They stay visible, so a change of the field
+  // doesn't take them out unnoticed.
+  const otherIds = loading ? [] : selectedUserIds.filter(id => canBePerson(id) && !selectedStaff.some(user => user.id === id));
+  const others = usePeople(otherIds);
+  const selectedUsers: UserOption[] = [
+    ...selectedStaff,
+    ...otherIds.map(id => ({ id, name: personName(id, others[id]), email: others[id]?.email, avatarUrl: others[id]?.avatar })),
+  ];
 
   return (
     <div className={`w-full relative ${isBorder ? "field-component-border" : ""}`} ref={userDropdownRef}>
@@ -461,6 +487,20 @@ export const User: React.FC<UserProps> = ({
                   </output>
                 );
               }
+              if (appUsers.error && filteredUsers.length === 0) {
+                return (
+                  <output className="p-3 text-center text-sm text-red-500 block" aria-live="polite">
+                    App users can't be read right now: {appUsers.error}
+                  </output>
+                );
+              }
+              if (appUsers.loading && filteredUsers.length === 0) {
+                return (
+                  <output className="p-3 text-center text-sm text-gray-500 block" aria-live="polite">
+                    Loading users...
+                  </output>
+                );
+              }
               if (error) {
                 return (
                   <output className="p-3 text-center text-sm text-red-500 block" aria-live="polite">
@@ -480,12 +520,12 @@ export const User: React.FC<UserProps> = ({
             })()}
             {!loading && !error && filteredUsers.length > 0 && (
               <>
-                {filteredUsers.length > 100 && (
+                {filteredStaff.length > MAX_STAFF_SHOWN && (
                   <div className="p-2 text-center text-xs text-gray-400 border-b">
-                    Showing first 100 of {filteredUsers.length} users. Refine your search.
+                    Showing first {MAX_STAFF_SHOWN} of {filteredStaff.length} users. Refine your search.
                   </div>
                 )}
-                {filteredUsers.slice(0, 100).map((user, index) => {
+                {filteredUsers.map((user, index) => {
                   const isSelected = selectedUserIds.includes(user.id);
                   const isFocused = index === focusedUserIndex;
 
@@ -529,9 +569,9 @@ export const User: React.FC<UserProps> = ({
                           <div className="text-sm text-gray-900 truncate font-medium">
                             {user.name}
                           </div>
-                          {user.email && (
+                          {(user.email || personKind(user.id)) && (
                             <div className="text-xs text-gray-500 truncate">
-                              {user.email}
+                              {[userSource === 'both' ? personKind(user.id) : '', user.email].filter(Boolean).join(' · ')}
                             </div>
                           )}
                         </div>
@@ -543,6 +583,15 @@ export const User: React.FC<UserProps> = ({
                   );
                 })}
               </>
+            )}
+            {appUsers.hasMore && !appUsers.loading && (
+              <button
+                type="button"
+                className="w-full p-2 text-center text-xs text-primary-brand hover:underline border-0 bg-transparent cursor-pointer"
+                onClick={appUsers.loadMore}
+              >
+                Show more app users
+              </button>
             )}
           </div>
         </div>,

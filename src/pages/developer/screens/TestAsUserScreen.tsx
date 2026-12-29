@@ -150,6 +150,11 @@ const ResultCard: React.FC<{ result: AccessTestResult; baseId: string }> = ({ re
               <li key={i}>· {ruleText(r)}</li>
             ))}
           </ul>
+          {!!result.allowed_roles?.length && (
+            <p className="mt-2 text-sm text-gray-700">
+              {result.allowed_roles.length === 1 ? 'A role with such a rule' : 'Roles with such a rule'}: {result.allowed_roles.join(', ')}
+            </p>
+          )}
           <Button variant="ghost" className="mt-2 -ml-3" onClick={() => navigate(`/workspace/${workspaceId}/base/${baseId}/developer/rules`)}>
             Open Roles & rules
           </Button>

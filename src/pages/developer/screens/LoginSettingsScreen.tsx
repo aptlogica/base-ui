@@ -223,6 +223,7 @@ const LoginSettingsScreen: React.FC<{ baseId: string; workspaceId: string; statu
             <BaseTab
               base={base}
               baseTitle={status?.base_title ?? 'this base'}
+              savedRedirects={serverBase?.redirect_urls ?? []}
               originsSetForWorkspace={!!serverWs?.shared_saved}
               onWorkspace={() => navigate(`${workspaceLogin}?tab=origins`)}
               onChange={setBase}
@@ -314,7 +315,7 @@ const OriginsTab: React.FC<{
           Allowed origins <Badge tone="blue">Moved from each base</Badge>
         </span>
       }
-      intro="Websites allowed to call the API of any base from a browser (CORS). Leave empty to allow any origin with a public key."
+      intro={`For every base of the workspace. ${ORIGINS_INTRO}`}
     >
       <NotSavedNote saved={saved} />
       <div className={saved ? '' : 'mt-4'}>
@@ -339,7 +340,7 @@ const BaseRedirects: React.FC<{ workspaceId: string }> = ({ workspaceId }) => {
   const changed = !!data && !!urls && !same(urls, data.base.redirect_urls);
 
   return (
-    <Card title="Redirect addresses" intro="Where links in emails (verify, reset, invite) send users after they confirm. Each base keeps its own.">
+    <Card title="Redirect addresses" intro={`${REDIRECTS_INTRO} Each base keeps its own.`}>
       {bases.length === 0 ? (
         <p className="text-sm text-secondary">No base has app login on yet.</p>
       ) : (
@@ -355,7 +356,7 @@ const BaseRedirects: React.FC<{ workspaceId: string }> = ({ workspaceId }) => {
             <Loading />
           ) : (
             <>
-              <UrlList label="Redirect address" values={urls} placeholder="https://app.example.com/auth/callback" check={checkUrl} onChange={setUrls} />
+              <UrlList label="Redirect address" values={urls} placeholder="https://app.example.com/auth/callback" emailAddress check={checkRedirect(data?.base.redirect_urls ?? [])} warn={warnRedirect} onChange={setUrls} />
               {urls.filter(Boolean).length === 0 && <p className="text-xs text-amber-700">Add one before inviting users to this base: the invite link opens it.</p>}
               {changed && (
                 <div className="flex gap-2">
@@ -748,13 +749,17 @@ const AttributeModal: React.FC<{ attr: UserAttribute; taken: string[]; onClose: 
   );
 };
 
-const UrlList: React.FC<{ values: string[]; onChange: (v: string[]) => void; placeholder: string; label: string; check: (v: string) => string | undefined }> = ({
-  values,
-  onChange,
-  placeholder,
-  label,
-  check,
-}) => (
+const UrlList: React.FC<{
+  values: string[];
+  onChange: (v: string[]) => void;
+  placeholder: string;
+  label: string;
+  check: (v: string) => string | undefined;
+  /** Something to know about a value that is allowed */
+  warn?: (v: string) => string | undefined;
+  /** The first address is the one links in emails open: marks it, and lets another take its place */
+  emailAddress?: boolean;
+}> = ({ values, onChange, placeholder, label, check, warn, emailAddress }) => (
   <div className="flex flex-col gap-2">
     {values.map((v, i) => {
       const err = v ? check(v) : undefined;
@@ -768,11 +773,21 @@ const UrlList: React.FC<{ values: string[]; onChange: (v: string[]) => void; pla
               placeholder={placeholder}
               onChange={(e) => onChange(values.map((x, j) => (j === i ? e.target.value.trim() : x)))}
             />
+            {emailAddress && v && i === 0 && (
+              <span className="shrink-0">
+                <Badge tone="green">Used in emails</Badge>
+              </span>
+            )}
+            {emailAddress && v && i > 0 && (
+              <button type="button" className={`${linkClass} shrink-0`} onClick={() => onChange([v, ...values.filter((_, j) => j !== i)])}>
+                Use in emails
+              </button>
+            )}
             <button type="button" aria-label="Remove" className={`${iconButtonClass} hover:text-red-600`} onClick={() => onChange(values.filter((_, j) => j !== i))}>
               <Trash2 className="w-4 h-4" />
             </button>
           </div>
-          {err && <span className="text-xs text-red-600">{err}</span>}
+          {err ? <span className="text-xs text-red-600">{err}</span> : v && warn?.(v) && <span className="text-xs text-amber-700">{warn(v)}</span>}
         </div>
       );
     })}
@@ -784,27 +799,39 @@ const UrlList: React.FC<{ values: string[]; onChange: (v: string[]) => void; pla
   </div>
 );
 
-const checkUrl = (v: string) => (/^https?:\/\/[^\s/]+/.test(v) ? undefined : 'Start with http:// or https://');
+// http:// is only for the developer's own computer; an address saved before that rule keeps working, with a warning
+const isInsecure = (v: string) => /^http:\/\//i.test(v) && !/^http:\/\/(localhost|[^\s/:]+\.localhost|127\.0\.0\.1|\[::1\])(:\d+)?([/?#]|$)/i.test(v);
+const checkRedirect = (saved: string[]) => (v: string) => {
+  if (!/^https?:\/\/[^\s/]+/.test(v)) return 'Start with https:// (http:// only for localhost)';
+  return isInsecure(v) && !saved.includes(v) ? 'Use https://. http:// is allowed only for localhost.' : undefined;
+};
+const warnRedirect = (v: string) => (isInsecure(v) ? 'Not encrypted: others on the network can read the codes in these links. Change it to https://.' : undefined);
+
+const REDIRECTS_INTRO =
+  'The pages of your app that links in emails (verify, reset, invite) open. Emails sent from SereniBase use the first one; your app can ask for any other on the list.';
+const ORIGINS_INTRO = 'Websites whose pages may call the API with a public key. Empty: every website may. Once you add one, every other website is refused. Apps on phones and servers are not affected.';
+
 const checkOrigin = (v: string) => (/^https?:\/\/[^\s/]+$/.test(v) ? undefined : 'Scheme and host only, e.g. https://app.example.com');
 
 const BaseTab: React.FC<{
   base: BaseLoginSettings;
   baseTitle: string;
+  savedRedirects: string[];
   originsSetForWorkspace: boolean;
   onWorkspace: () => void;
   onChange: (b: BaseLoginSettings) => void;
-}> = ({ base, baseTitle, originsSetForWorkspace, onWorkspace, onChange }) => (
+}> = ({ base, baseTitle, savedRedirects, originsSetForWorkspace, onWorkspace, onChange }) => (
   <Columns>
     <Card
       title="Redirect addresses"
-      intro={`Where links in emails (verify, reset, invite) send users after they confirm. Only these addresses are allowed for ${baseTitle}.`}
+      intro={`${REDIRECTS_INTRO} Only these addresses are allowed for ${baseTitle}.`}
     >
-      <UrlList label="Redirect address" values={base.redirect_urls} placeholder="https://app.example.com/auth/callback" check={checkUrl} onChange={(v) => onChange({ ...base, redirect_urls: v })} />
+      <UrlList label="Redirect address" values={base.redirect_urls} placeholder="https://app.example.com/auth/callback" emailAddress check={checkRedirect(savedRedirects)} warn={warnRedirect} onChange={(v) => onChange({ ...base, redirect_urls: v })} />
       {base.redirect_urls.filter(Boolean).length === 0 && (
         <p className="mt-2 text-xs text-amber-700">Add one before inviting users: the invite link opens it.</p>
       )}
     </Card>
-    <Card title="Allowed origins" intro="Websites allowed to call the API from a browser (CORS). Leave empty to allow any origin with a public key.">
+    <Card title="Allowed origins" intro={ORIGINS_INTRO}>
       {originsSetForWorkspace ? (
         <>
           <p className="text-sm text-secondary">Set for every base of the workspace:</p>

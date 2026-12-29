@@ -1320,7 +1320,7 @@ const CREATE_RECORDS: DocEndpoint = {
   notes: [
     'All or nothing: if any record has a problem, nothing is saved and error.details lists every problem, with the record\'s index for bulk requests.',
     'Unknown fields and read-only fields are rejected, not ignored, so typos show up.',
-    'Link fields take an array of record IDs and can be set only when creating one record.',
+    'Link fields take an array of record IDs. The records and their links are saved together, or not at all. You need the right to read the linked records.',
   ],
   examples: [
     {
@@ -1373,13 +1373,13 @@ const CREATE_RECORDS: DocEndpoint = {
       body: {
         records: [
           { fields: { Name: 'Order 1048' } },
-          { fields: { Name: 'Order 1049', Paid: 'yes', Customer: ['rec_0190f1a2b3c47d4e8f50123456789a12'] } },
+          { fields: { Name: 'Order 1049', Paid: 'yes', Price: 'free' } },
         ],
       },
       status: 422,
       response: fail('validation_failed', 'Some fields have invalid values. Nothing was saved.', [
-        { index: 1, field: 'Customer', issue: 'link fields can only be set when writing one record' },
         { index: 1, field: 'Paid', issue: 'must be true or false' },
+        { index: 1, field: 'Price', issue: 'must be a number' },
       ]),
     },
     {
@@ -1413,13 +1413,15 @@ const UPDATE_RECORDS: DocEndpoint = {
     'Changes only the fields you send; the others keep their values. PATCH one record at /records/{record}, or up to 100 at /records with {"records": [{"id": ..., "fields": {...}}]}. Returns the updated records.',
   params: [
     { name: 'record', in: 'path', description: 'The record, as for Get a record (rec_0190f1a2b3c47d4e8f50123456789a42, records/A1, or records/by-key?key[SKU]=A1&key[Region]=EU), for a single update. In a bulk update, each record has an id, or a key object such as {"SKU": "A1", "Region": "EU"} when the primary key is other fields.' },
-    { name: 'fields', in: 'body', description: 'The values to change. null empties a field.' },
+    { name: 'fields', in: 'body', description: 'The values to change. null empties a field. A number, decimal, currency or percent field also takes {"add": -1}: it changes the current value by that amount.' },
+    { name: 'if_updated_at', in: 'body', description: 'Optional. The record\'s updated_at, exactly as you read it. If someone changed the record since, nothing is saved and the answer is 409 record_changed. In a bulk update, give it per record.' },
     { name: 'records', in: 'body', description: 'For many records: an array of {"id", "fields"}, at most 100, each ID once.' },
     { name: 'keys', in: 'query', description: 'name (default) or id: how fields are keyed in the records returned.' },
   ],
   notes: [
-    'A link field takes record IDs (["rec_0190f1a2b3c47d4e8f50123456789a15"]) or the objects it returns ([{"id": "rec_0190f1a2b3c47d4e8f50123456789a15", ...}]). The new value replaces its links, and [] or null removes all links. Link fields can be set only when updating one record (PATCH /records/{record}); a bulk update with a link field is 422.',
+    'A link field takes record IDs (["rec_0190f1a2b3c47d4e8f50123456789a15"]) or the objects it returns ([{"id": "rec_0190f1a2b3c47d4e8f50123456789a15", ...}]). The new value replaces its links, and [] or null removes all links.',
     'All or nothing: if any record is missing or invalid, no record is changed.',
+    'When two people change the same field, the last one wins. Use if_updated_at to find out, or add to change a number safely.',
   ],
   examples: [
     {
@@ -1432,6 +1434,27 @@ const UPDATE_RECORDS: DocEndpoint = {
         ...ORDER_1043,
         fields: { ...ORDER_1043.fields, Status: 'Active', Paid: true },
         updated_at: '2026-11-04T10:02:00Z',
+      }),
+    },
+    {
+      title: 'Update only if nobody changed the record',
+      description: 'Read the record again, show what changed, and let the user save again.',
+      method: 'PATCH',
+      path: `${RECORDS}/rec_0190f1a2b3c47d4e8f50123456789a43`,
+      body: { fields: { Status: 'Active' }, if_updated_at: '2026-11-03T10:15:00.123456Z' },
+      status: 409,
+      response: fail('record_changed', 'Someone else changed this record after you read it. Nothing was saved. Read it again and repeat your change.', [{ id: 'rec_0190f1a2b3c47d4e8f50123456789a43', issue: 'updated_at is no longer the one in if_updated_at' }]),
+    },
+    {
+      title: 'Change a number by an amount',
+      method: 'PATCH',
+      path: `${RECORDS}/rec_0190f1a2b3c47d4e8f50123456789a42`,
+      body: { fields: { Price: { add: -50 } } },
+      status: 200,
+      response: ok({
+        ...ORDER_1042,
+        fields: { ...ORDER_1042.fields, Price: 449 },
+        updated_at: '2026-11-04T10:06:00Z',
       }),
     },
     {
@@ -1601,16 +1624,16 @@ export const FIELD_VALUES: { type: string; write: string; example: string; filte
   { type: 'single_select', write: 'The name of one of the field\'s options', example: '"Active"', filters: TEXT_FILTERS },
   { type: 'multi_select', write: 'A list of option names', example: '["Urgent", "Gift"]', filters: 'contains (one option), is_null' },
   { type: 'json', write: 'Any JSON value', example: '{"size": "M"}', filters: 'Can\'t be filtered' },
+  { type: 'user', write: 'A user ID, the object it returns, or a list. Returned as {id, type, name}; the field\'s "Who can be picked" setting says whether it takes SereniBase users, app users or both', example: '"7c1e0b52-…"', filters: 'One user: eq, neq, in, is_null. Several: contains (one user ID), is_null' },
+  { type: 'attachment', write: 'The whole list of files: "folder/path" of files uploaded with the Storage API, and {"id"} of files the record already has. Returned as a list of {id, url, name, size, type}; url works for 1 to 2 hours', example: '["photos/cat.png"]', filters: 'Can\'t be filtered' },
   { type: 'uuid', write: 'A UUID (auto-generated UUID fields are read-only)', example: '"0b6f3c1e-…"', filters: TEXT_FILTERS },
-  { type: 'links', write: 'Record IDs, or the objects it returns (one-record writes only). Read back as objects: id plus the lookups through the link, and with expand the linked record\'s fields', example: '["rec_0190f1a2b3c47d4e8f50123456789a12"]', filters: 'contains (a record ID), is_null' },
+  { type: 'links', write: 'Record IDs, or the objects it returns. Read back as objects: id plus the lookups through the link, and with expand the linked record\'s fields', example: '["rec_0190f1a2b3c47d4e8f50123456789a12"]', filters: 'contains (a record ID), is_null' },
 ];
 
 export const READ_ONLY_VALUES: { type: string; read: string }[] = [
   { type: 'lookup', read: 'Not a key of its own: its value is in each object of its link field, under the looked-up field\'s name. Filtered through its link (filter[Email][contains]=asha); can\'t be sorted by' },
-  { type: 'attachment', read: 'A list of {id, url, name, size, type}' },
-  { type: 'user', read: 'A user ID, or a list of user IDs. A list is filtered with contains (one user ID) and is_null, and can\'t be sorted by' },
   { type: 'created_time, last_modified_time', read: 'Date and time in UTC' },
-  { type: 'created_by, last_modified_by', read: 'A user ID' },
+  { type: 'created_by, last_modified_by', read: 'Every record has created_by and updated_by next to its fields: {id, type}, with type app_user, serenibase_user or api_key' },
 ];
 
 export const ERROR_CODES: { code: string; status: number; when: string }[] = [
@@ -1620,8 +1643,9 @@ export const ERROR_CODES: { code: string; status: number; when: string }[] = [
   { code: 'not_found', status: 404, when: 'The base, table, field or record doesn\'t exist, or the base API is off' },
   { code: 'ambiguous_name', status: 409, when: 'A name matches more than one base, table or field; details lists their IDs' },
   { code: 'conflict', status: 409, when: 'An Idempotency-Key reused with a different body, or still running; or the table was busy with other changes, so nothing was saved: try again' },
+  { code: 'record_changed', status: 409, when: 'Someone changed the record since the if_updated_at you sent; nothing was saved. Read it again' },
   { code: 'payload_too_large', status: 413, when: 'More than 100 records in one request, or a request body over 10 MB' },
-  { code: 'validation_failed', status: 422, when: 'A wrong value type, unknown or read-only field, unknown option, link field in a bulk write, duplicate key, failed check, or a table automation that rejected the change (its own message is shown)' },
+  { code: 'validation_failed', status: 422, when: 'A wrong value type, unknown or read-only field, unknown option, link to a record that doesn\'t exist, duplicate key, failed check, or a table automation that rejected the change (its own message is shown)' },
   { code: 'rate_limited', status: 429, when: 'Too many requests for the base; wait for Retry-After seconds' },
   { code: 'internal_error', status: 500, when: 'A server error; quote meta.request_id when you report it. If an automation on the table failed, the message says so: check the automations of the table' },
   { code: 'query_timeout', status: 503, when: 'A read (list, find, aggregate or get a record) ran longer than 10 seconds and was stopped; narrow the filter or search, expand fewer fields, or ask for a smaller page' },

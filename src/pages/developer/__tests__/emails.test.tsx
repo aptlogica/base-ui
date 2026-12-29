@@ -1,14 +1,15 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import UsersScreen from '../screens/UsersScreen';
 import LoginSettingsScreen from '../screens/LoginSettingsScreen';
-import type { AppAuthStatus, AppUserDetail, LoginSettings } from '../../../types/developer';
+import type { AppAuthStatus, AppUserDetail, EmailLinkApp, LoginSettings } from '../../../types/developer';
 
 const action = vi.fn();
 const save = vi.fn();
 const create = vi.fn();
 let user: AppUserDetail;
+let links: EmailLinkApp[] = [];
 
 const settings: LoginSettings = {
   workspace: {
@@ -42,6 +43,7 @@ vi.mock('../../../hooks/useDeveloper', () => {
   const idle = { mutate: vi.fn(), isPending: false };
   return {
     useAppUsers: () => ({ data: { items: [user], page: 1, page_size: 20, has_more: false } }),
+    useEmailLinks: () => ({ data: links }),
     useAppUser: () => ({ data: user }),
     useAppRules: () => ({ data: { roles: [{ name: 'authenticated', builtin: true }, { name: 'editor' }, { name: 'viewer' }] } }),
     useAppUserMutations: () => ({ action: { mutate: action, isPending: false }, roles: idle, workspaceRoles: idle, apps: idle, create: { mutate: create, isPending: false }, update: idle, remove: idle }),
@@ -70,7 +72,10 @@ const openUser = (u: Partial<AppUserDetail>) => {
 };
 const button = (name: string) => screen.queryByRole('button', { name });
 
-beforeEach(() => vi.clearAllMocks());
+beforeEach(() => {
+  vi.clearAllMocks();
+  links = [];
+});
 
 describe('App users: emails', () => {
   it.each([
@@ -111,6 +116,80 @@ describe('App users: emails', () => {
   it('shows a queued email', () => {
     openUser({ last_email: { kind: 'invite', status: 'queued', at: new Date().toISOString() } });
     expect(screen.getByText('Invite is waiting to be sent')).toBeInTheDocument();
+  });
+});
+
+describe('App users: the app an email opens', () => {
+  const sales = { base_id: 'b1', title: 'Sales', url: 'https://sales.example.com/auth', access: true };
+  const shop = { base_id: 'b2', title: 'Shop', url: 'https://shop.example.com/auth', access: false };
+  const openInWorkspace = (u: Partial<AppUserDetail>) => {
+    user = { id: 'u1', email: 'a@b.co', status: 'active', email_verified: true, sessions: [], apps: [], app_access: 'chosen', ...u } as AppUserDetail;
+    render(
+      <MemoryRouter>
+        <UsersScreen baseId="" workspaceId="w1" workspaceTitle="Acme" />
+      </MemoryRouter>,
+    );
+    fireEvent.click(screen.getByText('a@b.co'));
+  };
+
+  it('shows the address before sending', () => {
+    links = [sales];
+    openUser({ status: 'active' });
+    expect(screen.getByText(sales.url)).toBeInTheDocument();
+    expect(screen.queryByLabelText('App the email link opens')).toBeNull();
+    fireEvent.click(button('Send password reset')!);
+    expect(action.mock.calls[0][0]).toEqual({ id: 'u1', action: 'password-reset' });
+  });
+
+  it('starts with the first app and sends the one picked', () => {
+    links = [sales, shop];
+    openInWorkspace({});
+    fireEvent.click(button('Send password reset')!);
+    expect(action.mock.calls[0][0]).toMatchObject({ linkBaseId: 'b1' });
+
+    fireEvent.change(screen.getByLabelText('App the email link opens'), { target: { value: 'b2' } });
+    expect(screen.getByText(shop.url)).toBeInTheDocument();
+    expect(screen.getByText(/has no access to Shop/)).toBeInTheDocument();
+    fireEvent.click(button('Send password reset')!);
+    expect(action.mock.calls[1][0]).toMatchObject({ linkBaseId: 'b2' });
+  });
+
+  it('sends no address with an action that sends no email', () => {
+    links = [sales, shop];
+    openInWorkspace({ status: 'pending' });
+    fireEvent.click(button('Activate now')!);
+    expect(action.mock.calls[0][0]).toEqual({ id: 'u1', action: 'activate' });
+  });
+});
+
+describe('Login settings: redirect addresses', () => {
+  const open = (redirect_urls: string[]) => {
+    settings.base = { ...settings.base, redirect_urls };
+    render(
+      <MemoryRouter>
+        <LoginSettingsScreen baseId="b1" workspaceId="w1" status={status} />
+      </MemoryRouter>,
+    );
+    fireEvent.click(screen.getByText('This base'));
+  };
+  afterEach(() => {
+    settings.base = { ...settings.base, redirect_urls: [] };
+  });
+
+  it('marks the address used in emails and lets another take its place', () => {
+    open(['https://one.example.com', 'https://two.example.com']);
+    expect(screen.getAllByText('Used in emails')).toHaveLength(1);
+    fireEvent.click(button('Use in emails')!);
+    fireEvent.click(button('Save changes')!);
+    expect(save.mock.calls[0][0].base).toEqual({ redirect_urls: ['https://two.example.com', 'https://one.example.com'] });
+  });
+
+  it('warns about a saved http address and refuses a new one', () => {
+    open(['http://old.example.com/auth', 'http://localhost:3000/auth']);
+    expect(screen.getAllByText(/Not encrypted/)).toHaveLength(1);
+    expect(screen.queryByText(/allowed only for localhost/)).toBeNull();
+    fireEvent.change(screen.getByLabelText('Redirect address 2'), { target: { value: 'http://localhost.example.com' } });
+    expect(screen.getByText(/allowed only for localhost/)).toBeInTheDocument();
   });
 });
 

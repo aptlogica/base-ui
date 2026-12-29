@@ -35,6 +35,7 @@ import AdministratorPage from './pages/AdministratorPage';
 import NotFoundPage from './pages/NotFoundPage';
 import TableSettingsPage from './pages/TableSettingsPage';
 import ExportDownloadPage from './pages/ExportDownloadPage';
+import PublicGuidePage, { PUBLIC_GUIDE_PATH } from './pages/PublicGuidePage';
 import DeveloperPage from './pages/developer/DeveloperPage';
 import WorkspaceDeveloperPage from './pages/developer/WorkspaceDeveloperPage';
 import { DEVELOPER_ROUTE, WORKSPACE_DEVELOPER_ROUTE, useDeveloperPopup } from './hooks/useDeveloperPopup';
@@ -381,6 +382,8 @@ const AppRoutes = () => {
           element={<PrivateRoute><TableSettingsPage /></PrivateRoute>}
         />
         {/* Download of an export; the "export ready" email links here */}
+        {/* Open to everyone: the guide has no data of any base */}
+        <Route path={PUBLIC_GUIDE_PATH} element={<PublicGuidePage />} />
         <Route path="/exports/:jobId" element={<ExportDownloadPage />} />
         {/* Base API docs on a page of their own, for direct links; also Developer › API reference */}
         <Route path="/base/:baseId/developer/api-docs" element={<PrivateRoute><ApiDocsPage /></PrivateRoute>} />
@@ -540,7 +543,7 @@ const WorkspacesGuard: React.FC<{ children: React.ReactNode }> = ({ children }) 
   const location = useLocation();
 
   // Public routes that don't need workspace data
-  const publicRoutes = ['/login', '/forgot-password', '/reset-password'];
+  const publicRoutes = ['/login', '/forgot-password', '/reset-password', PUBLIC_GUIDE_PATH];
   const isPublicRoute = publicRoutes.some(route => location.pathname === route || location.pathname.startsWith(route + '/'));
 
   // Only fetch workspaces if not on a public route

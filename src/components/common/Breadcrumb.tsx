@@ -14,6 +14,7 @@ import { getViewIconInfo } from '../../types/viewTypes';
 import { useNavigateToBaseFirstView } from '../../hooks/useNavigateToBaseFirstView';
 import { useWorkspaceAccess } from '../../hooks/useWorkspaceAccess';
 import { useBaseAccess } from '../../hooks/useBaseAccess';
+import { useWorkspaceDeveloperOn } from '../../hooks/useDeveloper';
 import { useBaseExport } from '../../hooks/useBaseExport';
 import { BaseMenu } from './BaseMenu';
 import { EditItemModal } from '../modals/EditItemModal';
@@ -63,7 +64,8 @@ const BaseMenuWrapper: React.FC<{
   const canDelete = canDeleteBaseFromWorkspace() || canDeleteBaseFromBase();
   const canAddMembers = canAssignUsers() || canManageBaseMembers();
   // Developer section (API, app login, access rules): owners and co-owners of the workspace; maintainers view-only
-  const canOpenDeveloper = isAdmin || isFullAccess;
+  const mayOpenDeveloper = isAdmin || isFullAccess;
+  const canOpenDeveloper = useWorkspaceDeveloperOn(base.workspace_id, mayOpenDeveloper).on && mayOpenDeveloper;
   // It is a popup over this page, so the dropdown has to be closed
   const openDeveloper = (b: Base) => {
     onDeveloperOpened();

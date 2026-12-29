@@ -9,6 +9,8 @@ import { normalizeFieldType } from '../utils/fieldType';
 import { getDisplayDecimals, lookupLabels } from '../utils/filterUtils';
 import { formatDate } from '../components/common/Fields/lookupRenderers';
 import { useGetTenantUsers } from './useApi';
+import { useNavigationStore } from '../stores/navigationStore';
+import { usePeopleStore } from '../stores/peopleStore';
 import type { LinkLabelResolvers } from '../utils/filterUtils';
 
 const parseMeta = (meta: unknown): Record<string, any> => {
@@ -89,8 +91,14 @@ export const useLookupFilterLabels = (columns: any[], filters: Array<{ column?: 
   });
   const needsUsers = sourceTypes.some(isUserType);
   const { data: tenantUsers } = useGetTenantUsers({ enabled: needsUsers, staleTime: 5 * 60 * 1000, refetchOnMount: false });
+  // The app users the lookup cells looked up already
+  const baseId = useNavigationStore(s => s.selectedBaseId) ?? '';
+  const people = usePeopleStore(s => s.people);
   const userNames = useMemo(() => {
     const names: Record<string, string> = {};
+    for (const [key, { person }] of Object.entries(people)) {
+      if (person && key.startsWith(`${baseId}|`)) names[person.ref] = person.name;
+    }
     if (!Array.isArray(tenantUsers)) return names;
     for (const user of tenantUsers as any[]) {
       const id = user?.id ? String(user.id) : '';
@@ -98,7 +106,7 @@ export const useLookupFilterLabels = (columns: any[], filters: Array<{ column?: 
       names[id] = user.display_name || `${user.first_name || ''} ${user.last_name || ''}`.trim() || user.email || id;
     }
     return names;
-  }, [tenantUsers]);
+  }, [tenantUsers, people, baseId]);
 
   return useMemo(() => {
     const out: LinkLabelResolvers = {};

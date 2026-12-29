@@ -39,6 +39,7 @@ vi.mock('../../../hooks/useDeveloper', () => {
   const idle = { mutate: vi.fn(), isPending: false };
   return {
     useAppUsers: () => ({ data: { items: [{ ...user, roles: ['nurse'] }], page: 1, page_size: 20, has_more: false } }),
+    useEmailLinks: () => ({ data: [] }),
     useAppUser: () => ({ data: user }),
     useAppRules: () => ({ data: undefined }),
     useAppUserMutations: () => ({

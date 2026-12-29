@@ -411,6 +411,8 @@ describe('NewColumnModal.logic', () => {
     });
     expect(userMeta.meta.allowMultiple).toBe(true);
     expect(userMeta.meta.defaultValue).toEqual(['u1', 'u2']);
+    expect(userMeta.meta.userSource).toBe('serenibase');
+    expect(buildFieldMeta({ ...common, selectedTypeKey: 'user', defaultValue: '', userSource: 'both' }).meta.userSource).toBe('both');
 
     const buttonMeta = buildFieldMeta({
       ...common,

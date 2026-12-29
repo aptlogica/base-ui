@@ -643,6 +643,11 @@ const RoleRules: React.FC<{
                         )}
                         {t.pending && <Badge tone="amber">Pending</Badge>}
                       </div>
+                      {c.read === 'own' && c.write === 'all' && (
+                        <p className="mt-1 text-xs text-amber-700">
+                          {read} is Own but {write.toLowerCase()} is All: users can change and delete {noun === 'table' ? 'records' : 'files'} of others that they can’t see.
+                        </p>
+                      )}
                     </td>
                     <td>
                       <ScopeSelect label={`${read} for ${role} on ${t.title}`} value={c.read} anonymous={anonymous} disabled={locked} onChange={(v) => onCells([t.id], { read: v })} />
@@ -673,6 +678,13 @@ const Legend: React.FC<{ kind: Kind; anonymous: boolean }> = ({ kind, anonymous 
       )}
       <b className="font-medium text-primary">None</b>: no access.
       {anonymous && ` Anonymous has no own ${noun}s.`}
+      {kind === 'table' && (
+        <>
+          {' '}
+          A rule covers whole records: who may write a record may write every field of it. Keep fields like a role, a price or “paid” in a table users
+          can’t write, or change them only from your backend with a secret key.
+        </>
+      )}
     </p>
   );
 };

@@ -15,7 +15,8 @@ interface Props {
   /** Address and public key of the base, for the code samples; left out in the workspace's guide */
   base?: string;
   publicKey?: string;
-  onOpen: (screen: DeveloperScreen) => void;
+  /** Left out on the public page: a visitor has no screens to open */
+  onOpen?: (screen: DeveloperScreen) => void;
 }
 
 // Developer › Documentation › User guide: each Developer feature in plain language (userGuideContent.ts), and how
@@ -35,8 +36,11 @@ const UserGuide: React.FC<Props> = ({ appLoginOn, base, publicKey, onOpen }) => 
     <div ref={top} className="flex flex-col md:flex-row items-start gap-6">
       <nav aria-label="User guide topics" className="w-full md:w-48 shrink-0 md:sticky md:top-4 flex flex-wrap md:flex-col md:flex-nowrap gap-0.5">
         {GUIDE_TOPICS.map((t, i) => (
+          <React.Fragment key={t.key}>
+          {!!t.stepByStep !== !!GUIDE_TOPICS[i - 1]?.stepByStep && (
+            <span className="w-full px-3 pt-3 pb-1 text-xs font-semibold text-gray-500">{t.stepByStep ? 'Step by step' : 'Each screen'}</span>
+          )}
           <button
-            key={t.key}
             type="button"
             aria-current={i === index ? 'true' : undefined}
             onClick={() => show(i)}
@@ -46,6 +50,7 @@ const UserGuide: React.FC<Props> = ({ appLoginOn, base, publicKey, onOpen }) => 
           >
             {t.title}
           </button>
+          </React.Fragment>
         ))}
       </nav>
       <div className="flex-1 min-w-0 w-full flex flex-col gap-4">
@@ -66,7 +71,7 @@ const Topic: React.FC<Omit<Props, 'appLoginOn'> & { topic: GuideTopic; locked: b
     <Card
       title={topic.title}
       actions={
-        screen && (
+        screen && onOpen && (
           <Button disabled={locked} onClick={() => onOpen(screen)}>
             Open this screen
           </Button>
