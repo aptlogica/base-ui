@@ -691,6 +691,10 @@ export const GUIDE_TOPICS: GuideTopic[] = [
     ],
     faq: [
       {
+        q: 'Is there a ready-made library?',
+        a: 'Yes, for JavaScript and TypeScript: **@serenibase/js**. It signs users in, renews their login, and reads and saves records and files, so you don’t need the helper file on this page. Its documentation is under **SDK** on the Documentation screen, and at **/guide/sdk** on this server.',
+      },
+      {
         q: 'Does the browser block the requests (CORS)?',
         a: 'No, as long as **Allowed origins** in Login settings is empty. If your app’s address isn’t on that list, the answer is a 403 that says so: add it, and http://localhost:3000 or whichever address you develop on.',
       },
@@ -729,6 +733,10 @@ export const GUIDE_TOPICS: GuideTopic[] = [
       'A bulk request saves all of its records or none, and takes up to 100. Links are saved together with their records.',
     ],
     faq: [
+      {
+        q: 'Is there a ready-made library?',
+        a: 'Yes, for JavaScript and TypeScript: **@serenibase/js**. It runs in Node.js too, and repeats a request only when nothing can be saved twice. Its documentation is under **SDK** on the Documentation screen, and at **/guide/sdk** on this server.',
+      },
       {
         q: 'Can SereniBase call my server when a record changes?',
         a: 'Not yet. Ask for the changes from time to time instead: see **Lists, search and paging**.',

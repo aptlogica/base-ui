@@ -4,7 +4,7 @@
 // Support: support@aptlogica.com | support@serenibase.com
 import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { BookOpen, Code2, FlaskConical, LayoutDashboard, Lock, LogIn, ShieldCheck, Users, X } from 'lucide-react';
+import { BookOpen, Code2, ExternalLink, FlaskConical, LayoutDashboard, Lock, LogIn, ShieldCheck, Users, X } from 'lucide-react';
 import { updateClientWorkspaceAndBase } from '../../service/clientService';
 import { useNavigationStore } from '../../stores/navigationStore';
 import { useWorkspaceAccess } from '../../hooks/useWorkspaceAccess';
@@ -21,7 +21,8 @@ import LoginSettingsScreen from './screens/LoginSettingsScreen';
 import UsersScreen from './screens/UsersScreen';
 import TestAsUserScreen from './screens/TestAsUserScreen';
 import UserGuide from './screens/UserGuide';
-import { Screen } from './screens/ui';
+import { Screen, buttonClass } from './screens/ui';
+import { SDK_DOCS_PATH } from './sdkDocs/paths';
 
 export type WorkspaceScreen = 'overview' | 'docs' | 'login' | 'rules' | 'users' | 'test';
 
@@ -241,7 +242,15 @@ const ScreenFor: React.FC<{ screen: WorkspaceScreen; workspaceId: string; status
   switch (screen) {
     case 'docs':
       return (
-        <Screen title="Documentation" intro={`How to use the Developer section. Each base's API reference is in that base's Developer.`}>
+        <Screen
+          title="Documentation"
+          intro={`How to use the Developer section. Each base's API reference is in that base's Developer.`}
+          actions={
+            <a href={SDK_DOCS_PATH} target="_blank" rel="noreferrer" className={buttonClass()}>
+              SDK documentation <ExternalLink className="w-4 h-4" />
+            </a>
+          }
+        >
           <UserGuide
             appLoginOn={status.state === 'on'}
             onOpen={(s) => {

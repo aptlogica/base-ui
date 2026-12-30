@@ -18,7 +18,8 @@
     "test:e2e:report": "playwright show-report",
     "storybook": "storybook dev -p 6006",
     "build-storybook": "storybook build",
-    "export-guide": "node scripts/export-guide.mjs"
+    "export-guide": "node scripts/export-guide.mjs",
+    "sync-sdk-docs": "node scripts/sync-sdk-docs.mjs"
   },
   "dependencies": {
     "@tanstack/react-query": "^5.90.16",

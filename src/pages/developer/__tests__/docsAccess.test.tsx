@@ -18,7 +18,7 @@ vi.mock('../../../service/clientService', () => ({
   updateBaseApiSettingsService: vi.fn(),
 }));
 vi.mock('../screens/UserGuide', () => ({ default: () => null }));
-vi.mock('../screens/DeveloperGuide', () => ({ default: () => null }));
+vi.mock('../screens/DeveloperGuide', () => ({ default: () => null, Code: () => null }));
 
 const api = (isPrivate?: boolean) => ({
   data: {
@@ -124,5 +124,28 @@ describe('Overview: services', () => {
     s.get.mockResolvedValue(api(false));
     show(<OverviewScreen baseId="b1" status={{ ...status, services: [{ key: 'login', name: 'App login', state: 'ok' }] }} />);
     expect(screen.queryByText('Services that need attention')).toBeNull();
+  });
+});
+
+describe('SDK', () => {
+  it('Overview shows how to connect with the published package and this base’s address', () => {
+    s.get.mockResolvedValue(api(false));
+    const { container } = show(<OverviewScreen baseId="b1" status={{ ...status, state: 'on', public_key: 'pk_live_mine' } as AppAuthStatus} />);
+    expect(container).toHaveTextContent("import { createClient } from '@serenibase/js'");
+    expect(container).toHaveTextContent("/api/v1/bs_1'");
+    expect(container).toHaveTextContent('.limit(50).list()');
+    expect(screen.getByRole('button', { name: 'SDK documentation' })).toBeInTheDocument();
+  });
+
+  it('Documentation opens on the SDK, and links to the page to share', async () => {
+    s.get.mockResolvedValue(api(false));
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <MemoryRouter initialEntries={['/?tab=sdk']}><DocumentationScreen baseId="b1" status={status} /></MemoryRouter>
+      </QueryClientProvider>,
+    );
+    expect(screen.getByRole('tab', { name: 'SDK' })).toHaveAttribute('aria-selected', 'true');
+    expect(await screen.findByRole('navigation', { name: 'SDK documentation' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /SDK docs/ })).toHaveAttribute('href', '/guide/sdk');
   });
 });

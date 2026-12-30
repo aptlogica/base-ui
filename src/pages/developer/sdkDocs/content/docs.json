@@ -1,0 +1,18 @@
+{
+  "languages": [
+    {
+      "id": "js",
+      "name": "JavaScript and TypeScript",
+      "package": "@serenibase/js",
+      "source": "packages/js",
+      "groups": [
+        { "title": "Get started", "pages": ["introduction", "getting-started", "client"] },
+        { "title": "Work with data", "pages": ["reading", "writing", "files"] },
+        { "title": "Users", "pages": ["auth", "app-users"] },
+        { "title": "Your setup", "pages": ["frameworks", "server", "typescript", "schema"] },
+        { "title": "Help", "pages": ["errors", "troubleshooting", "reference"] }
+      ]
+    }
+  ],
+  "planned": ["React Native", "Flutter", "Go", "Python", "Swift", "Kotlin"]
+}

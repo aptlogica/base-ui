@@ -36,6 +36,8 @@ import NotFoundPage from './pages/NotFoundPage';
 import TableSettingsPage from './pages/TableSettingsPage';
 import ExportDownloadPage from './pages/ExportDownloadPage';
 import PublicGuidePage, { PUBLIC_GUIDE_PATH } from './pages/PublicGuidePage';
+import { SDK_DOCS_PATH } from './pages/developer/sdkDocs/paths';
+import PublicSdkDocsPage from './pages/PublicSdkDocsPage';
 import DeveloperPage from './pages/developer/DeveloperPage';
 import WorkspaceDeveloperPage from './pages/developer/WorkspaceDeveloperPage';
 import { DEVELOPER_ROUTE, WORKSPACE_DEVELOPER_ROUTE, useDeveloperPopup } from './hooks/useDeveloperPopup';
@@ -79,7 +81,10 @@ const queryClient = new QueryClient({
 // TypeScript compatibility with import.meta.glob
 declare global {
   interface ImportMeta {
-    glob: (pattern: string) => Record<string, () => Promise<{ default: unknown }>>;
+    glob: {
+      (pattern: string): Record<string, () => Promise<{ default: unknown }>>;
+      (pattern: string, options: { eager: true; query?: string; import?: string }): Record<string, unknown>;
+    };
   }
 }
 
@@ -384,6 +389,7 @@ const AppRoutes = () => {
         {/* Download of an export; the "export ready" email links here */}
         {/* Open to everyone: the guide has no data of any base */}
         <Route path={PUBLIC_GUIDE_PATH} element={<PublicGuidePage />} />
+        <Route path={`${SDK_DOCS_PATH}/:language?/:page?`} element={<PublicSdkDocsPage />} />
         <Route path="/exports/:jobId" element={<ExportDownloadPage />} />
         {/* Base API docs on a page of their own, for direct links; also Developer › API reference */}
         <Route path="/base/:baseId/developer/api-docs" element={<PrivateRoute><ApiDocsPage /></PrivateRoute>} />

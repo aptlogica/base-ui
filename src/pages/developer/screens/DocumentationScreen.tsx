@@ -2,9 +2,9 @@
 // SPDX-License-Identifier: MIT
 // Websites: https://www.aptlogica.com | https://www.serenibase.com
 // Support: support@aptlogica.com | support@serenibase.com
-import React, { useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
-import { BookOpen, Download, ExternalLink, FileCode2, FileJson, Send } from 'lucide-react';
+import React, { lazy, Suspense, useState } from 'react';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { BookOpen, Boxes, Download, ExternalLink, FileCode2, FileJson, Send } from 'lucide-react';
 import type { AppAuthStatus } from '../../../types/developer';
 import { Button, Card, CopyButton, Loading, Screen, SettingRow, Tabs, Toggle, buttonClass, formatDate, linkClass, selectClass } from './ui';
 import { useBaseApi, useCreateDocsLink, useDocsUrls, useSetDocsPrivate } from '../../../components/platform/useBaseApi';
@@ -15,13 +15,19 @@ import { PUBLIC_GUIDE_PATH } from '../../PublicGuidePage';
 import DownloadDocsButton from '../DownloadDocsButton';
 import DeveloperGuide from './DeveloperGuide';
 import UserGuide from './UserGuide';
+import type { SdkLocation } from '../sdkDocs/SdkDocs';
+import { SDK_DOCS_PATH } from '../sdkDocs/paths';
 
-type Tab = 'user' | 'guide' | 'swagger' | 'redoc';
+const SdkDocs = lazy(() => import('../sdkDocs/SdkDocs'));
 
-// Developer › Documentation: a plain-language user guide, a short guide for developers and the API reference of
-// this base (Swagger UI and ReDoc)
+type Tab = 'user' | 'sdk' | 'guide' | 'swagger' | 'redoc';
+
+// Developer › Documentation: a plain-language user guide, the SDK documentation, a short guide for developers and the
+// API reference of this base (Swagger UI and ReDoc). ?tab=sdk opens it on the SDK
 const DocumentationScreen: React.FC<{ baseId: string; status: AppAuthStatus }> = ({ baseId, status }) => {
-  const [tab, setTab] = useState<Tab>('user');
+  const [params] = useSearchParams();
+  const [tab, setTab] = useState<Tab>(params.get('tab') === 'sdk' ? 'sdk' : 'user');
+  const [sdkLocation, setSdkLocation] = useState<SdkLocation>({});
   const base = apiBaseUrl(status);
   const { urls, isPrivate, ready } = useDocsUrls(baseId, base);
   const navigate = useNavigate();
@@ -47,7 +53,8 @@ const DocumentationScreen: React.FC<{ baseId: string; status: AppAuthStatus }> =
       }
     >
       <Card>
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3">
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-5 gap-3">
+          <LinkTile icon={<Boxes className="w-4 h-4 text-green-600" />} title="SDK docs" hint="Public page, to share" href={SDK_DOCS_PATH} />
           <LinkTile icon={<BookOpen className="w-4 h-4 text-green-600" />} title="Swagger UI" hint="Try requests from the browser" href={urls.swagger} />
           <LinkTile icon={<BookOpen className="w-4 h-4 text-blue-600" />} title="ReDoc" hint="Read the reference, three-panel" href={urls.redoc} />
           <LinkTile icon={<FileJson className="w-4 h-4 text-amber-600" />} title="openapi.json" hint="OpenAPI 3, for code generators" href={urls.spec} />
@@ -64,6 +71,7 @@ const DocumentationScreen: React.FC<{ baseId: string; status: AppAuthStatus }> =
       <Tabs<Tab>
         tabs={[
           { key: 'user', label: 'User guide' },
+          { key: 'sdk', label: 'SDK' },
           { key: 'guide', label: 'Developer guide' },
           { key: 'swagger', label: 'Swagger UI' },
           { key: 'redoc', label: 'ReDoc' },
@@ -88,6 +96,11 @@ const DocumentationScreen: React.FC<{ baseId: string; status: AppAuthStatus }> =
           publicKey={status.public_key}
           onOpen={(s) => navigate(`/workspace/${workspaceId}/base/${baseId}/developer/${s}`)}
         />
+      )}
+      {tab === 'sdk' && (
+        <Suspense fallback={<Loading />}>
+          <SdkDocs location={sdkLocation} onLocation={setSdkLocation} base={base} publicKey={status.public_key} />
+        </Suspense>
       )}
       {tab === 'guide' && <DeveloperGuide base={base} publicKey={status.public_key} onKeys={() => navigate(`/workspace/${workspaceId}/base/${baseId}/developer/keys`)} />}
       {(tab === 'swagger' || tab === 'redoc') && !ready && <Loading />}

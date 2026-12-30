@@ -68,7 +68,7 @@ curl -X POST "${base}/auth/logout" -H "X-Api-Key: ${key}" \\
           </Button>
         </div>
         <p>
-          Ready-made helper files for a website, React, Node.js and Python are in the User guide, under <b>Connect a frontend</b> and <b>Connect a backend</b>.
+          For JavaScript and TypeScript, use the SDK: see <b>SDK</b> on the Documentation screen. Ready-made helper files for a website, React, Node.js and Python are in the User guide, under <b>Connect a frontend</b> and <b>Connect a backend</b>.
         </p>
       </Section>
 

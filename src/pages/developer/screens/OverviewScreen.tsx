@@ -5,13 +5,14 @@
 import React, { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
-import { Check, Copy, AlertTriangle, RefreshCw, Loader2, XCircle, ExternalLink, FileCode2 } from 'lucide-react';
+import { BookOpen, Check, Copy, AlertTriangle, RefreshCw, Loader2, XCircle, ExternalLink, FileCode2 } from 'lucide-react';
 import { useToast } from '../../../components/common/Toast';
 import { developerKeys, useDisableAppAuth, useEnableAppAuth, useSyncAppAuth } from '../../../hooks/useDeveloper';
 import { useBaseApi, useDocsUrls, useEnableBaseApi, useUpdateBaseApiSettings } from '../../../components/platform/useBaseApi';
 import { getApiOrigin, type BaseApiFeature } from '../../../service/clientService';
 import { apiErrorMessage } from '../../../utils/apiErrors';
 import type { AppAuthStatus, ChecklistItem, ChecklistKey, ServiceStatus } from '../../../types/developer';
+import { apiBaseUrl } from '../docsUrls';
 import { Badge, Button, Columns, ConfirmModal, CopyButton, Note, Screen, buttonClass, formatDate, linkClass } from './ui';
 
 interface Props {
@@ -19,8 +20,6 @@ interface Props {
   workspaceId?: string;
   status: AppAuthStatus;
 }
-
-const API_BASE_URL = (import.meta as any).env?.VITE_API_BASE_URL || window.location.origin;
 
 // Title and link of each checklist step; the server sends done, pending and the detail text
 const STEPS: Record<ChecklistKey, { title: string; screen?: string; cta?: string }> = {
@@ -571,43 +570,49 @@ const Warnings: React.FC<{ status: AppAuthStatus; onSync: () => void; syncing: b
 
 const ConnectCard: React.FC<{ status: AppAuthStatus }> = ({ status }) => {
   const [copied, setCopied] = useState(false);
-  const snippet = `npm install @serenibase/sdk
+  const navigate = useNavigate();
+  const { workspaceId } = useParams();
+  const snippet = `npm install @serenibase/js
 
-import { createClient } from '@serenibase/sdk'
+import { createClient } from '@serenibase/js'
 
 const sb = createClient({
-  url: '${API_BASE_URL}',
-  baseId: '${status.api.public_id ?? ''}',
+  url: '${apiBaseUrl(status)}',
   key: '${status.public_key ?? '<your public key, pk_…>'}',
 })
 
 await sb.auth.signIn({ email, password })
-const rows = await sb.table('Orders').list({ limit: 50 })`;
+const page = await sb.table('Orders').limit(50).list()
+console.log(page.data)`;
   return (
     <Card labelledBy="connect-title" className="flex flex-col gap-3.5">
       <h2 id="connect-title" className={HEADING}>Connect your app</h2>
       <p className="text-sm text-secondary">
         {status.public_key
-          ? 'Already filled in with this base’s ID and its public key. The public key is safe to ship in your app.'
-          : 'Filled in with this base’s ID. Add a public key from API keys.'}
+          ? 'Already filled in with this base’s address and its public key. The public key is safe to ship in your app.'
+          : 'Filled in with this base’s address. Add a public key from API keys.'}
       </p>
       <div className="flex-1 overflow-x-auto rounded-xl bg-[#181D27]">
         <pre className="m-0 px-5 py-4 text-xs leading-[1.8] text-[#EDEDED] font-mono">
           <code>{snippet}</code>
         </pre>
       </div>
-      <Button
-        variant="primary"
-        className="self-start"
-        icon={copied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
-        onClick={() => {
-          void navigator.clipboard?.writeText(snippet);
-          setCopied(true);
-          setTimeout(() => setCopied(false), 1500);
-        }}
-      >
-        {copied ? 'Copied' : 'Copy snippet'}
-      </Button>
+      <div className="flex flex-wrap gap-3">
+        <Button
+          variant="primary"
+          icon={copied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
+          onClick={() => {
+            void navigator.clipboard?.writeText(snippet);
+            setCopied(true);
+            setTimeout(() => setCopied(false), 1500);
+          }}
+        >
+          {copied ? 'Copied' : 'Copy snippet'}
+        </Button>
+        <Button icon={<BookOpen className="w-4 h-4" />} onClick={() => navigate(`/workspace/${workspaceId}/base/${status.base_id}/developer/docs?tab=sdk`)}>
+          SDK documentation
+        </Button>
+      </div>
     </Card>
   );
 };
