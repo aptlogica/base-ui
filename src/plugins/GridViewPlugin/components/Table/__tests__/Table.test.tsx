@@ -23,8 +23,11 @@ const mockUseTableModals = vi.fn();
 const mockUseBaseAccess = vi.fn();
 const mockUseGridDataOperationModal = vi.fn();
 
+vi.mock('react-router-dom', () => ({ useNavigate: () => vi.fn() }));
+
 vi.mock('../../../../../hooks/useApi', () => ({
   useAllViews: mockUseAllViews,
+  queryKeys: { tables: (baseId: string) => ['bases', baseId, 'tables'] },
   usePrimaryKey: (...args: unknown[]) => mockUsePrimaryKey(...args),
   useUpsertRow: () => ({ mutateAsync: mockUpsertRow }),
   useGetTenantUsers: () => ({ data: undefined }),

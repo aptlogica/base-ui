@@ -61,6 +61,8 @@ interface UserProps {
   disabled?: boolean;
   readOnly?: boolean; // true = completely prevent editing
   isBorder?: boolean;
+  // Stacking order of the menu; raise it when the field is inside a dialog that sits above the default (9999)
+  menuZIndex?: number;
 }
 
 export const User: React.FC<UserProps> = ({
@@ -70,7 +72,8 @@ export const User: React.FC<UserProps> = ({
   placeholder = 'Select user...',
   disabled = false,
   readOnly = false,
-  isBorder = false
+  isBorder = false,
+  menuZIndex
 }) => {
   const { allowMultiple = false } = config;
   const userSource = userSourceOf(config);
@@ -411,7 +414,8 @@ export const User: React.FC<UserProps> = ({
             ...(calculatedPosition.top !== undefined && { top: `${calculatedPosition.top}px` }),
             ...(calculatedPosition.bottom !== undefined && { bottom: `${calculatedPosition.bottom}px` }),
             left: `${calculatedPosition.left}px`,
-            width: `${calculatedPosition.width}px`
+            width: `${calculatedPosition.width}px`,
+            ...(menuZIndex !== undefined && { zIndex: menuZIndex })
           }}
         >
           {/* Header with Search */}
