@@ -145,6 +145,18 @@ describe('DateRangePicker', () => {
       main.remove();
     });
 
+    it('stops at the left edge of the dialog it is in, not of the page content', async () => {
+      const box = (left: number) => () => ({ left, right: 1580, top: 0, bottom: 600, width: 1580 - left, height: 600, x: left, y: 0, toJSON: () => ({}) });
+      const main = document.createElement('main');
+      main.getBoundingClientRect = box(290);
+      document.body.appendChild(main);
+      render(<dialog open data-testid="dialog"><DateRangePicker value={{ from: '', to: '' }} onChange={mockOnChange} /></dialog>);
+      screen.getByTestId('dialog').getBoundingClientRect = box(340);
+      await userEvent.click(screen.getByRole('button', { name: /select dates/i }));
+      expect(parseFloat(panel().style.left)).toBe(348);
+      main.remove();
+    });
+
     it('is not held back when the page has no content area', async () => {
       render(<DateRangePicker value={{ from: '', to: '' }} onChange={mockOnChange} />);
       await userEvent.click(screen.getByRole('button', { name: /select dates/i }));

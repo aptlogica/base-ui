@@ -71,6 +71,22 @@ describe('SplitTableModal', () => {
     expect(screen.getByLabelText('Operator')).toBeTruthy();
   });
 
+  it('offers date, time, phone number and user fields in the filter, and no link', () => {
+    const extra = [['Due', 'date'], ['At', 'time'], ['Mobile', 'phoneNumber'], ['Owner', 'user'], ['Orders', 'links']]
+      .map(([title, uidt], i) => ({ id: `x${i}`, title, uidt, order_index: 10 + i, system: false }));
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <ToastProvider>
+          <SplitTableModal isOpen onClose={vi.fn()} tableData={{ ...tableData, columns: [...tableData.columns, ...extra] } as any} onSplit={vi.fn()} />
+        </ToastProvider>
+      </QueryClientProvider>,
+    );
+    fireEvent.click(screen.getByText('Select field'));
+    const menu = within(screen.getByTestId('export-filter-field-options-blank'));
+    for (const title of ['Due', 'At', 'Mobile', 'Owner']) expect(menu.getByText(title)).toBeTruthy();
+    expect(menu.queryByText('Orders')).toBeNull();
+  });
+
   it('uses the table view filter and previews the new table', async () => {
     renderModal();
     fireEvent.click(screen.getByText('Add filter'));

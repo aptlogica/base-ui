@@ -26,6 +26,7 @@ import {
   MergePreviewPane,
   TablesToMerge,
   UnmatchedSection,
+  type OpenTable,
 } from './MergeTablesSections';
 import {
   baseColumnsOf,
@@ -151,7 +152,7 @@ export const MergeTablesModal: React.FC<Readonly<MergeTablesModalProps>> = ({ is
   const [unmatched, setUnmatched] = useState<'keep' | 'drop' | 'all'>('keep');
   const [match, setMatch] = useState<MergeMatch>({ mode: 'position' });
   const [deleteData, setDeleteData] = useState(false);
-  const [editing, setEditing] = useState<string | null>(null);
+  const [openTable, setOpenTable] = useState<OpenTable>('with');
   const [openIds, setOpenIds] = useState<Record<string, boolean>>({});
   const [showDetails, setShowDetails] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -198,7 +199,7 @@ export const MergeTablesModal: React.FC<Readonly<MergeTablesModalProps>> = ({ is
     setUnmatched('keep');
     setMatch({ mode: 'position' });
     setDeleteData(false);
-    setEditing(null);
+    setOpenTable('with');
     setOpenIds({});
     setShowDetails(false);
     setPreview(null);
@@ -257,8 +258,6 @@ export const MergeTablesModal: React.FC<Readonly<MergeTablesModalProps>> = ({ is
   const baseInfo = tables.find((t) => t.id === baseIdOf(resolved)) ?? thisInfo;
   const baseColumns = baseColumnsOf(resolved);
   const setChoice = (id: string, c: TableChoice) => setChoices((prev) => ({ ...prev, [id]: c }));
-  const chooseTable = (slot: number, id: string) => setWithIds((prev) => prev.map((x, i) => (i === slot ? id : x)));
-  const removeSlot = (slot: number) => setWithIds((prev) => (prev.length === 1 ? [''] : prev.filter((_, i) => i !== slot)));
 
   return createPortal(
     <div className="fixed inset-0 z-10040 flex items-center justify-center p-4">
@@ -292,9 +291,9 @@ export const MergeTablesModal: React.FC<Readonly<MergeTablesModalProps>> = ({ is
               <div className="flex flex-col gap-y-5 overflow-y-auto border-r px-6 py-5">
                 <MergeKindPicker kind={kind} onChange={setKind} />
                 <TablesToMerge
-                  thisInfo={thisInfo} others={others} withIds={withIds} infos={infos} choices={choices} kind={kind} target={effectiveTarget}
-                  editing={editing} onEditing={setEditing} onChoose={chooseTable}
-                  onRemove={removeSlot} onChoice={setChoice}
+                  thisInfo={thisInfo} others={others} withId={withIds[0]} infos={infos} choices={choices} kind={kind} target={effectiveTarget}
+                  openTable={openTable} onOpenTable={setOpenTable} onChoose={(id) => setWithIds([id])}
+                  onClear={() => setWithIds([''])} onChoice={setChoice}
                 />
                 <MergeIntoSection tables={tables} target={effectiveTarget} title={newName.title} nameError={newName.error} onTarget={setTarget} onTitle={newName.setTitle} />
 

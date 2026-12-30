@@ -52,11 +52,11 @@ interface SplitTableModalProps {
   onOpenTable?: (newTableId: string) => void;
 }
 
-// Field types the row filter offers: the ones the server filters (the same as the table view filter) that need no
-// special value editor. Links, lookups and dates are not offered yet.
+// Field types the row filter offers: the ones the server filters (the same as the table view filter) that do not
+// depend on other tables. Links, lookups and formulas are not offered.
 export const FILTERABLE_UIDT = new Set([
   'text', 'email', 'url', 'uuid', 'longText', 'number', 'decimal', 'currency', 'percent', 'year', 'rating',
-  'duration', 'select', 'multiSelect', 'boolean',
+  'duration', 'select', 'multiSelect', 'boolean', 'date', 'time', 'phoneNumber', 'user',
 ]);
 
 // Fields that depend on other tables stay where they are: they are never part of a split

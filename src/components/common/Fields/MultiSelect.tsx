@@ -25,6 +25,8 @@ interface MultiSelectProps {
   allowEdit?: boolean; // true = single click opens dropdown, false = double click for manual edit
   readOnly?: boolean; // true = completely prevent editing
   helperText?: string;
+  // Stacking order of the menu; raise it when the field is inside a dialog that sits above the default (9999)
+  menuZIndex?: number;
   // true = report every pick at once. By default a pick is reported when the dropdown closes, which a container that
   // stops mousedown (a filter popover) never lets happen.
   commitOnSelect?: boolean;
@@ -50,6 +52,7 @@ export const MultiSelect: React.FC<MultiSelectProps> = ({
   allowEdit = true,
   readOnly = false,
   helperText,
+  menuZIndex,
   commitOnSelect = false,
   config = {}
 }) => {
@@ -249,7 +252,8 @@ export const MultiSelect: React.FC<MultiSelectProps> = ({
               ...(calculatedPosition.top !== undefined && { top: `${calculatedPosition.top}px` }),
               ...(calculatedPosition.bottom !== undefined && { bottom: `${calculatedPosition.bottom}px` }),
               left: `${calculatedPosition.left}px`,
-              width: `${calculatedPosition.width}px`
+              width: `${calculatedPosition.width}px`,
+              ...(menuZIndex !== undefined && { zIndex: menuZIndex })
             }}
           >
             {normalizedOptions.length === 0 ? (

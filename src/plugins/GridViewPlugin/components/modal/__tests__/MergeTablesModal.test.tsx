@@ -4,6 +4,7 @@ import { act, render, screen, fireEvent, waitFor, within } from '@testing-librar
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ToastProvider } from '../../../../../components/common/Toast';
 import { MergeTablesModal } from '../MergeTablesModal';
+import { filterFieldsOf } from '../mergeTablesHelpers';
 
 const mockPreview = vi.fn();
 // The previews that only ask about the name of the new table
@@ -71,9 +72,11 @@ const pick = async (label: string, option: string) => {
 };
 const shown = (label: string) => within(screen.getByLabelText(label)).getByRole('button').textContent ?? '';
 
+const header = (name: 'Current table' | 'Merge with') => screen.getByRole('button', { name: new RegExp(`^${name}`) });
+
 const chooseOtherTable = async () => {
-  await screen.findByLabelText('Merge with 1');
-  await pick('Merge with 1', 'Customers 2026');
+  await screen.findByLabelText('Table to merge with');
+  await pick('Table to merge with', 'Customers 2026');
 };
 
 describe('MergeTablesModal', () => {
@@ -92,6 +95,49 @@ describe('MergeTablesModal', () => {
     expect((screen.getByLabelText(/Keep data/) as HTMLInputElement).checked).toBe(true);
     expect((screen.getByRole('button', { name: 'Merge Tables' }) as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getByRole('alert').textContent).toBe('Choose a table to merge with.');
+  });
+
+  it('shows the two tables as accordions, one open at a time, starting on the table to choose', async () => {
+    renderModal();
+    expect(header('Merge with').getAttribute('aria-expanded')).toBe('true');
+    expect(header('Merge with').textContent).toContain('No table chosen');
+    expect(header('Current table').getAttribute('aria-expanded')).toBe('false');
+    expect(header('Current table').textContent).toContain('All rows · All columns');
+    expect(screen.queryByText('Which columns')).toBeNull();
+    await chooseOtherTable();
+    expect(await screen.findByText('Which columns')).toBeTruthy();
+    expect(header('Merge with').textContent).toContain('Customers 2026');
+    fireEvent.click(header('Current table'));
+    expect(header('Current table').getAttribute('aria-expanded')).toBe('true');
+    expect(header('Merge with').getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(header('Current table'));
+    expect(header('Current table').getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('keeps the chosen columns when an accordion is closed, and can clear the table', async () => {
+    renderModal();
+    await chooseOtherTable();
+    fireEvent.click(await screen.findByLabelText('Mobile'));
+    expect(header('Merge with').textContent).toContain('1 of 2 columns');
+    fireEvent.click(header('Merge with'));
+    expect(header('Merge with').textContent).toContain('1 of 2 columns');
+    fireEvent.click(header('Merge with'));
+    expect((screen.getByLabelText('Mobile') as HTMLInputElement).checked).toBe(false);
+    fireEvent.click(screen.getByLabelText('Clear the table to merge with'));
+    expect(header('Merge with').textContent).toContain('No table chosen');
+  });
+
+  it('offers date, time, phone number and user fields in the row filter', () => {
+    const columns = ['date', 'time', 'phoneNumber', 'user', 'datetime'].map((uidt) => ({ id: uidt, title: uidt, uidt, options: [] }));
+    expect(filterFieldsOf({ id: 't', title: 'T', columns }).map((f) => f.uidt)).toEqual(['date', 'time', 'phoneNumber', 'user']);
+  });
+
+  it('has nothing to choose for the table that is merged into', async () => {
+    renderModal();
+    await chooseOtherTable();
+    fireEvent.click(await screen.findByLabelText('“Customers 2026”'));
+    expect(header('Merge with').textContent).toContain('Keeps its data');
+    expect(screen.queryByText('Which columns')).toBeNull();
   });
 
   it('maps the fields of the chosen table by name, the others as new columns, and leaves links out', async () => {
@@ -213,17 +259,16 @@ describe('MergeTablesModal', () => {
   it('has no row filter in a columns merge (only the columns), and has one in a rows merge', async () => {
     renderModal();
     await chooseOtherTable();
-    fireEvent.click(screen.getByLabelText('Choose rows and columns of Customers'));
+    fireEvent.click(header('Current table'));
     expect(screen.getByText('Which rows')).toBeTruthy();
     fireEvent.click(screen.getByLabelText('Columns'));
     await screen.findByText('Match on');
     expect(screen.queryByText('Which rows')).toBeNull();
     expect(screen.getByText('Which columns')).toBeTruthy();
-    // the other table picks its columns under Edit too, like a rows merge
-    fireEvent.click(screen.getByLabelText('Choose rows and columns of Customers 2026'));
+    // the other table picks its columns in its own accordion too, like a rows merge
+    fireEvent.click(header('Merge with'));
     expect(screen.queryByText('Which rows')).toBeNull();
     expect(screen.getByText('Which columns')).toBeTruthy();
-    expect((screen.getByLabelText('Choose rows and columns of Customers 2026') as HTMLElement).textContent).toBe('Done');
   });
 
   it('tints the existing rows and the added rows when merging into an existing table', async () => {
@@ -243,11 +288,10 @@ describe('MergeTablesModal', () => {
     expect(screen.getByText('Ravi').closest('tr')?.className).toContain('bg-amber-50');
   });
 
-  it('has a Select all box for the columns of the other table (under Edit): none, then all again', async () => {
+  it('has a Select all box for the columns of the other table: none, then all again', async () => {
     renderModal();
     await chooseOtherTable();
     fireEvent.click(screen.getByLabelText('Columns'));
-    fireEvent.click(await screen.findByLabelText('Choose rows and columns of Customers 2026'));
     const all = (await screen.findByLabelText('Select all columns')) as HTMLInputElement;
     expect(all.checked).toBe(true);
     fireEvent.click(all);

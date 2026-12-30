@@ -32,6 +32,9 @@ const OPTION = 'rounded-xl hover:bg-(--color-bg-brand-primary) hover:text-black 
 
 const NUMBER_TYPES = new Set(['number', 'decimal', 'currency', 'percent', 'year', 'rating', 'duration']);
 
+// The split and merge dialogs sit at 10040: the menus and pickers of a value must open above them
+const VALUE_MENU_Z_INDEX = 10100;
+
 const noop = () => undefined;
 
 // the name of a field in the picker: a link names its table, a lookup what it shows
@@ -127,6 +130,7 @@ export const ExportTableFilterEditor: React.FC<ExportTableFilterEditorProps> = (
             allowEdit={true}
             isBorder={true}
             commitOnSelect={true}
+            menuZIndex={VALUE_MENU_Z_INDEX}
           />
         </div>
       );
@@ -134,7 +138,7 @@ export const ExportTableFilterEditor: React.FC<ExportTableFilterEditorProps> = (
     if (field.uidt === 'select' && options.length > 0) {
       return (
         <div className="flex-1 min-w-0 w-full" role="none" onClick={stop} onKeyDown={stop}>
-          <SingleSelect value={cond.value} onChange={(val: string) => update(index, { value: val })} options={options} allowEdit={true} isBorder={true} />
+          <SingleSelect value={cond.value} onChange={(val: string) => update(index, { value: val })} options={options} allowEdit={true} isBorder={true} menuZIndex={VALUE_MENU_Z_INDEX} />
         </div>
       );
     }
@@ -146,6 +150,7 @@ export const ExportTableFilterEditor: React.FC<ExportTableFilterEditorProps> = (
             value={parseDateRangeValue(cond.value)}
             onChange={(next) => update(index, { value: normalizeDateRangeValue(next) })}
             isBorder={true}
+            menuZIndex={VALUE_MENU_Z_INDEX}
           />
         </div>
       );
@@ -159,6 +164,7 @@ export const ExportTableFilterEditor: React.FC<ExportTableFilterEditorProps> = (
             config={{ timeFormat: 'HH:mm', hourFormat: '24' }}
             allowEdit={true}
             isBorder={true}
+            menuZIndex={VALUE_MENU_Z_INDEX}
           />
         </div>
       );
@@ -171,6 +177,7 @@ export const ExportTableFilterEditor: React.FC<ExportTableFilterEditorProps> = (
             value={cond.value}
             onChange={(val) => update(index, { value: Array.isArray(val) ? val.join(',') : (val || '') })}
             isBorder={true}
+            menuZIndex={VALUE_MENU_Z_INDEX}
           />
         </div>
       );

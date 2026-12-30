@@ -37,14 +37,15 @@ const MergeSelect: React.FC<Readonly<{
   placeholder?: string;
   onChange: (value: string) => void;
   className?: string;
-}>> = ({ label, value, options, placeholder, onChange, className = '' }) => (
+  searchable?: boolean;
+}>> = ({ label, value, options, placeholder, onChange, className = '', searchable = options.length > 8 }) => (
   <div role="group" aria-label={label} className={`min-w-0 ${className}`}>
     <AdvancedDropdown
       options={options}
       value={value || undefined}
       placeholder={placeholder}
       onChange={(v) => onChange(String(v))}
-      searchable={options.length > 8}
+      searchable={searchable}
       sort={false}
       portal
       menuZIndex={10100}
@@ -112,11 +113,10 @@ export const Accordion: React.FC<Readonly<{
   </div>
 );
 
-const rowsAndColumnsLabel = (choice: TableChoice, info: MergeTableInfo, showRows: boolean, showColumns: boolean): string => {
+const rowsAndColumnsLabel = (choice: TableChoice, info: MergeTableInfo, showRows: boolean): string => {
   const rows = completeConditions(choice.conditions).length > 0 ? 'Filtered rows' : 'All rows';
   const cols = choice.columnIds ? `${includedColumns(info, choice).length} of ${info.columns.length} columns` : 'All columns';
-  if (!showColumns) return `Rows: ${rows}`;
-  return showRows ? `Rows: ${rows} · Columns: ${cols}` : `Columns: ${cols}`;
+  return showRows ? `${rows} · ${cols}` : cols;
 };
 
 const ColumnChecklist: React.FC<Readonly<{
@@ -150,17 +150,16 @@ const ColumnChecklist: React.FC<Readonly<{
   );
 };
 
-/** The rows filter and the fields of one table, shown when "Edit" is pressed */
+/** The rows filter and the fields of one table, shown inside its accordion */
 const TableOptions: React.FC<Readonly<{
   info: MergeTableInfo;
   choice: TableChoice;
   showRows: boolean;
-  showColumns: boolean;
   onChange: (c: TableChoice) => void;
-}>> = ({ info, choice, showRows, showColumns, onChange }) => {
+}>> = ({ info, choice, showRows, onChange }) => {
   const fields = filterFieldsOf(info);
   return (
-    <div className="mt-2 flex flex-col gap-3 rounded-xl border bg-card p-3">
+    <div className="flex flex-col gap-3">
       {showRows && (
         <div>
           <p className="mb-1.5 text-xs font-semibold text-foreground">Which rows</p>
@@ -171,104 +170,104 @@ const TableOptions: React.FC<Readonly<{
           )}
         </div>
       )}
-      {showColumns && (
-        <div>
-          <p className="mb-1.5 text-xs font-semibold text-foreground">Which columns</p>
-          <div className="max-h-40 overflow-y-auto rounded-lg border px-2">
-            <ColumnChecklist columns={info.columns} picked={choice.columnIds} onChange={(columnIds) => onChange({ ...choice, columnIds })} />
-          </div>
+      <div>
+        <p className="mb-1.5 text-xs font-semibold text-foreground">Which columns</p>
+        <div className="max-h-40 overflow-y-auto rounded-lg border px-2">
+          <ColumnChecklist columns={info.columns} picked={choice.columnIds} onChange={(columnIds) => onChange({ ...choice, columnIds })} />
         </div>
-      )}
+      </div>
     </div>
   );
 };
 
-const TableLine: React.FC<Readonly<{
-  info: MergeTableInfo;
-  note?: string;
-  choice: TableChoice;
-  showRows: boolean;
-  showColumns: boolean;
-  editable: boolean;
+/** One of the two tables of the merge: the header names it and sums up what is merged, the body holds its choices */
+const TableAccordion: React.FC<Readonly<{
+  heading: string;
+  tableTitle: string;
+  summary?: string;
   open: boolean;
   onToggle: () => void;
-  onChange: (c: TableChoice) => void;
-}>> = ({ info, note, choice, showRows, showColumns, editable, open, onToggle, onChange }) => (
-  <div className="py-1.5">
-    <div className="flex items-center gap-2 text-xs text-secondary">
-      <span className="min-w-0 truncate text-sm font-semibold text-foreground" title={info.title}>{info.title}</span>
-      {note && <span className="shrink-0 whitespace-nowrap rounded-full bg-emerald-50 px-2 py-0.5 text-[10.5px] font-bold leading-none text-emerald-700">{note}</span>}
-      {editable && (
-        <button type="button" onClick={onToggle} aria-expanded={open} aria-label={`Choose rows and columns of ${info.title}`} className="ml-auto shrink-0 font-semibold text-emerald-700 underline">
-          {open ? 'Done' : 'Edit'}
-        </button>
-      )}
-    </div>
-    {editable && <p className="mt-0.5 text-xs text-secondary">{rowsAndColumnsLabel(choice, info, showRows, showColumns)}</p>}
-    {editable && open && <TableOptions info={info} choice={choice} showRows={showRows} showColumns={showColumns} onChange={onChange} />}
+  children: React.ReactNode;
+}>> = ({ heading, tableTitle, summary, open, onToggle, children }) => (
+  <div className="rounded-xl border bg-card">
+    <button
+      type="button" onClick={onToggle} aria-expanded={open}
+      className={`flex w-full items-center gap-3 bg-muted/30 px-3 py-2.5 text-left ${open ? 'rounded-t-xl border-b' : 'rounded-xl'}`}
+    >
+      {open ? <ChevronDown className="h-4 w-4 shrink-0" aria-hidden="true" /> : <ChevronRight className="h-4 w-4 shrink-0" aria-hidden="true" />}
+      <span className="min-w-0 flex-1">
+        <span className="block text-sm font-semibold text-foreground">{heading}</span>
+        <span className="block truncate text-xs text-secondary" title={tableTitle}>{tableTitle}</span>
+      </span>
+      {summary && <span className="shrink-0 text-xs text-secondary">{summary}</span>}
+    </button>
+    {open && <div className="flex flex-col gap-3 p-3">{children}</div>}
   </div>
 );
+
+/** Which of the two table accordions is open: one at a time */
+export type OpenTable = 'current' | 'with' | null;
 
 export interface TablesToMergeProps {
   thisInfo: MergeTableInfo;
   others: Array<{ id: string; title: string }>;
-  /** The slots of "Merge with": a table id, or '' for a slot that is not filled yet */
-  withIds: string[];
+  /** The table to merge with, or '' when none is chosen yet */
+  withId: string;
   infos: Record<string, MergeTableInfo>;
   choices: Record<string, TableChoice>;
   kind: MergeKind;
   target: string;
-  editing: string | null;
-  onEditing: (id: string | null) => void;
-  onChoose: (slot: number, id: string) => void;
-  onRemove: (slot: number) => void;
+  openTable: OpenTable;
+  onOpenTable: (t: OpenTable) => void;
+  onChoose: (id: string) => void;
+  onClear: () => void;
   onChoice: (id: string, choice: TableChoice) => void;
 }
 
 const emptyChoice: TableChoice = { conditions: [], columnIds: null };
 
 export const TablesToMerge: React.FC<Readonly<TablesToMergeProps>> = ({
-  thisInfo, others, withIds, infos, choices, kind, target, editing, onEditing, onChoose, onRemove, onChoice,
+  thisInfo, others, withId, infos, choices, kind, target, openTable, onOpenTable, onChoose, onClear, onChoice,
 }) => {
-  // Every table picks its columns under "Edit"; only a rows merge also has a row filter (a columns merge pairs the rows by the match)
+  // Every table picks its columns; only a rows merge also has a row filter (a columns merge pairs the rows by the match)
   const showRows = kind === 'rows';
-  const canEdit = (id: string) => !keepsRows(id);
-  const keepsRows = (id: string) => target !== INTO_NEW && target === id;
-  const noteOf = (id: string) => (keepsRows(id) ? 'target – keeps its rows' : id === thisInfo.id ? 'this table' : undefined);
+  // The table that is merged into keeps everything it has, so there is nothing to choose for it
+  const keepsAll = (id: string) => target !== INTO_NEW && target === id;
+  const summaryOf = (info: MergeTableInfo) => (keepsAll(info.id) ? 'Keeps its data' : rowsAndColumnsLabel(choices[info.id] ?? emptyChoice, info, showRows));
+  const optionsOf = (info: MergeTableInfo) =>
+    keepsAll(info.id) ? (
+      <p className="text-xs text-secondary">The data is merged into this table, so it keeps all its rows and columns.</p>
+    ) : (
+      <TableOptions key={info.id} info={info} choice={choices[info.id] ?? emptyChoice} showRows={showRows} onChange={(c) => onChoice(info.id, c)} />
+    );
+  const toggle = (t: OpenTable) => onOpenTable(openTable === t ? null : t);
+  const withInfo = withId ? infos[withId] : undefined;
   return (
-    <section>
-      <Heading>Tables to merge</Heading>
-      <div className="rounded-xl border bg-card p-3">
-        <TableLine
-          info={thisInfo} note={noteOf(thisInfo.id)} choice={choices[thisInfo.id] ?? emptyChoice} showRows={showRows} showColumns
-          editable={canEdit(thisInfo.id)} open={editing === thisInfo.id} onToggle={() => onEditing(editing === thisInfo.id ? null : thisInfo.id)}
-          onChange={(c) => onChoice(thisInfo.id, c)}
-        />
-        <p className="mt-2 text-xs text-secondary">Merge with <span className="text-[11px]">(choose from the tables of this base)</span></p>
-        {withIds.map((id, slot) => {
-          const choices_ = others.filter((o) => o.id === id || !withIds.includes(o.id));
-          const info = infos[id];
-          return (
-            <div key={`slot-${slot}-${id}`} className="mt-1.5">
-              <div className="flex items-center gap-2">
-                <MergeSelect
-                  label={`Merge with ${slot + 1}`} value={id} placeholder="Choose a table…" className="flex-1"
-                  options={choices_.map((o) => ({ value: o.id, label: o.title }))} onChange={(v) => onChoose(slot, v)}
-                />
-                <button type="button" aria-label={`Remove table ${slot + 1}`} onClick={() => onRemove(slot)} className="rounded-lg p-1 text-secondary hover:bg-gray-100 hover:text-primary">
-                  <X className="h-4 w-4" />
-                </button>
-              </div>
-              {info && (
-                <TableLine
-                  info={info} note={noteOf(id)} choice={choices[id] ?? emptyChoice} showRows={showRows} showColumns
-                  editable={canEdit(id)} open={editing === id} onToggle={() => onEditing(editing === id ? null : id)} onChange={(c) => onChoice(id, c)}
-                />
-              )}
-            </div>
-          );
-        })}
-      </div>
+    <section className="flex flex-col gap-3">
+      <TableAccordion heading="Current table" tableTitle={thisInfo.title} summary={summaryOf(thisInfo)} open={openTable === 'current'} onToggle={() => toggle('current')}>
+        {optionsOf(thisInfo)}
+      </TableAccordion>
+      <TableAccordion
+        heading="Merge with" tableTitle={withInfo?.title ?? 'No table chosen'} summary={withInfo && summaryOf(withInfo)}
+        open={openTable === 'with'} onToggle={() => toggle('with')}
+      >
+        <div>
+          <p className="mb-1.5 text-xs font-semibold text-foreground">Table</p>
+          <div className="flex items-center gap-2">
+            <MergeSelect
+              label="Table to merge with" value={withId} placeholder="Choose a table…" className="flex-1" searchable
+              options={others.map((o) => ({ value: o.id, label: o.title }))} onChange={onChoose}
+            />
+            {withId && (
+              <button type="button" aria-label="Clear the table to merge with" onClick={onClear} className="rounded-lg p-1 text-secondary hover:bg-gray-100 hover:text-primary">
+                <X className="h-4 w-4" />
+              </button>
+            )}
+          </div>
+          {!withId && <p className="mt-1.5 text-xs text-secondary">Choose a table to see its rows and columns.</p>}
+        </div>
+        {withInfo && optionsOf(withInfo)}
+      </TableAccordion>
     </section>
   );
 };
