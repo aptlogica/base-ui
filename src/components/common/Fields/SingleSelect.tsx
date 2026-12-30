@@ -25,6 +25,8 @@ interface SingleSelectProps {
   allowEdit?: boolean; // true = single click opens dropdown, false = double click for manual edit
   readOnly?: boolean; // true = completely prevent editing
   helperText?: string;
+  // Stacking order of the menu; raise it when the field is inside a dialog that sits above the default (9999)
+  menuZIndex?: number;
   config?: {
     defaultValue?: string;
     options?: Array<string | SelectOption>;
@@ -47,6 +49,7 @@ export const SingleSelect: React.FC<SingleSelectProps> = ({
   allowEdit = true,
   readOnly = false,
   helperText,
+  menuZIndex,
   config = {}
 }) => {
   const { options: configOptions = options, allowCustom: configAllowCustom = allowCustom } = config;
@@ -164,7 +167,8 @@ export const SingleSelect: React.FC<SingleSelectProps> = ({
               ...(calculatedPosition.top !== undefined && { top: `${calculatedPosition.top}px` }),
               ...(calculatedPosition.bottom !== undefined && { bottom: `${calculatedPosition.bottom}px` }),
               left: `${calculatedPosition.left}px`,
-              width: `${calculatedPosition.width}px`
+              width: `${calculatedPosition.width}px`,
+              ...(menuZIndex !== undefined && { zIndex: menuZIndex })
             }}
           >
             {normalizedOptions.length === 0 ? (

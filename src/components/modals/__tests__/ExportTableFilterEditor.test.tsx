@@ -44,6 +44,36 @@ const fields: ExportFieldInfo[] = [
 ];
 
 describe('ExportTableFilterEditor (looks and works like the filter of a table view)', () => {
+  it.each([
+    ['select', 'Paid'],
+    ['multiSelect', '["Paid"]'],
+  ])('opens the options of a %s above the split and merge dialogs, and picks one', (uidt, value) => {
+    const onChange = vi.fn();
+    const field = { id: 'f-kind', title: 'Kind', uidt, options: ['Open', 'Paid'] };
+    render(<ExportTableFilterEditor fields={[field]} conditions={[{ column: 'f-kind', operator: 'is equal', value: '' }]} onChange={onChange} />);
+    fireEvent.click(screen.getByText(/^Select options?\.\.\.$/));
+    const option = screen.getByText('Paid');
+    // the dialogs are at 10040 and 10041
+    expect(Number((option.closest('.fixed') as HTMLElement).style.zIndex)).toBeGreaterThan(10041);
+    fireEvent.click(option);
+    expect(onChange).toHaveBeenCalledWith([expect.objectContaining({ column: 'f-kind', value })]);
+  });
+
+  it('opens the calendar of a date and the list of a time above the split and merge dialogs', () => {
+    const pickers: ExportFieldInfo[] = [{ id: 'f-due', title: 'Due', uidt: 'date' }, { id: 'f-at', title: 'At', uidt: 'time' }];
+    const onChange = vi.fn();
+    const layerOf = (el: HTMLElement) => Number((el.closest('.fixed') as HTMLElement).style.zIndex);
+    const { unmount } = render(<ExportTableFilterEditor fields={pickers} conditions={[{ column: 'f-due', operator: 'range', value: '' }]} onChange={onChange} />);
+    fireEvent.click(screen.getByText('Select dates'));
+    expect(layerOf(screen.getByText('Select date'))).toBeGreaterThan(10041);
+    unmount();
+    render(<ExportTableFilterEditor fields={pickers} conditions={[{ column: 'f-at', operator: 'before', value: '08:00' }]} onChange={onChange} />);
+    fireEvent.click(screen.getByText('08:00'));
+    expect(layerOf(screen.getByText('09:00'))).toBeGreaterThan(10041);
+    fireEvent.click(screen.getByText('09:00'));
+    expect(onChange).toHaveBeenLastCalledWith([expect.objectContaining({ column: 'f-at', value: '09:00' })]);
+  });
+
   it('adds a first condition with the first field and its default operator', () => {
     const onChange = vi.fn();
     render(<ExportTableFilterEditor fields={fields} conditions={[]} onChange={onChange} />);

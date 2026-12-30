@@ -17,13 +17,13 @@ describe('gridActionCatalog', () => {
       'find_replace',
       'fuzzy_deduplication',
       'merge_column',
+      'merge_tables',
       'remove_duplicates',
       'remove_extra_spaces',
       'remove_formatting',
       'remove_special_characters',
       'split_column',
-      'split_column',
-      'extract_substring',
+      'split_table',
     ];
 
     // Deduplicate expected and sort to compare reliably
@@ -43,6 +43,8 @@ describe('gridActionCatalog', () => {
     'split_column',
     'merge_column',
     'extract_substring',
+    'split_table',
+    'merge_tables',
   ] as const)('action definition for %s has required fields', actionId => {
     const def = GRID_ACTIONS[actionId];
 

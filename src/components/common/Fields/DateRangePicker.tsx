@@ -20,6 +20,8 @@ interface DateRangePickerProps {
   placeholder?: string;
   isBorder?: boolean;
   disabled?: boolean;
+  // Stacking order of the menu; raise it when the field is inside a dialog that sits above the default (9999)
+  menuZIndex?: number;
 }
 
 const WEEKDAY_LABELS = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'];
@@ -49,6 +51,7 @@ export const DateRangePicker: React.FC<DateRangePickerProps> = ({
   placeholder = 'Select dates',
   isBorder = false,
   disabled = false,
+  menuZIndex,
 }) => {
   const [isOpen, setIsOpen] = useState(false);
   const [draftFrom, setDraftFrom] = useState(value.from || '');
@@ -70,8 +73,11 @@ export const DateRangePicker: React.FC<DateRangePickerProps> = ({
 
   // The panel is wide and lined up by its right edge with the field, so near the left of the page it could run over the
   // sidebar: it stops at the left edge of the page content (the <main> area). The field is often drawn in a portal (the
-  // filter menu), outside <main>, so the area is looked up in the page, not above the field.
+  // filter menu), outside <main>, so the area is looked up in the page, not above the field. In a dialog (split, merge)
+  // it stops at the left edge of the dialog.
   const leftLimit = (): number => {
+    const dialog = triggerRef.current?.closest('dialog');
+    if (dialog) return dialog.getBoundingClientRect().left + 8;
     const main = document.querySelector('main');
     return main ? main.getBoundingClientRect().left + 8 : 0;
   };
@@ -214,7 +220,10 @@ export const DateRangePicker: React.FC<DateRangePickerProps> = ({
           ref={panelRef}
           className="fixed z-[9999] bg-background border border-gray-200 rounded-xl shadow-lg flex"
           // hidden until the hook has measured the panel itself, so it never shows at a guessed place and jumps
-          style={position ? { top: position.top, left: Math.max(position.left, leftLimit()) } : { top: 0, left: 0, visibility: 'hidden' }}
+          style={{
+            ...(position ? { top: position.top, left: Math.max(position.left, leftLimit()) } : { top: 0, left: 0, visibility: 'hidden' as const }),
+            ...(menuZIndex !== undefined && { zIndex: menuZIndex }),
+          }}
           onClick={(e) => e.stopPropagation()}
           onMouseDown={(e) => e.stopPropagation()}
         >

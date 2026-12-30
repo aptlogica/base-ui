@@ -4,9 +4,11 @@
 // Support: support@aptlogica.com | support@aptlogica.com
 import React from 'react';
 import {
+  Combine,
   Eraser,
   Merge,
   Split,
+  Table2,
   TextSearch,
   Sparkles,
   CaseSensitive,
@@ -24,7 +26,9 @@ export type GridActionId =
   | 'find_replace'
   | 'split_column'
   | 'merge_column'
-  | 'extract_substring';
+  | 'extract_substring'
+  | 'split_table'
+  | 'merge_tables';
 
 export interface GridActionDefinition {
   id: GridActionId;
@@ -137,6 +141,20 @@ export const GRID_ACTIONS: Record<GridActionId, GridActionDefinition> = {
     description: 'Extract part of a value using a delimiter, position, or pattern.',
     icon: ExtractSubstringIcon,
   },
+  split_table: {
+    id: 'split_table',
+    group: 'transform',
+    label: 'Split Table',
+    description: 'Split rows or columns off this table into a new table.',
+    icon: Table2,
+  },
+  merge_tables: {
+    id: 'merge_tables',
+    group: 'transform',
+    label: 'Merge Tables',
+    description: 'Combine this table with other tables into one.',
+    icon: Combine,
+  },
 };
 
 export const GRID_ACTION_GROUPS: Record<GridActionGroup, GridActionDefinition[]> = {
@@ -153,6 +171,8 @@ export const GRID_ACTION_GROUPS: Record<GridActionGroup, GridActionDefinition[]>
     GRID_ACTIONS.split_column,
     GRID_ACTIONS.merge_column,
     GRID_ACTIONS.extract_substring,
+    GRID_ACTIONS.split_table,
+    GRID_ACTIONS.merge_tables,
   ],
 };
 
