@@ -44,7 +44,7 @@ describe('merge tables helpers', () => {
     const params = buildMergeParams(input({ choices: { b: { columnIds: ['b1'], conditions: [{ column: 'b1', operator: 'is equal', value: ' x ' }] } } }));
     expect(params).toEqual({
       kind: 'rows', delete_data: false,
-      tables: [{ table_id: 'a' }, { table_id: 'b', filter: { conditions: [{ column: 'b1', operator: 'is equal', value: 'x' }] }, column_ids: ['b1'], column_map: { b1: 'a1', b2: 'new' } }],
+      tables: [{ table_id: 'a' }, { table_id: 'b', filter: { conditions: [{ column: 'b1', operator: 'is equal', value: ' x ' }] }, column_ids: ['b1'], column_map: { b1: 'a1', b2: 'new' } }],
     });
   });
 

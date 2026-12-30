@@ -111,7 +111,8 @@ interface SplitParamsInput {
 export const toFilterCondition = (c: SplitCondition, i: number) => ({
   column: c.column,
   operator: c.operator,
-  value: operatorRequiresValue(c.operator) ? c.value.trim() : '',
+  // sent as typed, like the export filter: a text is compared with its spaces
+  value: operatorRequiresValue(c.operator) ? c.value : '',
   ...(i > 0 ? { logic: c.logic ?? 'AND' } : {}),
 });
 
@@ -339,7 +340,7 @@ const ColumnsSection: React.FC<Readonly<{
             const id = String(c.id);
             const isDisplay = removeFromSource && id === displayColumnId;
             return (
-              <label key={id} className={`flex items-center gap-3 rounded-lg px-2 py-2 ${isDisplay ? 'cursor-not-allowed text-gray-400' : 'cursor-pointer hover:bg-muted/50'}`}>
+              <label key={id} className={`flex items-center gap-3 rounded-lg px-2 py-2 ${isDisplay ? 'cursor-not-allowed text-gray-400' : 'cursor-pointer text-foreground hover:bg-muted/50 dark:hover:bg-(--color-hover-bg)'}`}>
                 <input type="checkbox" disabled={isDisplay} checked={columnIds.includes(id)} onChange={() => onToggle(id)} className="checkbox-primary-brand" />
                 <span className="min-w-0 flex-1 truncate text-sm" title={c.title}>
                   {c.title}

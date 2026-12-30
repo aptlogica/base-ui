@@ -3,7 +3,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ToastProvider } from '../../../../../components/common/Toast';
-import { SplitTableModal } from '../SplitTableModal';
+import { SplitTableModal, toFilterCondition } from '../SplitTableModal';
 
 const mockPreview = vi.fn();
 // The previews that only ask about the name of the new table
@@ -85,6 +85,11 @@ describe('SplitTableModal', () => {
     const menu = within(screen.getByTestId('export-filter-field-options-blank'));
     for (const title of ['Due', 'At', 'Mobile', 'Owner']) expect(menu.getByText(title)).toBeTruthy();
     expect(menu.queryByText('Orders')).toBeNull();
+  });
+
+  it('sends a filter value with the spaces it was typed with', () => {
+    expect(toFilterCondition({ column: 'c0', operator: 'is equal', value: ' abc ' }, 0)).toEqual({ column: 'c0', operator: 'is equal', value: ' abc ' });
+    expect(toFilterCondition({ column: 'c0', operator: 'is empty', value: ' abc ' }, 0).value).toBe('');
   });
 
   it('uses the table view filter and previews the new table', async () => {

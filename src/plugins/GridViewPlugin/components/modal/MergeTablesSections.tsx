@@ -104,7 +104,7 @@ export const Accordion: React.FC<Readonly<{
   children: React.ReactNode;
 }>> = ({ title, summary, open, onToggle, children }) => (
   <div className="my-1.5 overflow-hidden rounded-xl border">
-    <button type="button" onClick={onToggle} aria-expanded={open} className="flex w-full items-center gap-2 bg-muted/30 px-3 py-2 text-left text-sm font-semibold text-foreground">
+    <button type="button" onClick={onToggle} aria-expanded={open} className="flex w-full items-center gap-2 bg-muted/30 dark:bg-(--color-hover-bg) px-3 py-2 text-left text-sm font-semibold text-foreground">
       {open ? <ChevronDown className="h-4 w-4" aria-hidden="true" /> : <ChevronRight className="h-4 w-4" aria-hidden="true" />}
       {title}
       <span className="text-xs font-normal text-secondary">{summary}</span>
@@ -138,12 +138,12 @@ const ColumnChecklist: React.FC<Readonly<{
           type="checkbox" checked={all} aria-label="Select all columns" onChange={() => onChange(all ? [] : null)}
           ref={(el) => { if (el) el.indeterminate = some; }} className="checkbox-primary-brand"
         />
-        <span className="text-sm font-medium">Select all</span>
+        <span className="text-sm font-medium text-foreground">Select all</span>
       </label>
       {columns.map((c) => (
         <label key={c.id} className="flex cursor-pointer items-center gap-3 py-1.5">
           <input type="checkbox" checked={current.includes(c.id)} onChange={() => toggle(c.id)} className="checkbox-primary-brand" />
-          <span className="min-w-0 flex-1 truncate text-sm" title={c.title}>{c.title}</span>
+          <span className="min-w-0 flex-1 truncate text-sm text-foreground" title={c.title}>{c.title}</span>
         </label>
       ))}
     </div>
@@ -192,7 +192,7 @@ const TableAccordion: React.FC<Readonly<{
   <div className="rounded-xl border bg-card">
     <button
       type="button" onClick={onToggle} aria-expanded={open}
-      className={`flex w-full items-center gap-3 bg-muted/30 px-3 py-2.5 text-left ${open ? 'rounded-t-xl border-b' : 'rounded-xl'}`}
+      className={`flex w-full items-center gap-3 bg-muted/30 dark:bg-(--color-hover-bg) px-3 py-2.5 text-left text-foreground ${open ? 'rounded-t-xl border-b' : 'rounded-xl'}`}
     >
       {open ? <ChevronDown className="h-4 w-4 shrink-0" aria-hidden="true" /> : <ChevronRight className="h-4 w-4 shrink-0" aria-hidden="true" />}
       <span className="min-w-0 flex-1">
@@ -329,7 +329,7 @@ export const ColumnMappingSection: React.FC<Readonly<{
             <tbody>
               {cols.map((c) => (
                 <tr key={c.id} className="border-b last:border-0">
-                  <td className="py-1.5 pr-2">{c.title}</td>
+                  <td className="py-1.5 pr-2 text-foreground">{c.title}</td>
                   <td className="px-1 text-secondary">→</td>
                   <td className="py-1.5">
                     <BaseOptions
@@ -407,8 +407,8 @@ export const AfterMergeSection: React.FC<Readonly<{ deleteData: boolean; onChang
 const SOURCE_KEY = '__from_table';
 
 const TINTS = [
-  { cell: 'bg-emerald-50', head: '!bg-emerald-100', chip: 'bg-emerald-100 text-emerald-800' },
-  { cell: 'bg-amber-50', head: '!bg-amber-100', chip: 'bg-amber-100 text-amber-800' },
+  { cell: 'bg-emerald-50 dark:bg-emerald-950/50', head: '!bg-emerald-100', chip: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/60 dark:text-emerald-200' },
+  { cell: 'bg-amber-50 dark:bg-amber-950/50', head: '!bg-amber-100', chip: 'bg-amber-100 text-amber-800 dark:bg-amber-900/60 dark:text-amber-200' },
 ];
 
 export const MergePreviewPane: React.FC<Readonly<{ preview: MergePreview | null; thisTitle?: string; byColumn?: boolean }>> = ({ preview, thisTitle, byColumn = false }) => {

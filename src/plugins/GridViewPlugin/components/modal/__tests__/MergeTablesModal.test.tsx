@@ -4,7 +4,7 @@ import { act, render, screen, fireEvent, waitFor, within } from '@testing-librar
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ToastProvider } from '../../../../../components/common/Toast';
 import { MergeTablesModal } from '../MergeTablesModal';
-import { filterFieldsOf } from '../mergeTablesHelpers';
+import { buildMergeParams, filterFieldsOf, INTO_NEW } from '../mergeTablesHelpers';
 
 const mockPreview = vi.fn();
 // The previews that only ask about the name of the new table
@@ -130,6 +130,15 @@ describe('MergeTablesModal', () => {
   it('offers date, time, phone number and user fields in the row filter', () => {
     const columns = ['date', 'time', 'phoneNumber', 'user', 'datetime'].map((uidt) => ({ id: uidt, title: uidt, uidt, options: [] }));
     expect(filterFieldsOf({ id: 't', title: 'T', columns }).map((f) => f.uidt)).toEqual(['date', 'time', 'phoneNumber', 'user']);
+  });
+
+  it('sends a filter value with the spaces it was typed with', () => {
+    const table = { id: 't', title: 'T', columns: [{ id: 'c0', title: 'Name', uidt: 'text', options: [] }] };
+    const params = buildMergeParams({
+      kind: 'rows', tables: [table], thisId: 't', target: INTO_NEW, maps: {}, match: { mode: 'position' }, unmatched: 'keep', deleteData: false,
+      choices: { t: { columnIds: null, conditions: [{ column: 'c0', operator: 'is equal', value: 'abc ' }] } },
+    });
+    expect(params.tables[0].filter?.conditions[0].value).toBe('abc ');
   });
 
   it('has nothing to choose for the table that is merged into', async () => {
