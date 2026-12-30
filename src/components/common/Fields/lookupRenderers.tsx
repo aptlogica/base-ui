@@ -9,7 +9,8 @@ import { DateTime } from 'luxon';
 /**
  * Base pill styling - consistent gray pills for all lookup values
  */
-const BASE_PILL_CLASSES = 'inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-sm bg-background text-gray-700 border border-gray-200 whitespace-nowrap';
+const PILL_SHAPE_CLASSES = 'inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-sm border whitespace-nowrap';
+const BASE_PILL_CLASSES = `${PILL_SHAPE_CLASSES} bg-background text-gray-700 border-gray-200`;
 
 /**
  * Helper to strip HTML tags from text
@@ -406,10 +407,23 @@ const getSelectColorClasses = (color: string): string => {
   return colorMap[color.toLowerCase()] || '';
 };
 
+export interface MultiSelectRenderOptions {
+  /** Show every option (wrapping onto new lines) instead of collapsing into +N */
+  showAll?: boolean;
+  /** Makes the +N badge clickable */
+  onShowMore?: (event: React.MouseEvent<HTMLButtonElement>) => void;
+}
+
 /**
- * Render multiselect field - show first few options with +N badge
+ * Render multiselect field - show first few options with +N badge, or all of them with showAll
  */
-export const renderMultiSelectPill = ({ value, sourceColumn, index }: RenderPillProps): React.ReactNode => {
+export const renderMultiSelectPill = ({
+  value,
+  sourceColumn,
+  index,
+  showAll = false,
+  onShowMore
+}: RenderPillProps & MultiSelectRenderOptions): React.ReactNode => {
   if (!value) return null;
   
   // Handle nested arrays for multiselect lookup
@@ -431,6 +445,10 @@ export const renderMultiSelectPill = ({ value, sourceColumn, index }: RenderPill
         .filter(v => v !== null && v !== undefined)
         .map(String);
     }
+  } else {
+    // A single-row link returns a flat option list, so each item arrives as one plain value
+    const option = String(value).trim();
+    if (option) options = [option];
   }
   
   if (options.length === 0) return null;
@@ -444,21 +462,26 @@ export const renderMultiSelectPill = ({ value, sourceColumn, index }: RenderPill
   };
   
   // Show first option or first few with +N
-  const maxVisible = 2;
+  const maxVisible = showAll ? options.length : 2;
   const visibleOptions = options.slice(0, maxVisible);
   const remainingCount = options.length - maxVisible;
   
+  // Expanded records with several options each get their own row
+  const wrapperClasses = showAll && Array.isArray(value)
+    ? 'flex flex-wrap items-center gap-1 w-full'
+    : 'inline-flex items-center gap-1';
+  
   return (
-    <span key={index} className="inline-flex items-center gap-1">
-      {visibleOptions.map((option) => {
+    <span key={index} className={wrapperClasses}>
+      {visibleOptions.map((option, optionIndex) => {
         const color = getOptionColor(option);
         const colorClasses = getSelectColorClasses(color);
         const hasHexColor = color?.startsWith('#');
         
         return (
           <span
-            key={option}
-            className={colorClasses || BASE_PILL_CLASSES}
+            key={`${option}-${optionIndex}`}
+            className={colorClasses ? `${PILL_SHAPE_CLASSES} ${colorClasses}` : BASE_PILL_CLASSES}
             style={hasHexColor ? { backgroundColor: `${color}20`, color: color, borderColor: `${color}40` } : undefined}
             title={option}
           >
@@ -466,11 +489,20 @@ export const renderMultiSelectPill = ({ value, sourceColumn, index }: RenderPill
           </span>
         );
       })}
-      {remainingCount > 0 && (
+      {remainingCount > 0 && (onShowMore ? (
+        <button
+          type="button"
+          onClick={onShowMore}
+          aria-label={`Show ${remainingCount} more options`}
+          className={`${BASE_PILL_CLASSES} cursor-pointer hover:bg-gray-200 transition-colors`}
+        >
+          +{remainingCount}
+        </button>
+      ) : (
         <span className={BASE_PILL_CLASSES}>
           +{remainingCount}
         </span>
-      )}
+      ))}
     </span>
   );
 };
@@ -492,7 +524,7 @@ export const renderSingleSelectPill = ({ value, sourceColumn, index }: RenderPil
   return (
     <span 
       key={index} 
-      className={colorClasses || BASE_PILL_CLASSES}
+      className={colorClasses ? `${PILL_SHAPE_CLASSES} ${colorClasses}` : BASE_PILL_CLASSES}
       style={hasHexColor ? { backgroundColor: `${color}20`, color: color, borderColor: `${color}40` } : undefined}
       title={option}
     >

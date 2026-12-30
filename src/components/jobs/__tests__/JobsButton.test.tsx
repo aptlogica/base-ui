@@ -1,8 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, within, act } from '@testing-library/react';
 
-const { listMock, toast, downloadExport, downloadLog, nav, location } = vi.hoisted(() => ({
+const { listMock, deleteMock, toast, downloadExport, downloadLog, nav, location } = vi.hoisted(() => ({
   listMock: vi.fn(),
+  deleteMock: vi.fn(),
   location: { pathname: '/workspace/ws1' },
   toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() },
   downloadExport: vi.fn(),
@@ -10,7 +11,7 @@ const { listMock, toast, downloadExport, downloadLog, nav, location } = vi.hoist
   nav: { selectedWorkspaceId: 'ws1' as string | null },
 }));
 
-vi.mock('../../../service/baseJobsService', async (orig) => ({ ...(await orig<typeof import('../../../service/baseJobsService')>()), listWorkspaceJobs: listMock }));
+vi.mock('../../../service/baseJobsService', async (orig) => ({ ...(await orig<typeof import('../../../service/baseJobsService')>()), listWorkspaceJobs: listMock, deleteJob: deleteMock }));
 vi.mock('../../../service/baseExportService', () => ({ downloadExportJob: downloadExport, downloadImportLog: downloadLog }));
 vi.mock('react-router-dom', () => ({ useLocation: () => location }));
 const { invalidate } = vi.hoisted(() => ({ invalidate: vi.fn() }));
@@ -38,6 +39,8 @@ describe('JobsButton', () => {
     nav.selectedWorkspaceId = 'ws1';
     location.pathname = '/workspace/ws1';
     listMock.mockResolvedValue([]);
+    deleteMock.mockReset();
+    deleteMock.mockResolvedValue(undefined);
   });
 
   it('shows nothing without a workspace', () => {
@@ -141,6 +144,61 @@ describe('JobsButton', () => {
     expect(downloadLog).toHaveBeenCalledWith('c');
 
     expect(within(dialog).queryByText('Open base')).toBeNull();
+  });
+
+  it('Clear all deletes every finished job, keeps the running one, and reads the list again', async () => {
+    listMock.mockResolvedValue([running, exported, imported]);
+    render(<JobsButton />);
+    fireEvent.click(screen.getByRole('button', { name: /^Jobs/ }));
+    const dialog = await screen.findByRole('dialog', { name: 'Jobs' });
+    const calls = listMock.mock.calls.length;
+    fireEvent.click(await within(dialog).findByRole('button', { name: 'Clear all' }));
+    // the question is answered with its red Clear all
+    await act(async () => { fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Clear all' })); });
+    expect(deleteMock.mock.calls.map(([job]) => job.id).sort()).toEqual(['b', 'c']);
+    await waitFor(() => expect(listMock.mock.calls.length).toBeGreaterThan(calls));
+    expect(toast.error).not.toHaveBeenCalled();
+  });
+
+  it('Clear all says how many jobs could not be removed', async () => {
+    listMock.mockResolvedValue([exported, imported]);
+    deleteMock.mockImplementation(async (job: { id: string }) => { if (job.id === 'b') throw new Error('nope'); });
+    render(<JobsButton />);
+    fireEvent.click(screen.getByRole('button', { name: 'Jobs' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Jobs' });
+    fireEvent.click(await within(dialog).findByRole('button', { name: 'Clear all' }));
+    // the question is answered with its red Clear all
+    await act(async () => { fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Clear all' })); });
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('1 job could not be removed'));
+  });
+
+  it('Escape on the Clear all question closes the question only, not the panel', async () => {
+    listMock.mockResolvedValue([exported]);
+    render(<JobsButton />);
+    fireEvent.click(screen.getByRole('button', { name: 'Jobs' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Jobs' });
+    fireEvent.click(await within(dialog).findByRole('button', { name: 'Clear all' }));
+    fireEvent.keyDown(screen.getByRole('alertdialog'), { key: 'Escape' });
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(screen.getByRole('dialog', { name: 'Jobs' })).toBeTruthy();
+    expect(deleteMock).not.toHaveBeenCalled();
+  });
+
+  it('the Clear all question dims the whole page; a click on the page closes the question and keeps the panel open', async () => {
+    listMock.mockResolvedValue([exported]);
+    render(<JobsButton />);
+    fireEvent.click(screen.getByRole('button', { name: 'Jobs' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Jobs' });
+    fireEvent.click(await within(dialog).findByRole('button', { name: 'Clear all' }));
+    const question = screen.getByRole('alertdialog');
+    // drawn over the page, not inside the panel
+    expect(dialog.contains(question)).toBe(false);
+    const backdrop = screen.getByRole('button', { name: 'Close' });
+    fireEvent.mouseDown(backdrop);
+    fireEvent.click(backdrop);
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(screen.getByRole('dialog', { name: 'Jobs' })).toBeTruthy();
+    expect(deleteMock).not.toHaveBeenCalled();
   });
 
   it('a download that fails is a toast, not a crash', async () => {

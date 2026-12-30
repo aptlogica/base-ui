@@ -49,6 +49,8 @@ export function useTableViewConfig({
     sorts: [],
     columnWidths: {},
   });
+  const columnsRef = useRef(columns);
+  columnsRef.current = columns;
   // Always holds the latest config so handlers can persist it synchronously
   const viewConfigStateRef = useRef(viewConfigState);
   viewConfigStateRef.current = viewConfigState;
@@ -79,8 +81,17 @@ export function useTableViewConfig({
   // Reset transient filter state on view switch to avoid bleed across views
   useEffect(() => {
     const configObj = getConfigObj(baseMeta);
+    // Drop filters left behind by a deleted field (their column no longer exists)
+    const knownColumns = new Set<string>();
+    columnsRef.current.forEach((c: any) => {
+      [c.id, c.key, c.column_name, c.title].forEach(v => { if (v) knownColumns.add(String(v)); });
+    });
+    const savedFilters = Array.isArray(configObj.filters) ? configObj.filters as FilterType[] : [];
+    const validFilters = knownColumns.size === 0
+      ? savedFilters
+      : savedFilters.filter(f => !f?.column || knownColumns.has(String(f.column)));
     setViewConfigState({
-      filters: Array.isArray(configObj.filters) ? configObj.filters as FilterType[] : [],
+      filters: validFilters,
       groupBy: Array.isArray(configObj.groupBy) ? configObj.groupBy as GroupByItem[] : [],
       sorts: Array.isArray(configObj.sorts) ? configObj.sorts as SortType[] : [],
       columnWidths: configObj.columnWidths || {},

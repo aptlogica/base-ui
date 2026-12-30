@@ -14,7 +14,7 @@ import { deleteJob, type TransferJob } from '../../service/baseJobsService';
 import { JOBS_FLY_EVENT, type JobsFlyDetail } from '../../service/jobsEvents';
 import { useToast } from '../common/Toast';
 import { JobFlyer, type Flyer } from './JobFlyer';
-import { JobsPanel } from './JobsPanel';
+import { JOBS_CONFIRM_ATTR, JobsPanel } from './JobsPanel';
 
 const PANEL_WIDTH = 440;
 const MARGIN = 12;
@@ -113,6 +113,8 @@ const JobsButton: React.FC = () => {
     const onDown = (e: MouseEvent) => {
       const target = e.target as Node;
       if (panelRef.current?.contains(target) || buttonRef.current?.contains(target)) return;
+      // the Clear all question is drawn over the page, outside the panel: answering it keeps the panel open
+      if ((target as Element).closest?.(`[${JOBS_CONFIRM_ATTR}]`)) return;
       setOpen(false);
     };
     const onKey = (e: KeyboardEvent) => {
@@ -140,6 +142,14 @@ const JobsButton: React.FC = () => {
     } catch (e: any) {
       toast.error(e?.message || what);
     }
+  };
+
+  // Clear all: every finished job is removed with the same call as its own x, all at once; the list is read again after
+  const clearAll = async (finished: TransferJob[]) => {
+    const results = await Promise.allSettled(finished.map((job) => deleteJob(job)));
+    await refresh();
+    const failed = results.filter((r) => r.status === 'rejected').length;
+    if (failed > 0) toast.error(`${failed} ${failed === 1 ? 'job' : 'jobs'} could not be removed`);
   };
 
   // it belongs to the home page: /workspace and /workspace/<id>, not a page of a base, a table or the settings
@@ -192,6 +202,7 @@ const JobsButton: React.FC = () => {
             onDownloadExport={(job: TransferJob) => void run(() => downloadExportJob(job.id, job.file_name), 'Could not download the export')}
             onDownloadLog={(job: TransferJob) => void run(() => downloadImportLog(job.id), 'Could not download the log')}
             onRemove={async (job: TransferJob) => { await deleteJob(job); await refresh(); }}
+            onClearAll={clearAll}
           />
         </dialog>,
         document.body,

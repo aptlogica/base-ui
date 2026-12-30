@@ -12,6 +12,8 @@ import type { ImportCleanupOptionsState } from './ImportCleanupOptions';
 import type { LooseKind } from './looseFileCheck';
 import type { OpenedSbase } from './sbaseFile';
 import type { SbaseSelection } from './sbaseSelection';
+import type { ZipListEntry } from './zipListing';
+
 
 export const NO_CLEANUP: ImportCleanupOptionsState = { removeDuplicateRecords: false, trimExtraSpaces: false, removeEmptyRows: false };
 
@@ -39,6 +41,8 @@ export interface ImportBase {
 
   file: File | null;
   looseFiles: File[];
+  /** The table files inside the picked .zip of a csv or json import, as listed under it; empty when there is no zip */
+  zipEntries: ZipListEntry[];
   step: 'pick' | 'review';
   reviews: FileReview[];
   selectedReview: string;
@@ -65,6 +69,7 @@ export interface ImportBase {
 
   setFile: Setter<File | null>;
   setLooseFiles: Setter<File[]>;
+  setZipEntries: Setter<ZipListEntry[]>;
   setStep: Setter<'pick' | 'review'>;
   setReviews: Setter<FileReview[]>;
   setSelectedReview: Setter<string>;

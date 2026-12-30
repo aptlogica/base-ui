@@ -2,12 +2,12 @@
 // SPDX-License-Identifier: MIT
 // Websites: https://www.aptlogica.com | https://www.serenibase.com
 // Support: support@aptlogica.com | support@serenibase.com
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, ChevronDown, Plus, Trash2 } from 'lucide-react';
 import { FIELD_TYPE_OPERATORS, getDefaultOperator, normalizeDateRangeValue, operatorRequiresValue, parseDateRangeValue, parseMultiSelectValue } from '../../utils/filterUtils';
 import { FieldSelectDropdown } from '../shared/table/FieldSelectDropdown';
 import { DateRangePicker } from '../common/Fields/DateRangePicker';
-import { MultiSelect, SingleSelect, Time } from '../common/Fields';
+import { MultiSelect, SingleSelect, Time, User } from '../common/Fields';
 import { LinkFilterValue } from '../shared/table/LinkFilterValue';
 import type { ExportFieldInfo, ExportFilterCondition } from '../../service/baseExportService';
 
@@ -46,7 +46,16 @@ const operatorsOf = (uidt: string) => FIELD_TYPE_OPERATORS[uidt] || FIELD_TYPE_O
  * `Where <field> <operator> <value>`, then `AND` / `OR` rows, `Add filter` at the bottom. The conditions are the ones
  * a table view's filter makes, so the same operators are offered for the same field types.
  */
-export const ExportTableFilterEditor: React.FC<ExportTableFilterEditorProps> = ({ fields, conditions, onChange }) => {
+export const ExportTableFilterEditor: React.FC<ExportTableFilterEditorProps> = ({ fields: rawFields, conditions, onChange }) => {
+  // like the filter of a table view: a lookup is filtered with the control and operators of the field it shows, and an
+  // attachment (or a lookup of one) cannot be filtered
+  const fields = useMemo(
+    () =>
+      rawFields
+        .map(f => (f.lookup_type ? { ...f, uidt: f.lookup_type } : f))
+        .filter(f => f.uidt !== 'attachment'),
+    [rawFields]
+  );
   const [openMenu, setOpenMenu] = useState<OpenMenu>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   // one id for each row, kept in step with the list, so a row keeps its own state when another row is removed
@@ -115,6 +124,7 @@ export const ExportTableFilterEditor: React.FC<ExportTableFilterEditorProps> = (
             options={options}
             allowEdit={true}
             isBorder={true}
+            commitOnSelect={true}
           />
         </div>
       );
@@ -146,6 +156,18 @@ export const ExportTableFilterEditor: React.FC<ExportTableFilterEditorProps> = (
             onChange={(v: unknown) => update(index, { value: String(v) })}
             config={{ timeFormat: 'HH:mm', hourFormat: '24' }}
             allowEdit={true}
+            isBorder={true}
+          />
+        </div>
+      );
+    }
+    if (field.uidt === 'user') {
+      // like the filter of a table view: the chosen users, stored as their ids separated by commas
+      return (
+        <div className="flex-1 min-w-[260px] w-full" role="none" onClick={stop} onKeyDown={noop}>
+          <User
+            value={cond.value}
+            onChange={(val) => update(index, { value: Array.isArray(val) ? val.join(',') : (val || '') })}
             isBorder={true}
           />
         </div>
