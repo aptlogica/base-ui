@@ -100,6 +100,32 @@ describe('ExportSbaseModal in the default (sbase) format', () => {
   });
 });
 
+describe('ExportSbaseModal row filter', () => {
+  beforeEach(() => deps.mockReset());
+
+  const filterAndExport = async (fields: unknown[], value: string) => {
+    deps.mockResolvedValue({ tables: [{ id: 't1', title: 'Customers', fields }], dependencies: [] });
+    const onExport = await open();
+    // opening an empty filter starts it with a condition on the first field
+    fireEvent.click(screen.getByRole('button', { name: /Filter/ }));
+    // both fields here are filtered as numbers, so the value is a number input
+    fireEvent.change(screen.getByRole('spinbutton', { name: 'Value' }), { target: { value } });
+    fireEvent.click(screen.getByText('Export Base'));
+    await waitFor(() => expect(onExport).toHaveBeenCalled());
+    return onExport.mock.calls[0][0];
+  };
+
+  it('starts the filter of a lookup with the operator and control of the field it shows', async () => {
+    const payload = await filterAndExport([{ id: 'f1', title: 'Score', uidt: 'lookup', lookup_type: 'percent', lookup_of: 'Orders.Score' }], '50');
+    expect(payload.filters).toEqual({ t1: [{ column: 'f1', operator: 'is equal', value: '50' }] });
+  });
+
+  it('starts the filter of any other field with the operator of its own type', async () => {
+    const payload = await filterAndExport([{ id: 'f2', title: 'Age', uidt: 'number' }], '30');
+    expect(payload.filters).toEqual({ t1: [{ column: 'f2', operator: 'is equal', value: '30' }] });
+  });
+});
+
 describe('ExportSbaseModal in xlsx format', () => {
   beforeEach(() => {
     deps.mockReset();

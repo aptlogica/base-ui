@@ -13,6 +13,7 @@ import type { SbaseSelection } from './importer/sbaseSelection';
 import { NO_CLEANUP, type ImportBase, type ImportCtx, type Phase, type SbaseState, type Setter } from './importer/importSbaseCtx';
 import { deriveImportView, looseKindFor } from './importer/importSbaseDerived';
 import { makeHandlers } from './importer/importSbaseActions';
+import type { ZipListEntry } from './importer/zipListing';
 import { renderImportStage } from './importer/ImportSbaseStages';
 
 interface ImportSbaseModalProps {
@@ -73,6 +74,8 @@ export const ImportSbaseModal: React.FC<ImportSbaseModalProps> = ({ isOpen, work
   const [file, setFile] = useState<File | null>(null);
   // a csv or a json import also takes several loose files (instead of a zip): they are listed here, and file stays empty
   const [looseFiles, setLooseFiles] = useState<File[]>([]);
+  // the table files inside a picked .zip, listed under it so they can be left out one by one
+  const [zipEntries, setZipEntries] = useState<ZipListEntry[]>([]);
   // The Multiple CSV and the JSON options have a second step that reviews each loose file: the columns to import and their settings
   const [step, setStep] = useState<'pick' | 'review'>('pick');
   const [reviews, setReviews] = useState<FileReview[]>([]);
@@ -125,10 +128,10 @@ export const ImportSbaseModal: React.FC<ImportSbaseModalProps> = ({ isOpen, work
   const base: ImportBase = {
     workspaceId, existingBases, format, onClose, onImported, onBack, modeSwitcher, csvDialog,
     isCsv, isXlsx, isJson, isFlat, looseKind, looseLabel, toast,
-    file, looseFiles, step, reviews, selectedReview, reviewError, sbase, sbaseReading, selectedSbaseTable,
+    file, looseFiles, zipEntries, step, reviews, selectedReview, reviewError, sbase, sbaseReading, selectedSbaseTable,
     applyToAll, sharedCleanup, cleanupByFile, title, includeData, includeAttachments, includeAutomations,
     includeSystemColumns, dragging, fileError, phase, percent, job, error, problems, serverLog,
-    setFile, setLooseFiles, setStep, setReviews, setSelectedReview, setReviewError, setSbase, setSbaseReading,
+    setFile, setLooseFiles, setZipEntries, setStep, setReviews, setSelectedReview, setReviewError, setSbase, setSbaseReading,
     setSelectedSbaseTable, setApplyToAll, setSharedCleanup, setCleanupByFile, setTitle, setIncludeData,
     setIncludeAttachments, setIncludeAutomations, setIncludeSystemColumns, setDragging, setFileError, setPhase,
     setPercent, setJob, setError, setProblems, setServerLog,

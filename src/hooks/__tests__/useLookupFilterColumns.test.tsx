@@ -12,7 +12,7 @@ const wrapper = ({ children }: { children: React.ReactNode }) => {
   return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
 };
 const source = (uidt: string, meta?: unknown) => ({ data: { column: { id: 's', uidt, meta } } });
-const lookup = { key: 'l', type: 'lookup', config: { lookup_column_id: 's' } };
+const lookup: Record<string, any> = { key: 'l', type: 'lookup', config: { lookup_column_id: 's' } };
 
 describe('useLookupFilterColumns', () => {
   beforeEach(() => vi.clearAllMocks());
@@ -31,8 +31,8 @@ describe('useLookupFilterColumns', () => {
 
   it.each([
     ['Date', 'date', 'date'],
-    ['DateTime', 'date', 'date'],
     ['Percent', 'percent', 'percent'],
+    ['Time', 'time', 'time'],
     ['MultiSelect', 'multiSelect', 'multiSelect'],
     ['User', 'user', 'user'],
     ['CreatedBy', 'user', 'user'],
@@ -51,10 +51,13 @@ describe('useLookupFilterColumns', () => {
     expect(result.current[0].options).toEqual([{ title: 'x' }]);
   });
 
-  it('types a lookup of an attachment as an attachment only', async () => {
-    getFieldByIdService.mockResolvedValue(source('Attachment'));
+  it.each([
+    ['Attachment', 'attachment'],
+    ['DateTime', 'datetime'],
+  ])('types a lookup of %s as %s only, so the view filter hides it', async (uidt, expectedUidt) => {
+    getFieldByIdService.mockResolvedValue(source(uidt));
     const { result } = renderHook(() => useLookupFilterColumns([lookup]), { wrapper });
-    await waitFor(() => expect(result.current[0].uidt).toBe('attachment'));
+    await waitFor(() => expect(result.current[0].uidt).toBe(expectedUidt));
     expect(result.current[0].lookupType).toBeUndefined();
   });
 

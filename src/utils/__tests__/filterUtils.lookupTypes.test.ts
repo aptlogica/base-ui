@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { matchesFilter } from '../filterUtils';
+import { matchesFilter, timeToSeconds } from '../filterUtils';
 
 const columns = [{ key: 'l', id: 'l', title: 'L', type: 'lookup' }];
 const run = (cell: unknown, f: Record<string, any>) => matchesFilter({ data: { l: cell } }, { column: 'l', ...f }, columns);
@@ -57,5 +57,50 @@ describe('lookup of a multi-select, percent and json field', () => {
   });
   it('compares an object cell in a plain text filter', () => {
     expect(matchesFilter({ data: { t: { a: 1 } } }, { column: 't', operator: 'contains', value: '"a"' }, [{ key: 't', type: 'text' }])).toBe(true);
+  });
+});
+
+describe('time of day', () => {
+  it('reads a time in 24 hours or with AM / PM, with or without seconds', () => {
+    expect(timeToSeconds('09:00')).toBe(9 * 3600);
+    expect(timeToSeconds(' 9:05:07 ')).toBe(9 * 3600 + 5 * 60 + 7);
+    expect(timeToSeconds('12:00 AM')).toBe(0);
+    expect(timeToSeconds('12:30 pm')).toBe(12 * 3600 + 30 * 60);
+    expect(timeToSeconds('1:30 PM')).toBe(13 * 3600 + 30 * 60);
+  });
+  it('is no time for text that is not a time of day', () => {
+    for (const text of ['13:00 PM', '0:10 AM', '24:00', '10:60', '10:00:60', '10', '', null]) {
+      expect(timeToSeconds(text)).toBeNull();
+    }
+  });
+
+  const time = [{ key: 't', type: 'time' }];
+  const at = (cell: unknown, operator: string, value: string) => matchesFilter({ data: { t: cell } }, { column: 't', operator, value }, time);
+  it('compares a time field by the time it is', () => {
+    expect(at('13:30', 'is equal', '1:30 PM')).toBe(true);
+    expect(at('13:30', 'is equal', '13:30:00')).toBe(true);
+    expect(at('13:30', 'is not equal', '13:30')).toBe(false);
+    expect(at('09:00', 'before', '13:30')).toBe(true);
+    expect(at('18:45', 'before', '13:30')).toBe(false);
+    expect(at('18:45', 'after', '13:30')).toBe(true);
+    expect(at('09:00', 'after', '13:30')).toBe(false);
+  });
+  it('an empty time or one that is not a time is equal only to the same text, and neither before nor after', () => {
+    expect(at('', 'before', '13:30')).toBe(false);
+    expect(at('soon', 'after', '13:30')).toBe(false);
+    expect(at('soon', 'is equal', 'soon')).toBe(true);
+    expect(at('soon', 'is not equal', '13:30')).toBe(true);
+    expect(at('09:00', 'contains', '9')).toBe(true); // not an operator of a time
+  });
+});
+
+describe('lookup of a time field', () => {
+  it('matches when any time matches, and is not equal when none is equal', () => {
+    expect(run(['09:00', '13:30'], { operator: 'before', value: '10:00', lookupType: 'time' })).toBe(true);
+    expect(run(['13:30', '18:45'], { operator: 'before', value: '10:00', lookupType: 'time' })).toBe(false);
+    expect(run(['13:30'], { operator: 'is equal', value: '1:30 PM', lookupType: 'time' })).toBe(true);
+    expect(run(['09:00', '13:30'], { operator: 'is not equal', value: '13:30', lookupType: 'time' })).toBe(false);
+    expect(run(['09:00'], { operator: 'is not equal', value: '13:30', lookupType: 'time' })).toBe(true);
+    expect(run([], { operator: 'is empty', value: '', lookupType: 'time' })).toBe(true);
   });
 });

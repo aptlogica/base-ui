@@ -40,7 +40,7 @@ import { NO_CLEANUP } from '../importSbaseCtx';
 const makeCtx = (over: Record<string, any> = {}): any => {
   const ctx: any = {
     workspaceId: 'ws', format: 'sbase', isFlat: false, isXlsx: false, hasLoose: false, looseXlsx: false, zipReview: false,
-    hasFile: true, file: new File(['x'], 'a.sbase.zip'), looseFiles: [], looseKind: null, reviews: [], selectedReview: '',
+    hasFile: true, file: new File(['x'], 'a.sbase.zip'), looseFiles: [], zipEntries: [], looseKind: null, reviews: [], selectedReview: '',
     applyToAll: true, sharedCleanup: NO_CLEANUP, cleanupByFile: {}, title: 'T', includeData: true, includeAttachments: true,
     includeAutomations: true, includeSystemColumns: true, attachmentsOff: false, nameError: '', chosenName: 'Name',
     phase: 'pick', toast: { success: vi.fn(), error: vi.fn() }, onClose: vi.fn(), onImported: vi.fn(),
@@ -49,7 +49,7 @@ const makeCtx = (over: Record<string, any> = {}): any => {
     sbase: null,
     ...over,
   };
-  for (const key of ['File', 'LooseFiles', 'Step', 'Reviews', 'SelectedReview', 'ReviewError', 'Sbase', 'SbaseReading', 'SelectedSbaseTable', 'ApplyToAll', 'SharedCleanup', 'CleanupByFile', 'Title', 'IncludeData', 'IncludeAttachments', 'IncludeAutomations', 'IncludeSystemColumns', 'Dragging', 'FileError', 'Phase', 'Percent', 'Job', 'Error', 'Problems', 'ServerLog']) {
+  for (const key of ['File', 'LooseFiles', 'ZipEntries', 'Step', 'Reviews', 'SelectedReview', 'ReviewError', 'Sbase', 'SbaseReading', 'SelectedSbaseTable', 'ApplyToAll', 'SharedCleanup', 'CleanupByFile', 'Title', 'IncludeData', 'IncludeAttachments', 'IncludeAutomations', 'IncludeSystemColumns', 'Dragging', 'FileError', 'Phase', 'Percent', 'Job', 'Error', 'Problems', 'ServerLog']) {
     ctx[`set${key}`] = vi.fn();
   }
   return ctx;
