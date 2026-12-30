@@ -132,7 +132,7 @@ const entryOf = (input: MergeInput, table: MergeTableInfo): MergeTableInput => {
   const choice = choiceOf(input.choices, table.id);
   const entry: MergeTableInput = { table_id: table.id };
   const conds = completeConditions(choice.conditions);
-  if (conds.length > 0 && !keepsRows && input.kind === 'rows') entry.filter = { conditions: conds.map(toFilterCondition) };
+  if (conds.length > 0 && !keepsRows && input.kind === 'rows') entry.filter = { conditions: conds.map((c, i) => toFilterCondition(c, i)) };
   if (keepsRows) return entry;
 
   if (input.kind === 'rows') {

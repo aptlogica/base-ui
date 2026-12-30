@@ -119,7 +119,7 @@ export const toFilterCondition = (c: SplitCondition, i: number) => ({
 const buildSplitParams = (input: SplitParamsInput): SplitTableParams => {
   const base = { kind: input.kind, remove_from_source: input.removeFromSource } as SplitTableParams;
   if (input.kind === 'rows') {
-    base.filter = { conditions: input.conditions.map(toFilterCondition) };
+    base.filter = { conditions: input.conditions.map((c, i) => toFilterCondition(c, i)) };
   } else {
     base.column_ids = input.columnIds;
     base.include_data = input.includeData;

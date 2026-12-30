@@ -39,7 +39,7 @@ const MergeSelect: React.FC<Readonly<{
   className?: string;
   searchable?: boolean;
 }>> = ({ label, value, options, placeholder, onChange, className = '', searchable = options.length > 8 }) => (
-  <div role="group" aria-label={label} className={`min-w-0 ${className}`}>
+  <fieldset aria-label={label} className={`min-w-0 ${className}`}>
     <AdvancedDropdown
       options={options}
       value={value || undefined}
@@ -51,7 +51,7 @@ const MergeSelect: React.FC<Readonly<{
       menuZIndex={10100}
       closeOnScroll
     />
-  </div>
+  </fieldset>
 );
 
 const Heading: React.FC<Readonly<{ children: React.ReactNode; hint?: string }>> = ({ children, hint }) => (
@@ -411,68 +411,102 @@ const TINTS = [
   { cell: 'bg-amber-50 dark:bg-amber-950/50', head: '!bg-amber-100', chip: 'bg-amber-100 text-amber-800 dark:bg-amber-900/60 dark:text-amber-200' },
 ];
 
-export const MergePreviewPane: React.FC<Readonly<{ preview: MergePreview | null; thisTitle?: string; byColumn?: boolean }>> = ({ preview, thisTitle, byColumn = false }) => {
-  const problems = preview?.errors ?? [];
-  const columns = preview?.result.columns ?? [];
-  const result = preview?.result;
-  const kind = preview?.kind;
+/** Every table gets one tint, by its place in the names */
+const tintOf = (names: string[], name?: string) => TINTS[Math.max(0, names.indexOf(name ?? '')) % TINTS.length];
+
+/** The table a preview row comes from */
+const sourceOf = (row: Record<string, unknown>): string => {
+  const source = row[SOURCE_KEY];
+  return typeof source === 'string' ? source : '';
+};
+
+/** The tables of the preview, in the order of their tints */
+const tableNamesOf = (preview: MergePreview, thisTitle?: string): string[] => {
+  const result = preview.result;
+  const isRows = preview.kind === 'rows';
+  // Into an existing table its own rows come first and the added rows follow; otherwise this table comes first
+  const first = isRows && result.existing ? result.title : thisTitle;
+  const from = isRows ? (result.sample_row_tables ?? []) : (result.columns ?? []).map((c) => c.from_table);
+  return [...new Set([...(first ? [first] : []), ...from].filter(Boolean))];
+};
+
+const explainMerge = (preview: MergePreview, names: string[], byColumn: boolean): string => {
+  const result = preview.result;
+  if (preview.kind !== 'rows') {
+    return `The columns of “${names[1]}” are added next to the columns of “${names[0]}”, ${byColumn ? 'joined on the match columns (a row that matches several rows is repeated)' : 'row by row (first with first, second with second…)'}. Rows with no match get blank values.`;
+  }
+  if (result.existing) {
+    return `The existing rows of “${names[0]}” come first, followed by the ${result.added_rows} rows added from “${names[1]}”. Each row is coloured by the table it comes from.`;
+  }
+  return `The rows of “${names[0]}” come first, followed by the rows of “${names[1]}”. Each row is coloured by the table it comes from.`;
+};
+
+const legendLabelOf = (preview: MergePreview, isFirst: boolean): string => {
+  if (preview.kind !== 'rows') return 'Columns of';
+  return preview.result.existing && isFirst ? 'Existing rows of' : 'Rows of';
+};
+
+const MergeLegend: React.FC<Readonly<{ preview: MergePreview; names: string[]; byColumn: boolean }>> = ({ preview, names, byColumn }) => (
+  <div className="mb-2 shrink-0 text-xs text-secondary" data-testid="merge-legend">
+    <div className="flex flex-wrap items-center gap-2">
+      {names.map((n) => (
+        <span key={n} className={`rounded-full px-2 py-0.5 font-medium ${tintOf(names, n).chip}`}>{legendLabelOf(preview, n === names[0])} {n}</span>
+      ))}
+    </div>
+    <p className="mt-1">{explainMerge(preview, names, byColumn)}</p>
+  </div>
+);
+
+const MergeBlocked: React.FC<Readonly<{ problems: string[] }>> = ({ problems }) => (
+  <div role="alert" data-testid="merge-preview-blocked" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+    <p className="font-semibold">There is no preview yet: the merge cannot be done like this.</p>
+    <ul className="mt-2 list-disc space-y-1 pl-5">
+      {problems.slice(0, 5).map((e) => <li key={e}>{e}</li>)}
+    </ul>
+    {problems.length > 5 && <p className="mt-1">… and {problems.length - 5} more.</p>}
+  </div>
+);
+
+const MergeResultGrid: React.FC<Readonly<{ preview: MergePreview; thisTitle?: string; byColumn: boolean }>> = ({ preview, thisTitle, byColumn }) => {
+  const { kind, result } = preview;
+  const columns = result.columns ?? [];
+  const sampleRows = result.sample_rows ?? [];
   // A rows merge shows which table each row comes from, so the rows that are added can be told from the ones that were there
-  const sources = result?.sample_row_tables ?? [];
+  const sources = result.sample_row_tables ?? [];
   const showSource = kind === 'rows' && new Set(sources).size > 1;
   const previewColumns = [...(showSource ? [{ key: SOURCE_KEY, label: 'From table' }] : []), ...columns.map((c) => ({ key: c.id, label: c.title }))];
-  const previewRows = showSource ? (result?.sample_rows ?? []).map((r, i) => ({ [SOURCE_KEY]: sources[i], ...r })) : (result?.sample_rows ?? []);
-  // Every table gets one tint (this table first), used for its rows (rows merge) or for its columns (columns merge)
-  // Into an existing table its own rows come first and the added rows follow; otherwise this table comes first
-  const first = kind === 'rows' && result?.existing ? result.title : thisTitle;
-  const names = [...new Set([...(first ? [first] : []), ...(kind === 'rows' ? sources : columns.map((c) => c.from_table))].filter(Boolean))];
-  const tintOf = (name?: string) => TINTS[Math.max(0, names.indexOf(name ?? '')) % TINTS.length];
+  const previewRows = showSource ? sampleRows.map((r, i) => ({ [SOURCE_KEY]: sources[i], ...r })) : sampleRows;
+  // The tints are used for the rows (rows merge) or for the columns (columns merge)
+  const names = tableNamesOf(preview, thisTitle);
   const fromOf = new Map(columns.map((c) => [c.id, c.from_table]));
   const tinted = names.length > 1 && (showSource || kind === 'columns');
-  const columnClassName = tinted && kind === 'columns' ? (key: string) => tintOf(fromOf.get(key)).cell : undefined;
-  const rowClassName = tinted && kind === 'rows' ? (row: Record<string, unknown>) => tintOf(String(row[SOURCE_KEY] ?? '')).cell : undefined;
-  const explain = kind === 'rows'
-    ? (result?.existing
-      ? `The existing rows of “${names[0]}” come first, followed by the ${result.added_rows} rows added from “${names[1]}”. Each row is coloured by the table it comes from.`
-      : `The rows of “${names[0]}” come first, followed by the rows of “${names[1]}”. Each row is coloured by the table it comes from.`)
-    : `The columns of “${names[1]}” are added next to the columns of “${names[0]}”, ${byColumn ? 'joined on the match columns (a row that matches several rows is repeated)' : 'row by row (first with first, second with second…)'}. Rows with no match get blank values.`;
-  const legend = tinted ? (
-    <div className="mb-2 shrink-0 text-xs text-secondary" data-testid="merge-legend">
-      <div className="flex flex-wrap items-center gap-2">
-        {names.map((n) => (
-          <span key={n} className={`rounded-full px-2 py-0.5 font-medium ${tintOf(n).chip}`}>{kind === 'rows' ? (result?.existing && n === names[0] ? 'Existing rows of' : 'Rows of') : 'Columns of'} {n}</span>
-        ))}
-      </div>
-      <p className="mt-1">{explain}</p>
-    </div>
-  ) : null;
+  const columnClassName = tinted && kind === 'columns' ? (key: string) => tintOf(names, fromOf.get(key)).cell : undefined;
+  const rowClassName = tinted && kind === 'rows' ? (row: Record<string, unknown>) => tintOf(names, sourceOf(row)).cell : undefined;
   return (
-    <div className="flex min-h-0 flex-col overflow-hidden px-6 py-5">
-      {problems.length > 0 && (result?.sample_rows ?? []).length === 0 ? (
-        <div role="alert" data-testid="merge-preview-blocked" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
-          <p className="font-semibold">There is no preview yet: the merge cannot be done like this.</p>
-          <ul className="mt-2 list-disc space-y-1 pl-5">
-            {problems.slice(0, 5).map((e) => <li key={e}>{e}</li>)}
-          </ul>
-          {problems.length > 5 && <p className="mt-1">… and {problems.length - 5} more.</p>}
-        </div>
-      ) : result && columns.length > 0 ? (
-        <>
-          <ImportDataPreviewGrid
-            fillHeight
-            sourceLabel={result.existing ? `“${result.title}”` : 'the new table'}
-            mappings={{}}
-            preview={{ columns: previewColumns, rows: previewRows, totalRows: result.row_count }}
-            legend={legend}
-            columnClassName={columnClassName}
-            rowClassName={rowClassName}
-          />
-        </>
-      ) : (
-        <p className="text-sm text-secondary">Choose a table to merge with to see the result.</p>
-      )}
-    </div>
+    <ImportDataPreviewGrid
+      fillHeight
+      sourceLabel={result.existing ? `“${result.title}”` : 'the new table'}
+      mappings={{}}
+      preview={{ columns: previewColumns, rows: previewRows, totalRows: result.row_count }}
+      legend={tinted ? <MergeLegend preview={preview} names={names} byColumn={byColumn} /> : null}
+      columnClassName={columnClassName}
+      rowClassName={rowClassName}
+    />
   );
 };
+
+const MergePreviewBody: React.FC<Readonly<{ preview: MergePreview | null; thisTitle?: string; byColumn: boolean }>> = ({ preview, thisTitle, byColumn }) => {
+  const problems = preview?.errors ?? [];
+  if (problems.length > 0 && (preview?.result?.sample_rows ?? []).length === 0) return <MergeBlocked problems={problems} />;
+  if (preview?.result && (preview.result.columns ?? []).length > 0) return <MergeResultGrid preview={preview} thisTitle={thisTitle} byColumn={byColumn} />;
+  return <p className="text-sm text-secondary">Choose a table to merge with to see the result.</p>;
+};
+
+export const MergePreviewPane: React.FC<Readonly<{ preview: MergePreview | null; thisTitle?: string; byColumn?: boolean }>> = ({ preview, thisTitle, byColumn = false }) => (
+  <div className="flex min-h-0 flex-col overflow-hidden px-6 py-5">
+    <MergePreviewBody preview={preview} thisTitle={thisTitle} byColumn={byColumn} />
+  </div>
+);
 
 /** One place for every note and error */
 export const MergeNotes: React.FC<Readonly<{ errors: string[]; warnings: string[]; showDetails: boolean; onToggle: () => void }>> = ({ errors, warnings, showDetails, onToggle }) => {

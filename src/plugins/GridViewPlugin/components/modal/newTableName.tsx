@@ -28,7 +28,7 @@ interface NewTableNameArgs {
 }
 
 export const useNewTableName = ({ isOpen, tableId, ask }: NewTableNameArgs) => {
-  const [title, setTitleState] = useState('');
+  const [title, setTitle] = useState('');
   const [suggested, setSuggested] = useState('');
   const [problem, setProblem] = useState('');
   const [pending, setPending] = useState(false);
@@ -41,7 +41,7 @@ export const useNewTableName = ({ isOpen, tableId, ask }: NewTableNameArgs) => {
   useEffect(() => {
     if (!isOpen || !tableId) return;
     const id = ++requestId.current;
-    setTitleState('');
+    setTitle('');
     setSuggested('');
     setProblem('');
     setPending(true);
@@ -49,7 +49,7 @@ export const useNewTableName = ({ isOpen, tableId, ask }: NewTableNameArgs) => {
       .then((answer) => {
         if (id !== requestId.current) return;
         setSuggested(answer.title);
-        setTitleState(answer.title);
+        setTitle(answer.title);
       })
       .catch(() => {
         // No suggestion: the user types a name
@@ -63,10 +63,10 @@ export const useNewTableName = ({ isOpen, tableId, ask }: NewTableNameArgs) => {
     };
   }, [isOpen, tableId]);
 
-  const setTitle = useCallback((value: string) => {
+  const changeTitle = useCallback((value: string) => {
     const id = ++requestId.current;
     window.clearTimeout(timer.current);
-    setTitleState(value);
+    setTitle(value);
     setProblem('');
     const name = value.trim();
     // An empty name is wrong and the suggested one was given by the server: nothing to ask
@@ -93,7 +93,7 @@ export const useNewTableName = ({ isOpen, tableId, ask }: NewTableNameArgs) => {
   const error = problem || (!pending && !name ? NAME_EMPTY : '');
   return {
     title,
-    setTitle,
+    setTitle: changeTitle,
     setProblem,
     error,
     ready: !pending && !error,
