@@ -27,6 +27,8 @@ const settings: LoginSettings = {
     session_days: 30,
     max_devices: 0,
     access_token_minutes: 15,
+    token_user_fields: ['email', 'username'],
+    token_roles: false,
     templates: [{ kind: 'reset_password', subject: 'Reset', body_html: '{{link}} works for {{expires_in}}', custom: false }],
     user_profile: { first_name_required: false, last_name_required: false, attributes: [] },
     app_access: 'every_app',

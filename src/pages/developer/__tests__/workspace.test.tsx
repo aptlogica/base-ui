@@ -85,6 +85,8 @@ const baseWs = (): WorkspaceLoginSettings => ({
   session_days: 30,
   max_devices: 0,
   access_token_minutes: 15,
+  token_user_fields: ['email', 'username'],
+  token_roles: false,
   templates: [],
   user_profile: { first_name_required: false, last_name_required: false, attributes: [] },
   app_access: 'chosen',
@@ -189,6 +191,39 @@ describe('Workspace Login settings', () => {
     fireEvent.click(screen.getByRole('button', { name: /Save/ }));
     expect(m.saveWs).toHaveBeenCalledWith(
       { allowed_origins: ['https://clinic.example.com'], default_roles: ['nurse'], anonymous_for_signed_in: true },
+      expect.anything(),
+    );
+  });
+
+  it('chooses what the access token holds, and warns before roles are put in it', () => {
+    ws.user_profile.attributes = [{ name: 'department', required: false, signup: true }];
+    inRouter(<LoginSettingsScreen baseId="" workspaceId="w1" workspaceTitle="City Clinic" />);
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Email in the access token' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'department in the access token' }));
+    expect(screen.queryByText(/have no roles in their token yet/)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('switch', { name: 'Roles in the access token' }));
+    expect(screen.getByText(/have no roles in their token yet/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Save/ }));
+    expect(m.saveWs).toHaveBeenCalledWith({ token_user_fields: ['attribute:department', 'username'], token_roles: true }, expect.anything());
+  });
+
+  it('can leave every detail out of the access token', () => {
+    inRouter(<LoginSettingsScreen baseId="" workspaceId="w1" workspaceTitle="City Clinic" />);
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Email in the access token' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Username in the access token' }));
+    fireEvent.click(screen.getByRole('button', { name: /Save/ }));
+    expect(m.saveWs).toHaveBeenCalledWith({ token_user_fields: [] }, expect.anything());
+  });
+
+  it('takes a removed attribute out of the access token', () => {
+    ws.user_profile.attributes = [{ name: 'department', required: false, signup: true }];
+    ws.token_user_fields = ['attribute:department', 'email'];
+    inRouter(<LoginSettingsScreen baseId="" workspaceId="w1" workspaceTitle="City Clinic" />);
+    fireEvent.click(screen.getByRole('tab', { name: 'User profile' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Remove department' }));
+    fireEvent.click(screen.getByRole('button', { name: /Save/ }));
+    expect(m.saveWs).toHaveBeenCalledWith(
+      { token_user_fields: ['email'], user_profile: { first_name_required: false, last_name_required: false, attributes: [] } },
       expect.anything(),
     );
   });

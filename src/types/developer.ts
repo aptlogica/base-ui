@@ -159,6 +159,8 @@ export interface UserProfile {
   attributes: UserAttribute[];
 }
 
+export type TokenUserField = 'username' | 'email' | 'email_verified' | 'name' | 'given_name' | 'family_name';
+
 export interface WorkspaceLoginSettings {
   signup_enabled: boolean;
   require_email_verification: boolean;
@@ -179,6 +181,10 @@ export interface WorkspaceLoginSettings {
   /** 0 = no limit */
   max_devices: number;
   access_token_minutes: number;
+  /** The user's details in the access token: TokenUserField, or "attribute:<name>" for a custom attribute */
+  token_user_fields: string[];
+  /** The user's roles in the app are in its access token; a changed role then counts from the next token on */
+  token_roles: boolean;
   templates: EmailTemplate[];
   user_profile: UserProfile;
   /** Who may use each app of the workspace */

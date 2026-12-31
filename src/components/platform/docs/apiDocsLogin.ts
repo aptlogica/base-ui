@@ -160,7 +160,7 @@ const USERINFO: DocEndpoint = {
   title: 'Get the logged-in user',
   method: 'GET',
   path: '/auth/userinfo',
-  summary: 'Returns the user of the access token.',
+  summary: 'Returns the user of the access token: the user ID, and the details and roles that Login settings › In the access token puts in it.',
   params: [BEARER_PARAM],
   examples: [
     {

@@ -20,6 +20,7 @@ import type {
   EmailTemplate,
   EmailTemplateKind,
   EmailTemplateUpdate,
+  TokenUserField,
   UpdateWorkspaceLoginSettings,
   UserAttribute,
   WorkspaceLoginSettings,
@@ -63,6 +64,21 @@ const TEMPLATE_TITLES: Record<EmailTemplateKind, { title: string; when: string }
 };
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
+const TOKEN_FIELDS: { field: TokenUserField; label: string }[] = [
+  { field: 'email', label: 'Email' },
+  { field: 'email_verified', label: 'Email verified' },
+  { field: 'username', label: 'Username' },
+  { field: 'name', label: 'Full name' },
+  { field: 'given_name', label: 'First name' },
+  { field: 'family_name', label: 'Last name' },
+];
+
+const ATTRIBUTE = 'attribute:';
+
+/** The details in the token, without custom attributes that are no longer in the user profile */
+const tokenFields = (ws: WorkspaceLoginSettings) =>
+  ws.token_user_fields.filter((f) => !f.startsWith(ATTRIBUTE) || ws.user_profile.attributes.some((a) => ATTRIBUTE + a.name === f)).sort();
 
 // Developer › Login settings. Sign-in, emails and the user profile are the workspace's (one app login for every
 // base). With a base: its redirect addresses, and its allowed origins until the workspace sets them for every
@@ -120,8 +136,10 @@ const LoginSettingsScreen: React.FC<{ baseId: string; workspaceId: string; statu
       'session_days',
       'max_devices',
       'access_token_minutes',
+      'token_roles',
     ] as const;
     for (const k of keys) if (!same(ws[k], serverWs[k])) (patch as Record<string, unknown>)[k] = ws[k];
+    if (!same(tokenFields(ws), [...serverWs.token_user_fields].sort())) patch.token_user_fields = tokenFields(ws);
     // Settings moved from each base: only here, and all three together
     if (workspaceMode && SHARED_KEYS.some((k) => !same(ws[k], serverWs[k]))) {
       patch.allowed_origins = ws.allowed_origins.filter(Boolean);
@@ -197,6 +215,7 @@ const LoginSettingsScreen: React.FC<{ baseId: string; workspaceId: string; statu
               <AppAccessCard baseId={baseId} workspaceId={workspaceId} value={serverWs?.app_access ?? 'every_app'} job={serverWs?.access_job} />
               {workspaceMode && <DefaultRolesCard workspaceId={workspaceId} ws={ws} saved={!!serverWs?.shared_saved} set={setW} />}
               <SignInTab ws={ws} set={setW} />
+              <TokenCard ws={ws} rolesSaved={!!serverWs?.token_roles} set={setW} />
             </>
           )}
           {tab === 'emails' && (
@@ -460,6 +479,50 @@ const SignInTab: React.FC<{ ws: WorkspaceLoginSettings; set: <K extends keyof Wo
     </Columns>
   </>
 );
+
+// What apps can read in the access token, and what /auth/userinfo answers. Rules are never in either.
+const TokenCard: React.FC<{
+  ws: WorkspaceLoginSettings;
+  rolesSaved: boolean;
+  set: <K extends keyof WorkspaceLoginSettings>(k: K, v: WorkspaceLoginSettings[K]) => void;
+}> = ({ ws, rolesSaved, set }) => {
+  const fields = tokenFields(ws);
+  const box = (field: string, label: React.ReactNode, name: string) => (
+    <Check
+      key={field}
+      label={`${name} in the access token`}
+      checked={fields.includes(field)}
+      onChange={(on) => set('token_user_fields', on ? [...fields, field] : fields.filter((f) => f !== field))}
+    >
+      {label}
+    </Check>
+  );
+  return (
+    <Card title="In the access token" intro="What apps can read about a user, in the token and from /auth/userinfo. The user ID is always there. Changes apply to tokens made after you save.">
+      <SettingPair>
+        <SettingRow bare label="User details" hint="An app that shows the user's name or email needs them on. Anyone who gets hold of a token can read them.">
+          <div className="flex flex-col gap-1.5">
+            {TOKEN_FIELDS.map((f) => box(f.field, f.label, f.label))}
+            {ws.user_profile.attributes.map((a) => box(ATTRIBUTE + a.name, <span className="font-mono break-all">{a.name}</span>, a.name))}
+          </div>
+        </SettingRow>
+        <SettingRow
+          bare
+          label="Roles"
+          hint="The user's roles in the app. On: a role you give or take away counts once the app renews the user's token. Off: it counts at once."
+        >
+          <Toggle label="Roles in the access token" checked={ws.token_roles} onChange={(v) => set('token_roles', v)} />
+        </SettingRow>
+      </SettingPair>
+      {ws.token_roles && !rolesSaved && (
+        <Note>
+          Users who are signed in now have no roles in their token yet. After you save, apps may refuse them until their token is renewed, which
+          can take as long as the access token lifetime.
+        </Note>
+      )}
+    </Card>
+  );
+};
 
 const EmailsTab: React.FC<{
   ws: WorkspaceLoginSettings;

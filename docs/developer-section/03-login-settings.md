@@ -28,4 +28,5 @@ LoginSettingsScreen
 - Emails: the template dialog keeps `{{link}}` (except Welcome) and previews in a sandboxed iframe (no scripts). `{{expires_in}}` is previewed from the link lifetimes on the same tab (`invite_link_days`, `verify_link_days`, `reset_link_hours`); `verify_invited_users` is a switch there too.
 - User profile (3b): first/last name required toggles; custom attributes (name, required, on the sign-up form, max length,
   values per user, options, pattern) with the server's name rule; at most 50.
+- In the access token (`TokenCard`, on Sign-in & security): `token_user_fields` (standard details and `attribute:<name>`) and `token_roles`. They decide what the token holds and what `/auth/userinfo` answers. An attribute removed from the profile leaves the list in the same save. Turning roles on shows a warning: tokens made before have none.
 - This base: redirect addresses (http/https) and allowed origins (scheme and host), at most 20 each. Invites need a redirect address.

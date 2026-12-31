@@ -269,6 +269,8 @@ export const GUIDE_TOPICS: GuideTopic[] = [
             ['Stay signed in for', '30 days', 'After this, users sign in again. 1 to 365 days'],
             ['Devices per user', '5', 'One more device signs out the oldest. 0 means no limit, 100 is the most'],
             ['Access token lifetime', '15 minutes', 'How long a login pass works before the app renews it. 1 to 1440 minutes'],
+            ['In the access token: User details', 'All standard details', 'Which details apps can read in the token and get from /auth/userinfo. Custom attributes can be added; of a list, the token has the first value'],
+            ['In the access token: Roles', 'Off', 'Apps can read the user’s roles in the token and from /auth/userinfo. A role you give or take away then counts once the token is renewed'],
           ],
         },
       },
@@ -354,6 +356,10 @@ export const GUIDE_TOPICS: GuideTopic[] = [
       {
         q: 'What is “Access token lifetime”?',
         a: 'How long a login pass is valid before the app has to renew it. Apps can do this in the background, so users don’t notice. Leave it as it is unless your app builder asks for a change.',
+      },
+      {
+        q: 'Should I put roles in the access token?',
+        a: 'Only if your app needs them, for example to hide a button. The rules work without it. While it is on, a role you take away keeps working until the user’s token is renewed, 15 minutes at most unless you changed the lifetime. When you turn it on, users who are signed in may be refused for as long. Blocking a user still works at once.',
       },
       {
         q: 'What does “Lock after failed sign-ins” do?',
