@@ -358,6 +358,11 @@ export const useRoleMutations = (baseId: string) => {
         developerService.updateRole(baseId, role, { name, description }),
       onSuccess: done,
     }),
+    /** Whether the role's users may manage the app users of this base */
+    manageUsers: useMutation({
+      mutationFn: ({ role, on }: { role: string; on: boolean }) => developerService.updateRole(baseId, role, { manage_users: on }),
+      onSuccess: (rules: AppRules) => qc.setQueryData(devKeys.rules(baseId), rules),
+    }),
     remove: useMutation({ mutationFn: (role: string) => developerService.deleteRole(baseId, role), onSuccess: done }),
     /** Default roles and "Anonymous rules also apply to signed-in users" are base login settings */
     settings: useMutation({

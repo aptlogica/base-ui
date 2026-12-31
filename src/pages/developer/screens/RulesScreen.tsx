@@ -6,6 +6,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { ArrowRight, Check, ChevronDown, FolderOpen, Lock, MoreHorizontal, Pencil, Plus, Search, ShieldCheck, Table2, Trash2, UserRound, UserRoundCheck } from 'lucide-react';
 import { useToast } from '../../../components/common/Toast';
+import { useBaseApi } from '../../../components/platform/useBaseApi';
 import {
   useAppRules,
   useGiveRole,
@@ -87,6 +88,9 @@ const RulesScreen: React.FC<{ baseId: string; workspaceId: string; status: AppAu
   const [roleModal, setRoleModal] = useState<{ role?: AppRole } | null>(null);
   const [deleting, setDeleting] = useState<AppRole | null>(null);
   const [giving, setGiving] = useState<AppRole | null>(null);
+  const [manager, setManager] = useState<AppRole | null>(null);
+  const { data: api } = useBaseApi(baseId);
+  const usersApiOff = api?.settings?.user_management?.enabled === false;
 
   const changes = useMemo(() => (rules ? changesOf(rules, draft) : []), [rules, draft]);
   const role = rules && (rules.roles.find((r) => r.name === picked) ?? firstRole(rules.roles));
@@ -115,6 +119,15 @@ const RulesScreen: React.FC<{ baseId: string; workspaceId: string; status: AppAu
     const current = rules?.settings.default_roles ?? [];
     setSetting({ default_roles: on ? [...current, name] : current.filter((r) => r !== name) }, on ? `New users get ${name}` : `New users no longer get ${name}`);
   };
+
+  const setManageUsers = (name: string, on: boolean) =>
+    roles.manageUsers.mutate(
+      { role: name, on },
+      {
+        onSuccess: () => toast.success(on ? `${name} can manage app users` : `${name} can no longer manage app users`),
+        onError: (e) => toast.error((e as Error).message),
+      },
+    );
 
   // A new or renamed role opens; unsaved rules follow a renamed one
   const onRoleSaved = (name: string, before?: string) => {
@@ -223,6 +236,26 @@ const RulesScreen: React.FC<{ baseId: string; workspaceId: string; status: AppAu
                   }
                 />
               )}
+              {isCustom(role) && role.manage_users !== undefined && (
+                <SwitchBanner
+                  label="Can manage app users"
+                  hint={
+                    role.manage_users && usersApiOff
+                      ? 'Not in effect yet: turn on User management API in Overview.'
+                      : `Users with this role can invite and list this base’s app users, change their roles and block them, from your app. They can’t give, take or block a role that allows more than their own.`
+                  }
+                  checked={role.manage_users}
+                  disabled={roles.manageUsers.isPending}
+                  onChange={(on) => (on ? setManager(role) : setManageUsers(role.name, false))}
+                  action={
+                    role.manage_users && usersApiOff ? (
+                      <Button className="h-9!" onClick={() => navigate(`${developer}/overview`)}>
+                        Open Overview
+                      </Button>
+                    ) : undefined
+                  }
+                />
+              )}
 
               <div className="mt-5 pt-3 border-t">
                 <Tabs<Kind>
@@ -279,6 +312,18 @@ const RulesScreen: React.FC<{ baseId: string; workspaceId: string; status: AppAu
       {giving && members && (
         <GiveRoleModal baseId={baseId} workspaceId={workspaceId} status={status} role={giving.name} users={members.without} onClose={() => setGiving(null)} />
       )}
+      <ConfirmModal
+        isOpen={!!manager}
+        title={`Let ${manager?.name ?? ''} manage app users?`}
+        message={`${manager?.default ? 'New users get this role, so everyone who signs up could do this. ' : ''}Everyone with this role will see the names and emails of this base’s app users, and can invite people, change roles up to what their own allow, and block users. A block works on every base of ${status.workspace_title}.`}
+        confirmLabel="Allow"
+        onClose={() => setManager(null)}
+        onConfirm={() => {
+          const chosen = manager;
+          setManager(null);
+          if (chosen) setManageUsers(chosen.name, true);
+        }}
+      />
       <ConfirmModal
         isOpen={!!deleting}
         title={`Delete role ${deleting?.name ?? ''}?`}
@@ -360,6 +405,7 @@ const RoleList: React.FC<{
                   <span className="text-sm font-medium text-primary break-words min-w-0">{roleLabel(r.name)}</span>
                   {r.builtin && <Badge>Built-in</Badge>}
                   {r.default && <Badge tone="green">Given to new users</Badge>}
+                  {r.manage_users && <Badge tone="amber">Manages users</Badge>}
                 </span>
                 <span className="block mt-0.5 text-xs text-secondary">{[who(r), plural(tables(r.name), 'table')].filter(Boolean).join(' · ')}</span>
               </span>

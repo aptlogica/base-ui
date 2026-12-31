@@ -153,7 +153,7 @@ export const developerService = {
     call('put', `${b(baseId)}/app-rules`, { changes }),
   createRole: (baseId: string, name: string, description?: string): Promise<AppRules> =>
     call('post', `${b(baseId)}/app-roles`, { name, description }),
-  updateRole: (baseId: string, role: string, req: { name?: string; description?: string }): Promise<AppRules> =>
+  updateRole: (baseId: string, role: string, req: { name?: string; description?: string; manage_users?: boolean }): Promise<AppRules> =>
     call('patch', `${b(baseId)}/app-roles/${encodeURIComponent(role)}`, req),
   deleteRole: (baseId: string, role: string): Promise<AppRules> =>
     call('delete', `${b(baseId)}/app-roles/${encodeURIComponent(role)}`),
