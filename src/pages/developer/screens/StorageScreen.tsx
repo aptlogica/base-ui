@@ -4,7 +4,7 @@
 // Support: support@aptlogica.com | support@serenibase.com
 import React, { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { FolderOpen, Globe, Plus, ShieldCheck, Trash2, X } from 'lucide-react';
+import { FolderOpen, Plus, ShieldCheck, Trash2, X } from 'lucide-react';
 import { useToast } from '../../../components/common/Toast';
 import { useStorageMutations, useStorageSettings } from '../../../hooks/useDeveloper';
 import type { AppAuthStatus, StorageSettings, UpdateStorageRequest } from '../../../types/developer';
@@ -19,7 +19,6 @@ import {
   Loading,
   SaveBar,
   Screen,
-  SettingPair,
   SettingRow,
   Toggle,
   formatDate,
@@ -31,7 +30,9 @@ import {
 const API_BASE_URL = (import.meta as any).env?.VITE_API_BASE_URL || window.location.origin;
 /** What the server accepts (the virus scan takes no larger files) */
 const MAX_FILE_MB = 32;
+const FILE_TYPE = /^[a-z]+\/[a-z0-9.+*-]+$/;
 const FOLDER_NAME = /^[a-z0-9][a-z0-9_-]{0,39}$/;
+const FOLDER_NAME_HINT = 'Lower-case letters, digits, - and _, up to 40.';
 
 // Developer › Storage API: let apps upload and download files in folders, each folder with its own rules
 const StorageScreen: React.FC<{ baseId: string; status: AppAuthStatus }> = ({ baseId, status }) => {
@@ -43,6 +44,7 @@ const StorageScreen: React.FC<{ baseId: string; status: AppAuthStatus }> = ({ ba
   const [draft, setDraft] = useState<StorageSettings | null>(null);
   const [newFolder, setNewFolder] = useState('');
   const [newType, setNewType] = useState('');
+  const [typeError, setTypeError] = useState(false);
   const [deleting, setDeleting] = useState<string | null>(null);
   // A folder to make public: asked first, because anyone can then open its files
   const [publishing, setPublishing] = useState<string | null>(null);
@@ -65,7 +67,7 @@ const StorageScreen: React.FC<{ baseId: string; status: AppAuthStatus }> = ({ ba
   })();
 
   const set = <K extends keyof StorageSettings>(k: K, v: StorageSettings[K]) => setDraft((d) => (d ? { ...d, [k]: v } : d));
-  const folderError = newFolder && !FOLDER_NAME.test(newFolder) ? 'Lower-case letters, digits, - and _, up to 40.' : undefined;
+  const folderError = !!newFolder && !FOLDER_NAME.test(newFolder);
 
   const deleteFolder = (name: string, force = false) =>
     m.removeFolder.mutate(
@@ -89,7 +91,10 @@ const StorageScreen: React.FC<{ baseId: string; status: AppAuthStatus }> = ({ ba
 
   const addFolder = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newFolder || folderError) return;
+    if (!newFolder || folderError) {
+      document.getElementById('new-folder')?.focus();
+      return;
+    }
     m.addFolder.mutate(newFolder, {
       onSuccess: () => {
         toast.success(`Folder ${newFolder}/ added. Set who may use it on Roles & rules.`);
@@ -110,8 +115,12 @@ const StorageScreen: React.FC<{ baseId: string; status: AppAuthStatus }> = ({ ba
 
   const addType = () => {
     const t = newType.trim().toLowerCase();
-    if (!t || !draft || draft.allowed_types.includes(t)) return;
-    set('allowed_types', [...draft.allowed_types, t]);
+    if (!draft) return;
+    if (!FILE_TYPE.test(t)) {
+      setTypeError(true);
+      return;
+    }
+    if (!draft.allowed_types.includes(t)) set('allowed_types', [...draft.allowed_types, t]);
     setNewType('');
   };
 
@@ -141,7 +150,7 @@ const StorageScreen: React.FC<{ baseId: string; status: AppAuthStatus }> = ({ ba
               <SettingRow label="Delete files">
                 <Toggle label="Delete files" disabled={!draft.enabled} checked={draft.allow_delete} onChange={(v) => set('allow_delete', v)} />
               </SettingRow>
-              <SettingRow label="Largest file">
+              <SettingRow label="Largest file" hint={`1 to ${MAX_FILE_MB} MB.`}>
                 <span className="flex items-center gap-2">
                   <input
                     type="number"
@@ -153,13 +162,13 @@ const StorageScreen: React.FC<{ baseId: string; status: AppAuthStatus }> = ({ ba
                     value={draft.max_file_mb}
                     onChange={(e) => set('max_file_mb', Math.max(1, Math.min(MAX_FILE_MB, Number(e.target.value) || 1)))}
                   />
-                  <span className="w-[68px] text-sm text-secondary">MB</span>
+                  <span className="w-18 text-sm text-gray-600">MB</span>
                 </span>
               </SettingRow>
             </Card>
             <Card
               title="Folders"
-              intro="Each folder has its own rules: who may download and who may upload. Files outside a folder can’t be reached by apps."
+              intro="Each folder has its own rules: who may download and who may upload."
               actions={
                 <Button
                   icon={<ShieldCheck className="w-4 h-4" />}
@@ -170,20 +179,18 @@ const StorageScreen: React.FC<{ baseId: string; status: AppAuthStatus }> = ({ ba
               }
             >
               {draft.folders.length === 0 ? (
-                <p className="text-sm text-secondary mb-3">No folders yet.</p>
+                <p className="text-sm text-secondary">No folders yet.</p>
               ) : (
-                <ul className="divide-y border-t mb-3">
+                <ul className="flex flex-col">
                   {draft.folders.map((f) => (
-                    <li key={f.name} className="flex items-center gap-3 py-2.5">
-                      <FolderOpen className="w-4 h-4 text-gray-400" />
-                      <span className="flex-1 font-mono text-sm text-primary">{f.name}/</span>
+                    <li key={f.name} className="flex flex-wrap items-center gap-x-3 gap-y-2 py-2.5 border-t">
+                      <FolderOpen className="w-4 h-4 shrink-0 text-gray-500" />
+                      <span className="flex-[1_1_67.5px] font-mono text-sm text-primary">{f.name}/</span>
                       {f.pending && <Badge tone="amber">Rules pending</Badge>}
-                      {f.public && <Badge tone="amber">Public</Badge>}
-                      <span className="text-xs text-secondary">
+                      <span className="text-xs text-gray-600">
                         {f.file_count > 0 && `${filesOf(f.name)} · `}Added {formatDate(f.created_at)}
                       </span>
-                      <span className="flex items-center gap-1.5 text-xs text-secondary">
-                        <Globe className="w-3.5 h-3.5" aria-hidden />
+                      <span className="flex items-center gap-1 text-xs text-gray-600">
                         Public
                         <Toggle
                           label={`Public folder ${f.name}`}
@@ -192,7 +199,7 @@ const StorageScreen: React.FC<{ baseId: string; status: AppAuthStatus }> = ({ ba
                           onChange={(v) => (v ? setPublishing(f.name) : setPublic(f.name, false))}
                         />
                       </span>
-                      <button type="button" aria-label={`Delete ${f.name}`} className={`${iconButtonClass} -mr-2 hover:bg-red-50 hover:text-red-600`} onClick={() => setDeleting(f.name)}>
+                      <button type="button" aria-label={`Delete ${f.name}`} className={`${iconButtonClass} hover:bg-red-50 hover:text-red-600`} onClick={() => setDeleting(f.name)}>
                         <Trash2 className="w-4 h-4" />
                       </button>
                     </li>
@@ -205,22 +212,22 @@ const StorageScreen: React.FC<{ baseId: string; status: AppAuthStatus }> = ({ ba
                 </label>
                 <div className="flex items-center gap-2">
                   <input id="new-folder" className={inputClass} placeholder="e.g. avatars" value={newFolder} maxLength={40} onChange={(e) => setNewFolder(e.target.value.trim())} />
-                  <Button type="submit" icon={<Plus className="w-4 h-4" />} busy={m.addFolder.isPending} disabled={!newFolder || !!folderError}>
+                  <Button type="submit" icon={<Plus className="w-4 h-4" />} busy={m.addFolder.isPending}>
                     Add folder
                   </Button>
                 </div>
-                {folderError && <span className="text-xs text-red-600">{folderError}</span>}
+                <span className={`text-xs ${folderError ? 'text-red-600' : 'text-gray-600'}`}>{FOLDER_NAME_HINT}</span>
               </form>
             </Card>
           </Columns>
 
           <Card>
-            <SettingPair>
-              <div>
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              <div className="flex flex-col gap-4">
                 <div className="text-sm font-medium text-primary">Allowed file types</div>
-                <div className="mt-0.5 text-xs leading-snug text-secondary">MIME types such as image/png, or image/* for every image. Empty allows any type.</div>
+                <div className="text-xs text-gray-600">MIME types such as image/png, or image/* for every image. Empty allows any type.</div>
               </div>
-              <div className="flex flex-col gap-2.5">
+              <div className="flex flex-col gap-4">
                 <div className="flex gap-2">
                   <input
                     aria-label="Add a file type"
@@ -228,7 +235,10 @@ const StorageScreen: React.FC<{ baseId: string; status: AppAuthStatus }> = ({ ba
                     placeholder="e.g. application/pdf"
                     value={newType}
                     disabled={!draft.enabled}
-                    onChange={(e) => setNewType(e.target.value)}
+                    onChange={(e) => {
+                      setNewType(e.target.value);
+                      setTypeError(false);
+                    }}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter') {
                         e.preventDefault();
@@ -236,35 +246,41 @@ const StorageScreen: React.FC<{ baseId: string; status: AppAuthStatus }> = ({ ba
                       }
                     }}
                   />
-                  <Button disabled={!/^[a-z]+\/[a-z0-9.+*-]+$/i.test(newType.trim())} onClick={addType}>
+                  <Button disabled={!draft.enabled} onClick={addType}>
                     Add
                   </Button>
                 </div>
+                {typeError && <span className="text-xs text-red-600">Write a type such as image/png or image/*.</span>}
                 {draft.allowed_types.length > 0 && (
                   <div className="flex flex-wrap gap-1.5">
                     {draft.allowed_types.map((t) => (
-                      <span key={t} className="inline-flex items-center gap-1 rounded-full bg-gray-100 pl-2.5 pr-1.5 py-1 text-xs font-mono text-gray-800">
+                      <Badge key={t}>
                         {t}
-                        <button type="button" aria-label={`Remove ${t}`} className="p-0.5 rounded-full hover:bg-gray-200" onClick={() => set('allowed_types', draft.allowed_types.filter((x) => x !== t))}>
+                        <button
+                          type="button"
+                          aria-label={`Remove ${t}`}
+                          className="ml-1 rounded-sm text-gray-500 hover:text-red-600"
+                          onClick={() => set('allowed_types', draft.allowed_types.filter((x) => x !== t))}
+                        >
                           <X className="w-3 h-3" />
                         </button>
-                      </span>
+                      </Badge>
                     ))}
                   </div>
                 )}
               </div>
-            </SettingPair>
+            </div>
           </Card>
 
           <Card title="Endpoints" intro="Send the public key and, for a signed-in user, their access token.">
             <div className="overflow-x-auto">
-              <table className={tableClass}>
+              <table className={`${tableClass} min-w-[615px]`}>
                 <thead>
                   <tr>
-                    <th>Method</th>
-                    <th>Address</th>
-                    <th>What it does</th>
-                    <th />
+                    <th className="w-[12%]">Method</th>
+                    <th className="w-[56%]">Address</th>
+                    <th className="w-[24%]">What it does</th>
+                    <th className="w-[8%]" />
                   </tr>
                 </thead>
                 <tbody>
@@ -273,22 +289,22 @@ const StorageScreen: React.FC<{ baseId: string; status: AppAuthStatus }> = ({ ba
                     ['GET', '/storage/{folder}/{path}', 'Download a file'],
                     ['PUT', '/storage/{folder}/{path}', 'Upload or replace a file'],
                     ['DELETE', '/storage/{folder}/{path}', 'Delete a file'],
-                    ['GET', '/storage/{folder}/{path}?link=true', 'Get a link for <img>, for 1 hour'],
+                    ['GET', '/storage/{folder}/{path}?link=true', 'Get a link for an image, for 1 hour'],
                     ['GET', '/files/{folder}/{path}', 'Open a file of a public folder'],
                   ].map(([method, path, what]) => (
                     <tr key={`${method}${path}`}>
                       <td>
-                        <code className="text-xs font-semibold text-primary">{method}</code>
+                        <code className="font-mono font-semibold">{method}</code>
                       </td>
                       <td>
-                        <code className="text-xs text-primary break-all">
+                        <code className="font-mono text-xs text-primary wrap-anywhere">
                           {basePath}
                           {path}
                         </code>
                       </td>
-                      <td className="text-xs text-secondary whitespace-nowrap">{what}</td>
-                      <td className="py-2! text-right">
-                        <CopyButton text={`${basePath}${path}`} label="Copy URL" className="-mr-2" />
+                      <td>{what}</td>
+                      <td>
+                        <CopyButton text={`${basePath}${path}`} label="Copy URL" />
                       </td>
                     </tr>
                   ))}

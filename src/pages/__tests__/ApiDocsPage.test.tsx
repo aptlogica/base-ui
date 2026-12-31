@@ -106,38 +106,18 @@ describe('ApiDocsPage', () => {
     }
   });
 
-  it('switches the examples between cURL and JavaScript', () => {
+  it('shows every scenario with its request in cURL and JavaScript, and its response', () => {
     mockStatus(ENABLED);
     renderPage();
     openPage('List tables');
 
-    expect(screen.getByRole('button', { name: 'cURL' })).toHaveAttribute('aria-pressed', 'true');
-    fireEvent.click(screen.getByRole('button', { name: 'JavaScript' }));
-
-    expect(screen.getByRole('button', { name: 'JavaScript' })).toHaveAttribute('aria-pressed', 'true');
-    expect(codePanels().some((code) => code.startsWith(`const res = await fetch("${BASE}/tables", {`))).toBe(true);
-    expect(codePanels().some((code) => code.startsWith('curl'))).toBe(false);
-
-    // The language stays picked on other pages
-    openPage('Get a table and its fields');
-    expect(screen.getByRole('button', { name: 'JavaScript' })).toHaveAttribute('aria-pressed', 'true');
-  });
-
-  it('shows the scenario picked in the examples', () => {
-    mockStatus(ENABLED);
-    renderPage();
-    openPage('List tables');
-
-    const examples = screen.getByRole('group', { name: 'Examples' });
-    const wrongBase = within(examples).getByRole('button', { name: /Wrong base ID/ });
-    expect(wrongBase).toHaveAttribute('aria-pressed', 'false');
-    expect(codePanels().some((code) => code.startsWith('HTTP/1.1 200 OK'))).toBe(true);
-
-    fireEvent.click(wrongBase);
-
-    expect(wrongBase).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByText(/Every endpoint answers this way/)).toBeInTheDocument();
-    expect(codePanels().some((code) => code.startsWith('HTTP/1.1 404 Not Found'))).toBe(true);
+    const { examples } = ENDPOINT_GROUPS.flatMap((g) => g.endpoints).find((e) => e.title === 'List tables')!;
+    for (const example of examples) expect(screen.getByText(example.title)).toBeInTheDocument();
+    const starting = (text: string) => codePanels().filter((code) => code.startsWith(text)).length;
+    expect(starting('curl')).toBe(examples.length);
+    expect(starting('const res = await fetch(')).toBe(examples.length);
+    expect(starting('HTTP/1.1 200 OK')).toBeGreaterThan(0);
+    expect(starting('HTTP/1.1 404 Not Found')).toBeGreaterThan(0);
   });
 
   it('marks the page picked in the menu', () => {
@@ -164,22 +144,19 @@ describe('ApiDocsPage', () => {
     expect(screen.getByText(/No pages match/)).toBeInTheDocument();
   });
 
-  it('moves to the next and previous page', () => {
+  it('moves to the next page', () => {
     mockStatus(ENABLED);
     renderPage();
 
-    fireEvent.click(screen.getByRole('button', { name: /Next\s*Live docs/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Next: Live docs/ }));
     expect(screen.getByRole('heading', { name: 'Live docs', level: 2 })).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole('button', { name: /Previous\s*Introduction/ }));
-    expect(screen.getByRole('heading', { name: 'Introduction', level: 2 })).toBeInTheDocument();
   });
 
   it('goes back to home', () => {
     mockStatus(ENABLED);
     renderPage();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Back to home' }));
+    fireEvent.click(screen.getByRole('link', { name: 'Back to home' }));
 
     expect(screen.getByTestId('where')).toHaveTextContent('/workspace');
   });

@@ -65,7 +65,7 @@ describe('App users: add several', () => {
     fireEvent.change(screen.getByLabelText(/^Password/), { target: { value: 'long-enough' } });
     fireEvent.click(screen.getByRole('button', { name: 'Add 3 users' }));
     expect(await screen.findByText('1 added, 1 already existed, 1 not added.')).toBeInTheDocument();
-    expect(within(screen.getByRole('list', { name: 'Results' })).getByText('Too slow')).toBeInTheDocument();
+    expect(within(screen.getByRole('table', { name: 'Results' })).getByText('Too slow')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Try the failed ones again' }));
     fireEvent.click(screen.getByRole('button', { name: 'Add 1 user' }));
     await waitFor(() => expect(createMany).toHaveBeenCalledTimes(2));

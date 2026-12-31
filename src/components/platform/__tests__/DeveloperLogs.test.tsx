@@ -2,20 +2,18 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, within, act } from '@testing-library/react';
 import DeveloperLogs from '../DeveloperLogs';
 import { useBaseApi } from '../useBaseApi';
-import { useBaseApiLogCount, useBaseApiLogs, useOldestBaseApiLog } from '../useBaseApiLogs';
+import { useBaseApiLogCount, useBaseApiLogs } from '../useBaseApiLogs';
 import type { BaseApiLogEntry } from '../../../service/clientService';
 
 vi.mock('../useBaseApi', () => ({ useBaseApi: vi.fn() }));
 vi.mock('../useBaseApiLogs', () => ({
   useBaseApiLogs: vi.fn(),
   useBaseApiLogCount: vi.fn(),
-  useOldestBaseApiLog: vi.fn(),
 }));
 
 const useBaseApiMock = vi.mocked(useBaseApi);
 const useLogsMock = vi.mocked(useBaseApiLogs);
 const useCountMock = vi.mocked(useBaseApiLogCount);
-const useOldestMock = vi.mocked(useOldestBaseApiLog);
 
 const fetchNextPage = vi.fn();
 const refetch = vi.fn();
@@ -106,7 +104,6 @@ describe('DeveloperLogs', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     useBaseApiMock.mockReturnValue({ data: { base_id: 'base-1', enabled: true } } as any);
-    useOldestMock.mockReturnValue({ data: '2026-11-12T08:00:00Z' } as any);
     mockCounts(11);
     mockLogs([errorEntry, warnEntry, infoEntry]);
     Object.defineProperty(navigator, 'clipboard', {
@@ -119,31 +116,20 @@ describe('DeveloperLogs', () => {
     vi.useRealTimers();
   });
 
-  it('shows the title, the service and env chips and the retention note', () => {
+  it('shows the title and the retention note', () => {
     render(<DeveloperLogs baseId="base-1" />);
 
-    expect(screen.getByRole('heading', { name: 'Logs' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Request log' })).toBeInTheDocument();
     expect(screen.getByText('Every API call to this base, with its status, timing and error.')).toBeInTheDocument();
-    expect(screen.getByText('service: sereni-base')).toBeInTheDocument();
-    expect(screen.getByText('env: dev')).toBeInTheDocument();
-    const note = screen.getByRole('note');
-    expect(note).toHaveTextContent('Logs are kept for 14 days, then deleted automatically.');
-    expect(note).toHaveTextContent('Oldest entry available: 12 Nov 2026.');
-  });
-
-  it('leaves out the oldest entry until it is known', () => {
-    useOldestMock.mockReturnValue({ data: undefined } as any);
-    render(<DeveloperLogs baseId="base-1" />);
-
-    expect(screen.getByRole('note')).not.toHaveTextContent('Oldest entry');
+    expect(screen.getAllByRole('note')[0]).toHaveTextContent('Logs are kept for 14 days, then deleted automatically.');
   });
 
   it('shows one row per entry with level, request, status, duration and message', () => {
     render(<DeveloperLogs baseId="base-1" />);
 
     const rows = within(screen.getByRole('table')).getAllByRole('row');
-    // header, 3 entries and the opened first entry's details
-    expect(rows).toHaveLength(5);
+    // header and 3 entries
+    expect(rows).toHaveLength(4);
 
     const first = rows[1];
     expect(within(first).getByText('10:31:44')).toBeInTheDocument();
@@ -151,16 +137,13 @@ describe('DeveloperLogs', () => {
     expect(within(first).getByText('Error')).toBeInTheDocument();
     expect(within(first).getByText('GET')).toBeInTheDocument();
     expect(within(first).getByText('/tables')).toBeInTheDocument();
-    expect(within(first).getByText('Base: bs_3eijvir3og')).toBeInTheDocument();
     expect(within(first).getByText('500')).toBeInTheDocument();
     expect(within(first).getByText('3 ms')).toBeInTheDocument();
     expect(within(first).getByText('Something went wrong on our side while loading the tables list.')).toBeInTheDocument();
-    expect(within(first).getByText('Try again. If it keeps happening, share the request ID with support.')).toBeInTheDocument();
 
-    const warn = rows[3];
+    const warn = rows[2];
     expect(within(warn).getByText('Warning')).toBeInTheDocument();
     expect(within(warn).getByText('/tables/Default Table/records/rec_1042')).toBeInTheDocument();
-    expect(within(warn).getByText('Table: Default Table')).toBeInTheDocument();
     expect(within(warn).getByText('404')).toBeInTheDocument();
   });
 
@@ -175,7 +158,8 @@ describe('DeveloperLogs', () => {
 
     expect(screen.getByText('Response sent')).toBeInTheDocument();
     expect(screen.getByText('req_12590f1df22e4853a012541a55ff4f92')).toBeInTheDocument();
-    expect(screen.getByText('log.api.server_error')).toBeInTheDocument();
+    expect(screen.getByText('Try again. If it keeps happening, share the request ID with support.')).toBeInTheDocument();
+    expect(screen.getByText('Something went wrong on our side.')).toBeInTheDocument();
     expect(screen.getByText('internal_error')).toBeInTheDocument();
     expect(screen.getByText(/"code": "internal_error"/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /^Hide details of GET \/tables/ })).toHaveAttribute('aria-expanded', 'true');
@@ -208,16 +192,15 @@ describe('DeveloperLogs', () => {
     expect(navigator.clipboard.writeText).toHaveBeenCalledWith('req_12590f1df22e4853a012541a55ff4f92');
 
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Copy JSON' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Copy' }));
     });
     expect(navigator.clipboard.writeText).toHaveBeenLastCalledWith(JSON.stringify(errorEntry.fields?.response, null, 2));
   });
 
-  it('shows the count on All and the total in the footer', () => {
+  it('shows the total in the footer', () => {
     render(<DeveloperLogs baseId="base-1" />);
 
-    expect(screen.getByRole('button', { name: /^All\s*11$/ })).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByText('Showing 3 of 11 entries · newest first')).toBeInTheDocument();
+    expect(screen.getByText('Showing 3 of 11 entries')).toBeInTheDocument();
   });
 
   it('asks for the last 24 hours with no other filter at first', () => {
@@ -231,13 +214,10 @@ describe('DeveloperLogs', () => {
   it('filters by level, with its own total in the footer', () => {
     render(<DeveloperLogs baseId="base-1" />);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Errors' }));
+    fireEvent.change(screen.getByLabelText('Level'), { target: { value: 'error' } });
 
     expect(lastListFilters()).toMatchObject({ level: 'error' });
-    expect(screen.getByRole('button', { name: 'Errors' })).toHaveAttribute('aria-pressed', 'true');
-    // the All chip counts without the level, the footer with it
-    const countCalls = useCountMock.mock.calls.slice(-2).map((c) => c[1]);
-    expect(countCalls).toContainEqual(expect.objectContaining({ level: 'error' }));
+    expect(useCountMock.mock.calls.at(-1)?.[1]).toMatchObject({ level: 'error' });
   });
 
   it('filters by method, time and status class (a status class is a level)', () => {
@@ -257,14 +237,14 @@ describe('DeveloperLogs', () => {
   it('asks nothing and says why when the level and the status exclude each other', () => {
     render(<DeveloperLogs baseId="base-1" />);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Errors' }));
+    fireEvent.change(screen.getByLabelText('Level'), { target: { value: 'error' } });
     fireEvent.change(screen.getByLabelText('Status'), { target: { value: '2xx' } });
 
     expect(lastListFilters()).toBeNull();
     mockLogs([]);
     fireEvent.change(screen.getByLabelText('Method'), { target: { value: 'GET' } });
     expect(screen.getByText(/exclude each other/)).toBeInTheDocument();
-    expect(screen.getByText('Showing 0 of 0 entries · newest first')).toBeInTheDocument();
+    expect(screen.getByText('Showing 0 of 0 entries')).toBeInTheDocument();
   });
 
   it('searches after a short pause', () => {
@@ -318,7 +298,7 @@ describe('DeveloperLogs', () => {
     render(<DeveloperLogs baseId="base-1" />);
 
     expect(screen.getByRole('alert')).toHaveTextContent('Log service is not configured');
-    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(refetch).toHaveBeenCalledTimes(1);
   });
 

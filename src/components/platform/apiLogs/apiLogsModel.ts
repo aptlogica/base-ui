@@ -6,7 +6,6 @@ import type { BaseApiLogEntry, BaseApiLogFilters } from '../../../service/client
 
 // How long the log service keeps entries (LOGSERVICE_RETENTION_DAYS, 14 unless the server says otherwise)
 export const LOG_RETENTION_DAYS = 14;
-export const LOG_SERVICE_NAME = 'sereni-base';
 export const LOG_PAGE_SIZE = 50;
 
 // The log service refuses a window longer than the retention period, so the longest window stops a little short
@@ -91,15 +90,9 @@ export const timeWindow = (range: TimeRange, now: number): { start: string; end:
   return { start: new Date(now - spans[range]).toISOString(), end: new Date(now).toISOString() };
 };
 
-// The filters of the log endpoints for the screen's filters, or null when none can match.
-// withLevel false leaves the level out: the count of the "All" chip.
-export const toLogFilters = (
-  state: LogFilterState,
-  now: number,
-  options: { withLevel?: boolean } = {}
-): BaseApiLogFilters | null => {
-  const { withLevel = true } = options;
-  const level = effectiveLevel(withLevel ? state.level : 'all', state.status);
+// The filters of the log endpoints for the screen's filters, or null when none can match
+export const toLogFilters = (state: LogFilterState, now: number): BaseApiLogFilters | null => {
+  const level = effectiveLevel(state.level, state.status);
   if (level === 'none') return null;
   const filters: BaseApiLogFilters = { ...timeWindow(state.time, now) };
   if (level !== 'all') filters.level = level;
@@ -111,27 +104,26 @@ export const toLogFilters = (
 
 // ---- Showing an entry ----
 
-export type Tone = 'error' | 'warn' | 'info' | 'ok' | 'neutral';
+// The colours of the badges of the Developer screens
+export type Tone = 'red' | 'amber' | 'green' | 'gray';
 
 const LEVELS: Record<string, { label: string; tone: Tone }> = {
-  error: { label: 'Error', tone: 'error' },
-  fatal: { label: 'Error', tone: 'error' },
-  warn: { label: 'Warning', tone: 'warn' },
-  info: { label: 'Info', tone: 'info' },
-  debug: { label: 'Debug', tone: 'neutral' },
+  error: { label: 'Error', tone: 'red' },
+  fatal: { label: 'Error', tone: 'red' },
+  warn: { label: 'Warning', tone: 'amber' },
+  info: { label: 'Info', tone: 'green' },
+  debug: { label: 'Debug', tone: 'gray' },
 };
 
 export const levelInfo = (level: string): { label: string; tone: Tone } =>
-  LEVELS[level?.toLowerCase()] ?? { label: level || 'Info', tone: 'neutral' };
+  LEVELS[level?.toLowerCase()] ?? { label: level || 'Info', tone: 'gray' };
 
 export const statusTone = (status: number | undefined): Tone => {
-  if (status === undefined) return 'neutral';
-  if (status >= 500) return 'error';
-  if (status >= 400) return 'warn';
-  return 'ok';
+  if (status === undefined) return 'gray';
+  if (status >= 500) return 'red';
+  if (status >= 400) return 'amber';
+  return 'green';
 };
-
-export const METHOD_TONES: Record<string, Tone> = { GET: 'ok', POST: 'info', PATCH: 'warn', PUT: 'warn', DELETE: 'error' };
 
 // /api/v1/bs_3eijvir3og/tables -> /tables: the base is the screen's, so the address starts after it
 export const displayPath = (path: string | undefined): string => {
@@ -181,23 +173,6 @@ export const formatLogTime = (iso: string): { time: string; date: string } => {
     time: d.toISOString().slice(11, 19),
     date: `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`,
   };
-};
-
-// The label/value pairs of the opened row
-export const entryDetails = (entry: BaseApiLogEntry): { label: string; value: string }[] => {
-  const f = entry.fields ?? {};
-  const dash = (v: string | undefined) => (v && v.length > 0 ? v : '—');
-  return [
-    { label: 'Request ID', value: dash(f.request_id) },
-    { label: 'Event', value: dash(f.event) },
-    { label: 'Endpoint', value: dash(f.api) },
-    { label: 'Base', value: dash(f.base_id) },
-    { label: 'Table', value: dash(f.table) },
-    { label: 'Error code', value: dash(f.error_code) },
-    { label: 'Raw message', value: dash(f.error_message) },
-    { label: 'Service', value: dash(entry.service) },
-    { label: 'Env', value: dash(entry.labels?.env) },
-  ];
 };
 
 // The response the API sent, as shown and copied; '' when none was stored

@@ -21,7 +21,7 @@ vi.mock('../../../hooks/useDeveloper', () => {
     useEmailLinks: () => ({ data: [] }),
     useAppUser: () => ({ data: user }),
     useAppRules: () => ({ data: { roles: [] } }),
-    useAppUserMutations: () => ({ action: idle, roles: idle, workspaceRoles: idle, apps: { mutate: setApps, isPending: false }, create: idle, update: idle, remove: idle }),
+    useAppUserMutations: () => ({ action: idle, roles: idle, workspaceRoles: idle, apps: { mutateAsync: setApps, isPending: false }, create: idle, update: idle, remove: idle }),
     useWorkspaceLoginSettings: () => ({ data: undefined }),
     useSaveWorkspaceLoginSettings: () => ({ mutate: vi.fn(), isPending: false }),
     useWorkspaceRoles: () => ({ data: undefined }),
@@ -141,8 +141,9 @@ describe('App users: apps', () => {
     open({});
     fireEvent.click(screen.getByText('a@b.co'));
     fireEvent.click(screen.getByRole('checkbox', { name: 'Access to Sales' }));
-    expect(setApps.mock.calls[0][0]).toEqual({ id: 'u1', baseIds: ['b2', 'b1'] });
+    expect(setApps).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('checkbox', { name: 'Access to Support' }));
-    expect(setApps.mock.calls[1][0]).toEqual({ id: 'u1', baseIds: [] });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(setApps.mock.calls[0][0]).toEqual({ id: 'u1', baseIds: ['b1'] });
   });
 });

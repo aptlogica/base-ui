@@ -194,7 +194,12 @@ export const useWorkspaceDeveloperOn = (workspaceId: string | undefined, enabled
     staleTime: 60_000,
     retry: false,
   });
-  return { on: isError || (!!data && (!data.configured || data.state === 'on')), isLoading };
+  return {
+    on: isError || (!!data && (!data.configured || data.state === 'on')),
+    /** Of app login itself; undefined while it isn't known, or on a server without the login service */
+    appLogin: data?.configured ? data.state : undefined,
+    isLoading,
+  };
 };
 
 export const useWorkspaceLoginSettings = (workspaceId: string) =>

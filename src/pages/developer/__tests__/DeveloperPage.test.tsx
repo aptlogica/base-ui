@@ -6,7 +6,7 @@ import { DEVELOPER_ROUTE, WORKSPACE_DEVELOPER_ROUTE, useDeveloperPopup } from '.
 import { useNavigationStore } from '../../../stores/navigationStore';
 import { useWorkspaceAccess } from '../../../hooks/useWorkspaceAccess';
 
-vi.mock('../../../service/clientService', () => ({ updateClientWorkspaceAndBase: vi.fn() }));
+vi.mock('../../../service/clientService', () => ({ updateClientWorkspaceAndBase: vi.fn(), getApiOrigin: () => 'https://api.example.com' }));
 vi.mock('../../../hooks/useApi', () => ({ useWorkspaces: () => ({ isLoading: false }) }));
 vi.mock('../../../hooks/useWorkspaceAccess', () => ({ useWorkspaceAccess: vi.fn() }));
 const { appAuthStatus, baseApi, workspace } = vi.hoisted(() => ({
@@ -135,7 +135,7 @@ describe('Developer popup', () => {
     workspace.on = false;
     try {
       renderAt(`${DEV}/keys`);
-      expect(screen.getByText('Turn on the workspace first')).toBeInTheDocument();
+      expect(screen.getByText('Turn on app login first')).toBeInTheDocument();
       expect(screen.queryByText('keys dialog')).not.toBeInTheDocument();
       fireEvent.click(screen.getByRole('button', { name: 'Open workspace Developer' }));
       expect(screen.getByText('workspace developer /workspace/w1/developer')).toBeInTheDocument();
@@ -197,7 +197,7 @@ describe('Developer popup', () => {
     it('shows the API status and the logs only, without asking for the owners’ status', () => {
       renderAt(DEV);
       expect(screen.getByRole('heading', { name: 'API status' })).toBeInTheDocument();
-      expect(screen.getByText('/api/v1/bs_1')).toBeInTheDocument();
+      expect(screen.getByText('https://api.example.com/api/v1/bs_1')).toBeInTheDocument();
       expect(screen.getByText('View only')).toBeInTheDocument();
       for (const name of ['API keys', 'Documentation', 'API reference', 'Storage API', 'Workspace settings']) {
         expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
@@ -224,8 +224,8 @@ describe('Developer popup', () => {
   it('tells people who are not owners, with a way to close', () => {
     vi.mocked(useWorkspaceAccess).mockReturnValue({ isAdmin: false } as ReturnType<typeof useWorkspaceAccess>);
     renderAt(DEV);
-    expect(screen.getByText('Only owners and co-owners')).toBeInTheDocument();
-    fireEvent.click(screen.getAllByRole('button', { name: 'Close' })[1]);
+    expect(screen.getByText('You don’t have access to Developer')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Back to home' }));
     expect(popup()).not.toBeInTheDocument();
   });
 });

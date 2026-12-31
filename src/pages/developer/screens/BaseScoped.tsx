@@ -14,8 +14,10 @@ import { Empty, ErrorNote, Loading, linkClass, selectClass } from './ui';
 export const BaseScoped: React.FC<{
   workspaceId: string;
   bases: WorkspaceBase[];
+  /** The space above the picker */
+  className?: string;
   children: (baseId: string, status: AppAuthStatus) => React.ReactNode;
-}> = ({ workspaceId, bases, children }) => {
+}> = ({ workspaceId, bases, className = 'pt-6', children }) => {
   const [params, setParams] = useSearchParams();
   const navigate = useNavigate();
   const usable = bases.filter((b) => b.app_login === 'on');
@@ -25,7 +27,7 @@ export const BaseScoped: React.FC<{
 
   if (!usable.length)
     return (
-      <div className="px-6 lg:px-10 pt-8">
+      <div className="px-[clamp(12px,2vw,18px)] pt-8">
         <Empty icon={<Database className="w-5 h-5" />} title="No base has app login on">
           Turn on app login in a base’s Overview first.
         </Empty>
@@ -44,11 +46,11 @@ export const BaseScoped: React.FC<{
 
   return (
     <div className="flex flex-col">
-      <div className="flex flex-wrap items-center gap-3 px-6 lg:px-10 pt-6">
+      <div className={`flex flex-wrap items-center gap-3 px-[clamp(12px,2vw,18px)] ${className}`}>
         <label htmlFor="scoped-base" className="text-sm font-medium text-primary">
           Base
         </label>
-        <select id="scoped-base" className={`${selectClass} w-64!`} value={baseId} onChange={(e) => pick(e.target.value)}>
+        <select id="scoped-base" className={`${selectClass} w-[221px]!`} value={baseId} onChange={(e) => pick(e.target.value)}>
           {usable.map((b) => (
             <option key={b.base_id} value={b.base_id}>
               {b.title}
@@ -56,11 +58,11 @@ export const BaseScoped: React.FC<{
           ))}
         </select>
         <button type="button" className={`${linkClass} inline-flex items-center gap-1`} onClick={() => navigate(`/workspace/${workspaceId}/base/${baseId}/developer`)}>
-          Open this base’s Developer <ArrowRight className="w-3.5 h-3.5" />
+          Open this base’s Developer <ArrowRight className="w-[11px] h-[11px]" />
         </button>
       </div>
       {error && (
-        <div className="px-6 lg:px-10 pt-4">
+        <div className="px-[clamp(12px,2vw,18px)] pt-4">
           <ErrorNote error={error} onRetry={() => void refetch()} />
         </div>
       )}

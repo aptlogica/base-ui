@@ -8,7 +8,7 @@ import { CheckCircle2, FlaskConical, Info, Play, XCircle } from 'lucide-react';
 import { useToast } from '../../../components/common/Toast';
 import { useAppRules, useAppUser, useAppUsers, useTestAccess } from '../../../hooks/useDeveloper';
 import type { AccessRule, AccessTestResult, AppAuthStatus } from '../../../types/developer';
-import { Badge, Button, Card, Empty, ErrorNote, Field, Loading, Screen, inputClass, roleLabel, selectClass } from './ui';
+import { Badge, Button, Card, Columns, Empty, ErrorNote, Field, Loading, Screen, bleedTableClass, capsClass, focusClass, inputClass, roleLabel, selectClass } from './ui';
 
 const ANONYMOUS = 'anonymous';
 
@@ -52,10 +52,8 @@ const TestAsUserScreen: React.FC<{ baseId: string; workspaceId: string; status: 
           Add a table to this base first.
         </Empty>
       ) : (
-        <div className="grid grid-cols-1 lg:grid-cols-[5fr_6fr] gap-5">
+        <Columns className="items-start">
           <Card>
-            <div className="flex flex-col gap-5">
-              <div className="flex flex-col gap-2">
                 <Field label="As">
                   <select className={selectClass} value={subject} onChange={(e) => setSubject(e.target.value)}>
                     <option value={ANONYMOUS}>Anonymous (not signed in)</option>
@@ -70,12 +68,11 @@ const TestAsUserScreen: React.FC<{ baseId: string; workspaceId: string; status: 
                 </Field>
                 <input aria-label="Find a user" className={inputClass} placeholder="Find a user by email…" value={search} onChange={(e) => setSearch(e.target.value)} />
                 {chosen && subject !== ANONYMOUS && (
-                  <p className="text-xs text-secondary">
+                  <p className="text-xs text-gray-600">
                     Roles on {status.base_title}: Authenticated{chosen.roles?.length ? `, ${chosen.roles.join(', ')}` : ''}
                     {rules?.settings.anonymous_for_signed_in ? ', plus Anonymous’ rules' : ''}.
                   </p>
                 )}
-              </div>
               <Field label="Table">
                 <select className={selectClass} value={tableId} onChange={(e) => setTableId(e.target.value)}>
                   {tables.map((t) => (
@@ -94,18 +91,17 @@ const TestAsUserScreen: React.FC<{ baseId: string; workspaceId: string; status: 
                     role="radio"
                     aria-checked={action === a}
                     onClick={() => setAction(a)}
-                    className={`h-8 rounded-lg text-sm font-medium transition-colors ${
-                      action === a ? 'bg-brand-50 text-green-700 ring-1 ring-inset ring-brand-300' : 'text-gray-700 hover:bg-gray-50'
+                    className={`p-[5px] rounded-lg text-sm font-medium transition-colors ${focusClass} ${
+                      action === a ? 'bg-brand-50 text-green-700' : 'text-secondary hover:bg-gray-50'
                     }`}
                   >
                     {a === 'read' ? 'Read' : 'Write'}
                   </button>
                 ))}
               </div>
-              <Button variant="primary" className="w-full h-11!" icon={<Play className="w-4 h-4" />} busy={test.isPending} disabled={!tableId} onClick={run}>
+              <Button variant="primary" className="w-full" icon={<Play className="w-4 h-4" />} busy={test.isPending} disabled={!tableId} onClick={run}>
                 Run test
               </Button>
-            </div>
           </Card>
           {test.data ? (
             <ResultCard result={test.data} baseId={baseId} />
@@ -114,7 +110,7 @@ const TestAsUserScreen: React.FC<{ baseId: string; workspaceId: string; status: 
               Choose a user, a table and an action, then run the test. The answer shows here.
             </Empty>
           )}
-        </div>
+        </Columns>
       )}
     </Screen>
   );
@@ -123,17 +119,19 @@ const TestAsUserScreen: React.FC<{ baseId: string; workspaceId: string; status: 
 const ResultCard: React.FC<{ result: AccessTestResult; baseId: string }> = ({ result, baseId }) => {
   const navigate = useNavigate();
   const { workspaceId } = useParams();
+  // Roles that would allow it but are not in the rules above
+  const otherRoles = (result.allowed_roles ?? []).filter((r) => !result.would_allow.some((w) => w.role === r));
   const columns = result.sample?.length ? Object.keys(result.sample[0]).slice(0, 6) : [];
   return (
-    <Card className={result.allowed ? 'border-brand-300!' : 'border-red-200!'}>
+    <Card className={`self-start ${result.allowed ? 'border-brand-400!' : 'border-red-200!'}`}>
       <div className="flex items-start gap-3">
         {result.allowed ? <CheckCircle2 className="w-6 h-6 text-green-600 shrink-0" /> : <XCircle className="w-6 h-6 text-red-600 shrink-0" />}
         <div className="flex-1 min-w-0">
-          <h2 className="text-[15px] font-semibold text-primary">
+          <h2 className="text-sm font-semibold text-primary">
             {result.allowed ? 'Allowed' : 'Denied (403)'}: {result.subject} {result.action === 'read' ? 'reading' : 'writing'} {result.table}
           </h2>
           {result.decided_by && (
-            <p className="mt-1 text-sm text-secondary">
+            <p className="mt-1.5 text-sm text-primary">
               Decided by <Badge tone="green">{ruleText(result.decided_by)}</Badge>
               {result.via_anonymous && <span className="ml-1">(through Anonymous’ rules, which also apply to signed-in users)</span>}
             </p>
@@ -143,50 +141,48 @@ const ResultCard: React.FC<{ result: AccessTestResult; baseId: string }> = ({ re
       </div>
 
       {!result.allowed && result.would_allow.length > 0 && (
-        <div className="mt-4 rounded-xl bg-gray-50 p-4">
-          <div className="text-sm font-medium text-primary mb-2">Any of these would allow it:</div>
-          <ul className="flex flex-col gap-1 text-sm text-gray-700">
+        <div className="flex flex-col gap-2 rounded-xl bg-gray-50 p-4 text-sm text-primary">
+          <div className="font-medium">Any of these would allow it:</div>
+          <ul className="flex flex-col gap-2">
             {result.would_allow.map((r, i) => (
-              <li key={i}>· {ruleText(r)}</li>
+              <li key={i}>{ruleText(r)}</li>
             ))}
           </ul>
-          {!!result.allowed_roles?.length && (
-            <p className="mt-2 text-sm text-gray-700">
-              {result.allowed_roles.length === 1 ? 'A role with such a rule' : 'Roles with such a rule'}: {result.allowed_roles.join(', ')}
+          {otherRoles.length > 0 && (
+            <p>
+              {otherRoles.length === 1 ? 'A role with such a rule' : 'Roles with such a rule'}: {otherRoles.join(', ')}
             </p>
           )}
-          <Button variant="ghost" className="mt-2 -ml-3" onClick={() => navigate(`/workspace/${workspaceId}/base/${baseId}/developer/rules`)}>
+          <Button variant="ghost" className="self-start px-0!" onClick={() => navigate(`/workspace/${workspaceId}/base/${baseId}/developer/rules`)}>
             Open Roles & rules
           </Button>
         </div>
       )}
 
       {result.allowed && result.action === 'read' && (
-        <div className="mt-4">
-          <div className="text-xs font-semibold uppercase tracking-wide text-gray-500 mb-2">What they would see (first rows)</div>
+        <>
+          <h3 className={capsClass}>What they would see (first rows)</h3>
           {result.sample_note && (
-            <p className="mb-2 flex items-start gap-2 text-sm text-secondary">
+            <p className="flex items-start gap-2 text-sm text-secondary">
               <Info className="w-4 h-4 mt-0.5 shrink-0" />
               {result.sample_note}
             </p>
           )}
           {result.sample && result.sample.length > 0 ? (
-            <div className="overflow-x-auto rounded-xl border">
-              <table className="w-full text-sm">
-                <thead className="bg-gray-50">
+            <div className="overflow-x-auto">
+              <table className={bleedTableClass}>
+                <thead>
                   <tr>
                     {columns.map((c) => (
-                      <th key={c} className="px-3 py-2.5 text-left text-xs font-semibold text-gray-600">
-                        {c}
-                      </th>
+                      <th key={c}>{c}</th>
                     ))}
                   </tr>
                 </thead>
                 <tbody>
                   {result.sample.map((row, i) => (
-                    <tr key={i} className="border-t">
+                    <tr key={i}>
                       {columns.map((c) => (
-                        <td key={c} className="px-3 py-2 text-primary max-w-[220px] truncate">
+                        <td key={c} className="max-w-[220px] truncate">
                           {formatCell(row[c])}
                         </td>
                       ))}
@@ -198,7 +194,7 @@ const ResultCard: React.FC<{ result: AccessTestResult; baseId: string }> = ({ re
           ) : (
             !result.sample_note && <p className="text-sm text-secondary">The table has no rows yet.</p>
           )}
-        </div>
+        </>
       )}
     </Card>
   );

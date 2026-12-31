@@ -7,7 +7,7 @@ import { KeyRound, Loader2 } from 'lucide-react';
 import { useToast } from '../../../components/common/Toast';
 import { useAppAccessImpact, useChangeAppAccess } from '../../../hooks/useDeveloper';
 import type { AppAccess, AppAccessJob } from '../../../types/developer';
-import { Button, Card, ChoiceCard, ErrorNote, Modal, Note } from './ui';
+import { Button, Card, ChoiceCard, ErrorNote, Modal, Note, bleedTableClass } from './ui';
 
 // App access (Login settings › Sign-in & security): which of the workspace's app users may use each app. It is
 // saved on its own, not with Save changes: a stricter value can lock people out, so it is confirmed first.
@@ -30,7 +30,7 @@ export const AppAccessCard: React.FC<{ baseId: string; workspaceId: string; valu
   const running = job?.state === 'running';
   return (
     <Card title="App access" intro="Which app users may use each app of this workspace. A user without access gets “You don’t have access to this app” at sign-in.">
-      <div className="flex flex-col gap-2">
+      <div className="flex flex-col gap-2.5">
         {CHOICES.map((c) => (
           <ChoiceCard
             key={c.value}
@@ -55,19 +55,15 @@ const JobNote: React.FC<{ job: AppAccessJob; onRetry: () => void }> = ({ job, on
   const target = CHOICES.find((c) => c.value === job.target)?.label ?? job.target;
   if (job.state === 'running')
     return (
-      <div className="mt-3">
-        <Note tone="blue" icon={<Loader2 className="w-4 h-4 shrink-0 animate-spin" />}>
-          Giving current users access to every app ({plural(job.users, 'user')} so far). App access changes to “{target}” when it is done.
-        </Note>
-      </div>
+      <Note tone="blue" icon={<Loader2 className="w-4 h-4 shrink-0 animate-spin" />}>
+        Giving current users access to every app ({plural(job.users, 'user')} so far). App access changes to “{target}” when it is done.
+      </Note>
     );
   if (job.state === 'failed')
     return (
-      <div className="mt-3">
-        <Note action={<Button onClick={onRetry}>Try again</Button>}>
-          Giving current users access stopped after {plural(job.users, 'user')}: {job.error || 'the login service could not be reached'}. App access was not changed.
-        </Note>
-      </div>
+      <Note action={<Button onClick={onRetry}>Try again</Button>}>
+        Giving current users access stopped after {plural(job.users, 'user')}: {job.error || 'the login service could not be reached'}. App access was not changed.
+      </Note>
     );
   return null;
 };
@@ -152,21 +148,33 @@ const ChangeModal: React.FC<{ baseId: string; workspaceId: string; from: AppAcce
                 )}
                 .
               </p>
-              <ul className="divide-y rounded-xl border">
-                {data.apps.map((a) => (
-                  <li key={a.base_id} className="flex justify-between px-4 py-2.5">
-                    <span className="text-primary">{a.title}</span>
-                    <span className={a.lose > 0 ? 'text-red-700' : 'text-secondary'}>{a.lose > 0 ? `${atLeast}${plural(a.lose, 'user')} lose access` : 'Nobody loses access'}</span>
-                  </li>
-                ))}
-              </ul>
+              <div className="overflow-x-auto">
+                <table className={bleedTableClass}>
+                  <thead>
+                    <tr>
+                      <th className="w-3/5">App</th>
+                      <th className="w-2/5 text-right">Who loses access</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {data.apps.map((a) => (
+                      <tr key={a.base_id}>
+                        <td>{a.title}</td>
+                        <td className="text-right">
+                          {a.lose > 0 ? <span className="text-red-700">{`${atLeast}${plural(a.lose, 'user')} lose access`}</span> : 'Nobody loses access'}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
               <p className="text-secondary">
                 “Give current users access, then change” gives every current user access to every app first, in the background, and then changes the setting: nobody is
-                locked out, and new users start without access. You can take access away on App users later.
+                locked out, and new users start without access.
               </p>
             </>
           )}
-          {data.partial && <p className="text-xs text-secondary">The first {data.users.toLocaleString()} users were counted.</p>}
+          {data.partial && <p className="text-xs text-gray-600">The first {data.users.toLocaleString()} users were counted.</p>}
         </div>
       )}
     </Modal>

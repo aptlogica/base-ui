@@ -6,6 +6,7 @@ import React, { lazy, Suspense, useMemo } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { SDK_DOCS_PATH } from './developer/sdkDocs/paths';
 import { Loading, linkClass } from './developer/screens/ui';
+import { DocsPage, docsPageMain } from '../components/platform/docs/DocsLayout';
 import { PUBLIC_GUIDE_PATH } from './PublicGuidePage';
 
 const SdkDocs = lazy(() => import('./developer/sdkDocs/SdkDocs'));
@@ -20,23 +21,24 @@ const PublicSdkDocsPage: React.FC = () => {
   const location = useMemo(() => ({ language, page, hash: decodeURIComponent(hash.slice(1)) || undefined, key }), [language, page, hash, key]);
 
   return (
-    <main className="h-screen overflow-y-auto bg-main text-text">
-      <div className="mx-auto flex max-w-[90rem] flex-col gap-6 px-6 py-10">
-        <header>
-          <h1 className="text-2xl font-semibold text-primary">SereniBase SDK documentation</h1>
-          <p className="mt-1 text-sm text-secondary">
-            How to use a base from your own website, app or server. Ask the owner of the base for its address and a public key.{' '}
-            <Link to={PUBLIC_GUIDE_PATH} className={linkClass}>Guide for app builders</Link>
-          </p>
-        </header>
+    <DocsPage
+      title="SereniBase SDK documentation"
+      action={
+        <Link to={PUBLIC_GUIDE_PATH} className={linkClass}>
+          Back to Documentation
+        </Link>
+      }
+    >
+      <main className={docsPageMain}>
         <Suspense fallback={<Loading />}>
           <SdkDocs
             location={location}
+            height={735}
             onLocation={(to) => navigate(`${SDK_DOCS_PATH}/${to.language}/${to.page}${to.hash ? `#${encodeURIComponent(to.hash)}` : ''}`)}
           />
         </Suspense>
-      </div>
-    </main>
+      </main>
+    </DocsPage>
   );
 };
 

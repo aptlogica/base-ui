@@ -8,7 +8,7 @@ import {
   getBaseApiLogsService,
   type BaseApiLogFilters,
 } from '../../service/clientService';
-import { LOG_PAGE_SIZE, timeWindow } from './apiLogs/apiLogsModel';
+import { LOG_PAGE_SIZE } from './apiLogs/apiLogsModel';
 
 export const baseApiLogsKey = (baseId: string) => ['base', baseId, 'api', 'logs'];
 
@@ -31,13 +31,4 @@ export const useBaseApiLogCount = (baseId: string | null | undefined, filters: B
     queryFn: () => countBaseApiLogsService(baseId as string, filters ?? {}),
     enabled: !!baseId && filters !== null,
     select: (res) => res?.data?.count ?? 0,
-  });
-
-// The oldest entry the log service still has for the base (one call: the oldest of the whole retention window)
-export const useOldestBaseApiLog = (baseId: string | null | undefined, now: number) =>
-  useQuery({
-    queryKey: [...baseApiLogsKey(baseId || ''), 'oldest', Math.floor(now / 3_600_000)],
-    queryFn: () => getBaseApiLogsService(baseId as string, { ...timeWindow('all', now), direction: 'forward', limit: 1 }),
-    enabled: !!baseId,
-    select: (res) => res?.data?.entries?.[0]?.timestamp,
   });

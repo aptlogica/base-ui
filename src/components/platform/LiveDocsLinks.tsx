@@ -4,18 +4,17 @@
 // Support: support@aptlogica.com | support@serenibase.com
 import React from 'react';
 import { ExternalLink } from 'lucide-react';
-
-const LINK_CLASS = 'inline-flex items-center gap-2 px-4 py-2 rounded-xl border border-(--color-border-primary) bg-(--color-card) hover:bg-gray-50 text-sm font-medium text-primary transition-colors';
+import { buttonClass } from '../../pages/developer/screens/ui';
 
 // Opens the base's Swagger UI and ReDoc pages in a new tab
 const LiveDocsLinks: React.FC<Readonly<{ urls: { swagger: string; redoc: string } }>> = ({ urls }) => {
   return (
-    <div className="flex flex-wrap gap-2">
-      <a href={urls.swagger} target="_blank" rel="noopener noreferrer" className={LINK_CLASS}>
+    <div className="flex flex-wrap gap-3">
+      <a href={urls.swagger} target="_blank" rel="noopener noreferrer" className={buttonClass()}>
         <ExternalLink className="w-4 h-4" />
         Open Swagger UI
       </a>
-      <a href={urls.redoc} target="_blank" rel="noopener noreferrer" className={LINK_CLASS}>
+      <a href={urls.redoc} target="_blank" rel="noopener noreferrer" className={buttonClass()}>
         <ExternalLink className="w-4 h-4" />
         Open ReDoc
       </a>

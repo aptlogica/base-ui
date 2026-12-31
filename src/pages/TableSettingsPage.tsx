@@ -93,7 +93,7 @@ const TableSettingsPage: React.FC = () => {
         </div>
         <div className="min-w-0">
           <h1 className="text-xl font-semibold text-primary truncate">{tableTitle} - Settings</h1>
-          <p className="text-sm text-secondary truncate">Manage keys, constraints and automations for this table</p>
+          <p className="text-sm text-secondary truncate">Manage keys, constraints, automations and API access for this table</p>
         </div>
       </div>
 

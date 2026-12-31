@@ -6,8 +6,9 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import ApiDocsGuidePage, { GETTING_STARTED, GUIDE_PAGE_EXAMPLES, REFERENCE } from '../../components/platform/docs/ApiDocsGuidePage';
 import { ENDPOINT_GROUPS, type DocEndpoint, type DocExample } from '../../components/platform/docs/apiDocsContent';
+import { PARAM_PLACE } from '../../components/platform/docs/ApiDocsBlocks';
 import { statusText, toCurl, toFetch, toResponse } from '../../components/platform/docs/apiDocsSnippets';
-import DeveloperGuide from './screens/DeveloperGuide';
+import { DeveloperGuidePage } from './screens/DeveloperGuide';
 import { formatDate } from './screens/ui';
 import { bullets, code, escapeText, fence, heading, numbered, tableOf, topicBlocks } from './guideMarkdown';
 import { GUIDE_TOPICS } from './screens/userGuideContent';
@@ -32,10 +33,8 @@ const inline = (node: Node): string => {
   return text;
 };
 
-// CodePanel puts each line in its own div; other code is plain text
 const codeBlock = (pre: Element) => {
-  const lines = [...pre.querySelectorAll('code > div')];
-  const text = lines.length > 0 ? lines.map((l) => l.textContent ?? '').join('\n') : (pre.textContent ?? '');
+  const text = pre.textContent ?? '';
   const language = /^[{[]/.test(text) ? 'json' : /^import /m.test(text) ? 'js' : /^(?:#|curl|npm) ?/.test(text) ? 'bash' : '';
   return fence(text, language);
 };
@@ -98,8 +97,6 @@ const exampleBlocks = (examples: DocExample[], baseUrl: string): string[] =>
     fence(toResponse(e), 'http'),
   ]);
 
-const PARAM_PLACE = { path: 'Path', query: 'Query', body: 'Body', header: 'Header' };
-
 const endpointBlocks = (e: DocEndpoint, baseUrl: string): string[] => [
   code(`${e.method} ${e.path}`),
   escapeText(e.summary),
@@ -131,7 +128,7 @@ export const docsMarkdown = ({ title, baseUrl }: { title: string; baseUrl: strin
 
   // Without the base's key: the file gets passed around, and keys are revoked
   entry(2, 'Developer guide', 'developer-guide');
-  body.push(...rendered(<DeveloperGuide base={baseUrl} onKeys={() => {}} />, 3));
+  body.push(...rendered(<DeveloperGuidePage base={baseUrl} />, 3));
 
   entry(2, 'API reference', 'api-reference');
   const guidePages = (group: string, id: string, pages: { id: string; label: string }[]) => {

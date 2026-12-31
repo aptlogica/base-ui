@@ -5,7 +5,7 @@
   /* eslint-disable sonarjs/cognitive-complexity */
 import React, { useState, useMemo, useRef, useEffect, Suspense, lazy } from 'react';
 import { ApiEnabledBadge } from '../components/platform/ApiEnabledBadge';
-import { Plus, Import, Search, Zap, Database, ChevronDown, Code2 } from 'lucide-react';
+import { Plus, Import, Search, Zap, Database, ChevronDown, Code2, Info } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useWorkspaceBases, useCreateBase, useUpdateBase, useDeleteBase, useBaseTables, useCreateTable, useWorkspaces } from '../hooks/useApi';
 import { useNavigationStore } from '../stores/navigationStore';
@@ -31,6 +31,7 @@ import { useBaseAccess } from '../hooks/useBaseAccess';
 import { useWorkspaceDeveloperOn } from '../hooks/useDeveloper';
 import { formatRelativeDate, extractRelativeTimePart } from '../utils/dateUtils';
 import { getRoleLabel } from '../types/roles';
+import { Note } from './developer/screens/ui';
 import { useQueryClient } from '@tanstack/react-query';
 import { useCurrentUser, getUserDisplayName } from '../auth/useCurrentUser';
 import { useNavigateToBaseFirstView } from '../hooks/useNavigateToBaseFirstView';
@@ -104,6 +105,7 @@ const HomePage: React.FC = () => {
   const { data: workspaceBasesData, isLoading: basesLoading } = useWorkspaceBases(selectedWorkspaceId || '');
   const toast = useToast();
   const { canCreateBase, isBaseLevelAccess, isAdmin } = useWorkspaceAccess(selectedWorkspaceId || undefined);
+  const { appLogin } = useWorkspaceDeveloperOn(selectedWorkspaceId || undefined, isAdmin);
   const navigateTo = useNavigate();
   const createBaseMutation = useCreateBase();
   const createTableMutation = useCreateTable();
@@ -543,9 +545,11 @@ const HomePage: React.FC = () => {
             <button
               type="button"
               onClick={() => navigateTo(`/workspace/${selectedWorkspaceId}/developer`)}
-              className="flex items-center gap-2 px-3 py-2 text-sm border rounded-xl bg-background hover:border-gray-400 transition-all duration-200 whitespace-nowrap"
+              className={`flex items-center gap-2 px-3 py-2 text-sm font-medium text-primary border rounded-xl bg-background transition-all duration-200 whitespace-nowrap ${
+                appLogin === 'off' ? 'border-[#60F0B3]! ring-1 ring-[#60F0B3]' : 'hover:border-gray-400'
+              }`}
             >
-              <Code2 className="w-4 h-4 text-gray-500" />
+              <Code2 className="w-4 h-4 text-gray-600" />
               Developer
             </button>
           )}
@@ -631,6 +635,24 @@ const HomePage: React.FC = () => {
           </div>
         </div>
       </div>
+
+      {/* Where to find Developer. Owners and co-owners: nobody else has the workspace's */}
+      {isAdmin && (appLogin === 'off' || appLogin === 'on') && (
+        <div className="mb-5">
+          <Note tone="blue" icon={<Info className="w-4 h-4 shrink-0" />}>
+            {appLogin === 'off' ? (
+              <>
+                Start here: <b>Developer</b> opens the workspace’s Developer section. Only owners and co-owners see it. Until app login is on there, the bases
+                have no Developer item of their own.
+              </>
+            ) : (
+              <>
+                App login is on, so each base’s menu now has <b>Developer</b>. The button in a base’s header opens the same screen.
+              </>
+            )}
+          </Note>
+        </div>
+      )}
 
       {/* Bases Grid */}
       {filteredBases.length === 0 ? (

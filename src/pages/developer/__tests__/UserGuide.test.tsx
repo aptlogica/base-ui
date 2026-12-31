@@ -9,7 +9,8 @@ describe('UserGuide', () => {
     for (const t of GUIDE_TOPICS) {
       fireEvent.click(screen.getByRole('button', { name: t.title }));
       expect(screen.getByRole('heading', { level: 2, name: t.title })).toBeInTheDocument();
-      expect(container.textContent).not.toContain('**');
+      // Code has /** comments */
+      for (const text of container.querySelectorAll('section > :not(div), [role=table], li')) expect(text.textContent).not.toContain('**');
     }
   });
 
@@ -25,7 +26,7 @@ describe('UserGuide', () => {
     const { container } = render(<UserGuide appLoginOn base="https://api.test/api/v1/bs_1" publicKey="pk_live_mine" onOpen={vi.fn()} />);
     fireEvent.click(screen.getByRole('button', { name: 'API keys' }));
     expect(container.textContent).toContain("'X-Api-Key': 'pk_live_mine'");
-    fireEvent.click(screen.getByRole('tab', { name: 'Backend (Node.js)' }));
+    expect(screen.getByText('Backend (Node.js)')).toBeInTheDocument();
     expect(container.textContent).toContain('process.env.SERENIBASE_SECRET_KEY');
     expect(container.textContent).toContain('https://api.test/api/v1/bs_1/tables');
   });

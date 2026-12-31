@@ -4,7 +4,7 @@
 // Support: support@aptlogica.com | support@serenibase.com
 import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { BookOpen, Code2, ExternalLink, FlaskConical, LayoutDashboard, Lock, LogIn, ShieldCheck, Users, X } from 'lucide-react';
+import { BookOpen, ExternalLink, FlaskConical, LayoutDashboard, LogIn, ShieldCheck, Users } from 'lucide-react';
 import { updateClientWorkspaceAndBase } from '../../service/clientService';
 import { useNavigationStore } from '../../stores/navigationStore';
 import { useWorkspaceAccess } from '../../hooks/useWorkspaceAccess';
@@ -13,7 +13,8 @@ import { useWorkspaceAppAuth } from '../../hooks/useDeveloper';
 import { DeveloperApiError } from '../../service/developerService';
 import { Loader } from '../../components/ui/Loader';
 import type { WorkspaceAppAuth } from '../../types/developer';
-import { NoAccess, StatusPill } from './DeveloperPage';
+import { NoAccess } from './DeveloperPage';
+import { Nav, NavButton, NavGroup, PopupHeader, StatusPill, popupClass } from './shell';
 import WorkspaceOverviewScreen from './screens/WorkspaceOverviewScreen';
 import WorkspaceRolesScreen from './screens/WorkspaceRolesScreen';
 import { BaseScoped } from './screens/BaseScoped';
@@ -119,62 +120,47 @@ const WorkspaceDeveloperPage: React.FC<{ onClose: () => void }> = ({ onClose }) 
         aria-modal="true"
         aria-labelledby="developer-title"
         tabIndex={-1}
-        className="relative flex flex-col w-full max-w-[1600px] h-[94vh] min-w-0 bg-card border rounded-xl shadow-2xl overflow-hidden outline-none"
+        className={popupClass}
       >
-        <header className="flex items-center gap-3.5 px-6 py-4 border-b shrink-0">
-          <div className="w-10 h-10 bg-(--color-bg-brand-primary) rounded-full flex items-center justify-center shrink-0">
-            <Code2 className="text-green-600 h-5 w-5" />
-          </div>
-          <div className="min-w-0">
-            <h1 id="developer-title" className="text-[15px] font-semibold text-primary truncate">
-              Developer{status?.workspace_title ? ` · ${status.workspace_title} workspace` : ''}
-            </h1>
-            <p className="text-sm text-secondary truncate">Shared by every base of the workspace</p>
-          </div>
+        <PopupHeader
+          title={`Developer${status?.workspace_title ? ` · ${status.workspace_title} workspace` : ''}`}
+          subtitle="Shared by every base of the workspace"
+          onClose={forbidden && !loading ? undefined : onClose}
+        >
           {status && !forbidden && (
-            <div className="ml-2 flex items-center gap-2">
+            <>
               <StatusPill on={appLoginOn} label={appLoginOn ? 'App login on' : 'App login off'} />
-              <span className="rounded-full bg-gray-100 px-2.5 py-0.5 text-xs font-medium text-gray-600 ring-1 ring-inset ring-gray-200">Workspace level</span>
-            </div>
+              <StatusPill on={false} label="Workspace level" dot={false} />
+            </>
           )}
-          <button
-            type="button"
-            onClick={onClose}
-            className="ml-auto w-8 h-8 rounded-xl hover:bg-gray-100 flex items-center justify-center transition-colors shrink-0"
-            aria-label="Close"
-          >
-            <X className="text-(--text-color-tertiary) h-5 w-5" />
-          </button>
-        </header>
+        </PopupHeader>
 
         {loading ? (
           <div className="flex-1 flex items-center justify-center">
             <Loader size={10} />
           </div>
         ) : forbidden ? (
-          <NoAccess workspace onClose={onClose} />
+          <NoAccess workspace />
         ) : (
           <div className="flex-1 min-h-0 flex">
-            <nav className="flex flex-col w-[15.5rem] shrink-0 border-r bg-gray-50 px-3 py-4 gap-y-4 overflow-y-auto" aria-label="Developer sections">
+            <Nav>
               {MENU.map((group) => (
-                <div key={group.title} className="flex flex-col gap-y-0.5">
-                  <div className="px-3 py-1 text-[11px] font-semibold uppercase tracking-wide text-gray-500">{group.title}</div>
-                  {group.items.map(({ key, label, icon: Icon }) => (
+                <NavGroup key={group.title} title={group.title}>
+                  {group.items.map(({ key, label, icon }) => (
                     <NavButton
                       key={key}
                       active={screen === key}
                       disabled={!isOpen(key)}
                       title={isOpen(key) ? undefined : 'Turn on app login in a base first'}
                       onClick={() => navigate(`${path}/${key}`)}
-                      icon={<Icon className={`w-4 h-4 shrink-0 ${isOpen(key) ? 'text-gray-500' : 'text-gray-300'}`} />}
+                      icon={icon}
                       label={label}
                     />
                   ))}
-                </div>
+                </NavGroup>
               ))}
               {status && status.bases.length > 0 && (
-                <div className="flex flex-col gap-y-0.5">
-                  <div className="px-3 py-1 text-[11px] font-semibold uppercase tracking-wide text-gray-500">Bases</div>
+                <NavGroup title="Bases">
                   {status.bases.map((b) => {
                     const on = b.app_login === 'on';
                     return (
@@ -184,20 +170,20 @@ const WorkspaceDeveloperPage: React.FC<{ onClose: () => void }> = ({ onClose }) 
                         icon={
                           <span
                             aria-label={on ? 'App login on' : b.api_on ? 'API on' : 'API off'}
-                            className={`w-2 h-2 mx-1 shrink-0 rounded-full ${on ? 'bg-green-500' : 'bg-gray-300'}`}
+                            className={`w-2 h-2 mx-1 shrink-0 rounded-full ${on ? 'bg-green-500' : 'bg-gray-400'}`}
                           />
                         }
                         label={b.title}
                       />
                     );
                   })}
-                </div>
+                </NavGroup>
               )}
-            </nav>
+            </Nav>
 
-            <main className="flex-1 min-w-0 overflow-y-auto">
+            <main className="flex-[999_1_420px] min-w-0 overflow-y-auto">
               {error && !status ? (
-                <div className="px-10 py-8 text-sm text-red-600" role="alert">
+                <div className="px-6 py-8 text-sm text-red-600" role="alert">
                   {(error as Error).message}
                 </div>
               ) : status ? (
@@ -211,31 +197,6 @@ const WorkspaceDeveloperPage: React.FC<{ onClose: () => void }> = ({ onClose }) 
   );
 };
 
-const NavButton: React.FC<{ active?: boolean; disabled?: boolean; title?: string; icon: React.ReactNode; label: string; onClick: () => void }> = ({
-  active,
-  disabled,
-  title,
-  icon,
-  label,
-  onClick,
-}) => (
-  <button
-    type="button"
-    disabled={disabled}
-    title={title}
-    onClick={onClick}
-    aria-current={active ? 'page' : undefined}
-    className={`relative w-full flex items-center gap-2.5 px-3 py-[0.5625rem] rounded-xl text-sm text-left transition-colors duration-200 ${
-      active ? 'bg-card shadow-xs font-medium text-primary' : disabled ? 'text-gray-500 cursor-not-allowed' : 'text-gray-700 hover:bg-gray-100'
-    }`}
-  >
-    {active && <span className="absolute left-0 top-2 bottom-2 w-1 rounded-full bg-green-600" />}
-    {icon}
-    <span className="flex-1 truncate">{label}</span>
-    {disabled && <Lock className="w-3.5 h-3.5 text-gray-400" />}
-  </button>
-);
-
 const ScreenFor: React.FC<{ screen: WorkspaceScreen; workspaceId: string; status: WorkspaceAppAuth }> = ({ screen, workspaceId, status }) => {
   const navigate = useNavigate();
   const title = status.workspace_title;
@@ -244,15 +205,16 @@ const ScreenFor: React.FC<{ screen: WorkspaceScreen; workspaceId: string; status
       return (
         <Screen
           title="Documentation"
-          intro={`How to use the Developer section. Each base's API reference is in that base's Developer.`}
+          intro={`How to use the Developer section. Each base’s API reference is in that base’s Developer.`}
           actions={
             <a href={SDK_DOCS_PATH} target="_blank" rel="noreferrer" className={buttonClass()}>
-              SDK documentation <ExternalLink className="w-4 h-4" />
+              <ExternalLink className="w-4 h-4" /> SDK documentation
             </a>
           }
         >
           <UserGuide
             appLoginOn={status.state === 'on'}
+            height={720}
             onOpen={(s) => {
               if (isScreen(s)) navigate(`/workspace/${workspaceId}/developer/${s}`);
               else {

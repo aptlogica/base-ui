@@ -28,6 +28,7 @@ import {
   Badge,
   Button,
   Card,
+  Check,
   Columns,
   ErrorNote,
   Field,
@@ -40,7 +41,7 @@ import {
   SettingRow,
   Tabs,
   Toggle,
-  checkboxClass,
+  capsClass,
   iconButtonClass,
   inputClass,
   linkClass,
@@ -223,13 +224,15 @@ const LoginSettingsScreen: React.FC<{ baseId: string; workspaceId: string; statu
             <BaseTab
               base={base}
               baseTitle={status?.base_title ?? 'this base'}
-              savedRedirects={serverBase?.redirect_urls ?? []}
+              saved={serverBase ?? base}
               originsSetForWorkspace={!!serverWs?.shared_saved}
               onWorkspace={() => navigate(`${workspaceLogin}?tab=origins`)}
               onChange={setBase}
             />
           )}
-          {tab === 'origins' && <OriginsTab workspaceId={workspaceId} ws={ws} saved={!!serverWs?.shared_saved} set={setW} />}
+          {tab === 'origins' && (
+            <OriginsTab workspaceId={workspaceId} ws={ws} saved={!!serverWs?.shared_saved} savedOrigins={serverWs?.allowed_origins ?? []} set={setW} />
+          )}
 
           {dirty && (
             <SaveBar
@@ -266,24 +269,21 @@ const DefaultRolesCard: React.FC<{
   return (
     <Card title="Default roles" intro="For every base of the workspace. Roles are one list: Roles & rules sets what each role may do in each base.">
       <NotSavedNote saved={saved} />
-      <div className={saved ? '' : 'mt-4'}>
-        <SettingPair>
+      <SettingPair>
           <SettingRow bare label="New users get" hint="Given in every app when someone signs up or is added. Users who already have an account keep their roles.">
             {names.length === 0 ? (
               <span className="text-sm text-secondary">Only Authenticated. Add roles on Roles & rules.</span>
             ) : (
-              <div className="flex flex-wrap gap-x-4 gap-y-2">
+              <div className="flex flex-col gap-1.5">
                 {names.map((n) => (
-                  <label key={n} className="flex items-center gap-2 text-sm text-primary">
-                    <input
-                      type="checkbox"
-                      className={checkboxClass}
-                      aria-label={`New users get ${n}`}
-                      checked={ws.default_roles.includes(n)}
-                      onChange={(e) => set('default_roles', e.target.checked ? [...ws.default_roles, n] : ws.default_roles.filter((x) => x !== n))}
-                    />
+                  <Check
+                    key={n}
+                    label={`New users get ${n}`}
+                    checked={ws.default_roles.includes(n)}
+                    onChange={(on) => set('default_roles', on ? [...ws.default_roles, n] : ws.default_roles.filter((x) => x !== n))}
+                  >
                     {n}
-                  </label>
+                  </Check>
                 ))}
               </div>
             )}
@@ -295,8 +295,7 @@ const DefaultRolesCard: React.FC<{
           >
             <Toggle label="Anonymous rules also apply to signed-in users" checked={ws.anonymous_for_signed_in} onChange={(v) => set('anonymous_for_signed_in', v)} />
           </SettingRow>
-        </SettingPair>
-      </div>
+      </SettingPair>
     </Card>
   );
 };
@@ -306,24 +305,33 @@ const OriginsTab: React.FC<{
   workspaceId: string;
   ws: WorkspaceLoginSettings;
   saved: boolean;
+  savedOrigins: string[];
   set: <K extends keyof WorkspaceLoginSettings>(k: K, v: WorkspaceLoginSettings[K]) => void;
-}> = ({ workspaceId, ws, saved, set }) => (
-  <Columns>
-    <Card
-      title={
-        <span className="flex items-center gap-2">
-          Allowed origins <Badge tone="blue">Moved from each base</Badge>
-        </span>
-      }
-      intro={`For every base of the workspace. ${ORIGINS_INTRO}`}
-    >
-      <NotSavedNote saved={saved} />
-      <div className={saved ? '' : 'mt-4'}>
-        <UrlList label="Origin" values={ws.allowed_origins} placeholder="https://app.example.com" check={checkOrigin} onChange={(v) => set('allowed_origins', v)} />
-      </div>
-    </Card>
-    <BaseRedirects workspaceId={workspaceId} />
-  </Columns>
+}> = ({ workspaceId, ws, saved, savedOrigins, set }) => (
+  <>
+    <Columns>
+      <Card
+        title={
+          <>
+            Allowed origins <Badge tone="blue">Moved from each base</Badge>
+          </>
+        }
+        intro={`For every base of the workspace. ${ORIGINS_INTRO}`}
+      >
+        <NotSavedNote saved={saved} />
+        <UrlList
+          label="Origin"
+          values={ws.allowed_origins}
+          saved={savedOrigins}
+          placeholder="https://app.example.com"
+          check={checkOrigin}
+          onChange={(v) => set('allowed_origins', v)}
+        />
+      </Card>
+      <BaseRedirects workspaceId={workspaceId} />
+    </Columns>
+    <p className="text-xs text-gray-600">http:// is allowed only for localhost. Add a redirect address before inviting users: the invite link opens it.</p>
+  </>
 );
 
 /** Redirect addresses stay per base: pick a base, change its list, save it on its own */
@@ -344,7 +352,7 @@ const BaseRedirects: React.FC<{ workspaceId: string }> = ({ workspaceId }) => {
       {bases.length === 0 ? (
         <p className="text-sm text-secondary">No base has app login on yet.</p>
       ) : (
-        <div className="flex flex-col gap-3">
+        <>
           <select aria-label="Base" className={selectClass} value={baseId} onChange={(e) => setPicked(e.target.value)}>
             {bases.map((b) => (
               <option key={b.base_id} value={b.base_id}>
@@ -355,29 +363,38 @@ const BaseRedirects: React.FC<{ workspaceId: string }> = ({ workspaceId }) => {
           {!urls ? (
             <Loading />
           ) : (
-            <>
-              <UrlList label="Redirect address" values={urls} placeholder="https://app.example.com/auth/callback" emailAddress check={checkRedirect(data?.base.redirect_urls ?? [])} warn={warnRedirect} onChange={setUrls} />
-              {urls.filter(Boolean).length === 0 && <p className="text-xs text-amber-700">Add one before inviting users to this base: the invite link opens it.</p>}
-              {changed && (
-                <div className="flex gap-2">
-                  <Button
-                    variant="primary"
-                    busy={save.isPending}
-                    onClick={() =>
-                      save.mutate(
-                        { base: { redirect_urls: urls.filter(Boolean) } },
-                        { onSuccess: () => toast.success('Redirect addresses saved'), onError: (e) => toast.error((e as Error).message) },
-                      )
-                    }
-                  >
-                    Save addresses
-                  </Button>
-                  <Button onClick={() => setUrls([...(data?.base.redirect_urls ?? [])])}>Discard</Button>
-                </div>
-              )}
-            </>
+            <UrlList
+              key={baseId}
+              label="Redirect address"
+              values={urls}
+              saved={data?.base.redirect_urls ?? []}
+              placeholder="https://app.example.com/auth/callback"
+              emailAddress
+              check={checkRedirect(data?.base.redirect_urls ?? [])}
+              warn={warnRedirect}
+              onChange={setUrls}
+              actions={
+                changed && (
+                  <>
+                    <Button onClick={() => setUrls([...(data?.base.redirect_urls ?? [])])}>Discard</Button>
+                    <Button
+                      variant="primary"
+                      busy={save.isPending}
+                      onClick={() =>
+                        save.mutate(
+                          { base: { redirect_urls: urls.filter(Boolean) } },
+                          { onSuccess: () => toast.success('Redirect addresses saved'), onError: (e) => toast.error((e as Error).message) },
+                        )
+                      }
+                    >
+                      Save addresses
+                    </Button>
+                  </>
+                )
+              }
+            />
           )}
-        </div>
+        </>
       )}
     </Card>
   );
@@ -401,7 +418,7 @@ const NumberInput: React.FC<{ value: number; onChange: (v: number) => void; min:
       max={max}
       onChange={(e) => onChange(Math.max(min, Math.min(max, Number(e.target.value) || 0)))}
     />
-    {suffix && <span className="w-[68px] text-sm text-secondary">{suffix}</span>}
+    {suffix && <span className="w-18 text-sm text-gray-600">{suffix}</span>}
   </span>
 );
 
@@ -456,7 +473,7 @@ const EmailsTab: React.FC<{
     <>
       <Card>
         <SettingRow bare label="Sender name" hint="Shown as the sender of every email to app users.">
-          <input aria-label="Sender name" className={`${inputClass} w-80!`} value={ws.sender_name} maxLength={100} onChange={(e) => set('sender_name', e.target.value)} />
+          <input aria-label="Sender name" className={`${inputClass} w-70!`} value={ws.sender_name} maxLength={100} onChange={(e) => set('sender_name', e.target.value)} />
         </SettingRow>
       </Card>
       <Columns>
@@ -464,7 +481,7 @@ const EmailsTab: React.FC<{
           <SettingRow label="Mark invited users as verified" hint="They opened the link in the email, so the address is theirs. Off: their email stays not verified after setting a password.">
             <Toggle label="Mark invited users as verified" checked={ws.verify_invited_users} onChange={(v) => set('verify_invited_users', v)} />
           </SettingRow>
-          <SettingRow label="Mark added users as verified" hint="For users added with a password, here or by your server. Off: their email stays not verified until they open a verification email. They can sign in either way.">
+          <SettingRow label="Mark added users as verified" hint="For users added with a password, here or by your server. They can sign in either way.">
             <Toggle label="Mark added users as verified" checked={ws.verify_added_users} onChange={(v) => set('verify_added_users', v)} />
           </SettingRow>
         </Card>
@@ -481,16 +498,16 @@ const EmailsTab: React.FC<{
         </Card>
       </Columns>
       <Card title="Emails" intro="Use {{link}}, {{first_name}}, {{workspace}} and {{expires_in}} (how long the link works) in the text.">
-        <ul className="divide-y border-t -mb-4">
+        <ul className="flex flex-col">
           {ws.templates.map((t) => (
-            <li key={t.kind} className="flex items-center gap-3 py-4">
-              <div className="flex-1 min-w-0">
-                <div className="flex items-center gap-2 mb-1">
-                  <span className="text-sm font-medium text-primary">{TEMPLATE_TITLES[t.kind]?.title ?? t.kind}</span>
+            <li key={t.kind} className="flex flex-wrap items-center gap-3 py-4 border-t">
+              <div className="flex-[1_1_225px] min-w-0 flex flex-col gap-[2px]">
+                <div className="flex flex-wrap items-center gap-1 text-sm font-medium text-primary">
+                  {TEMPLATE_TITLES[t.kind]?.title ?? t.kind}
                   {t.custom && !resets.has(t.kind) ? <Badge tone="blue">Custom</Badge> : <Badge>Built-in</Badge>}
                 </div>
                 <div className="text-sm text-secondary truncate">{t.subject}</div>
-                <div className="mt-0.5 text-xs text-secondary">{TEMPLATE_TITLES[t.kind]?.when}</div>
+                <div className="text-xs text-gray-600">{TEMPLATE_TITLES[t.kind]?.when}</div>
               </div>
               {t.custom && !resets.has(t.kind) && (
                 <Button variant="ghost" icon={<RotateCcw className="w-4 h-4" />} onClick={() => onReset(t.kind)}>
@@ -525,6 +542,9 @@ const expiresIn = (ws: WorkspaceLoginSettings, kind: EmailTemplateKind) => {
   return `${n} ${unit}${n === 1 ? '' : 's'}`;
 };
 
+/** The preview's text style, for an email that sets none of its own */
+const PREVIEW_STYLE = '<style>body{margin:0;font:12px/18px Inter,Arial,sans-serif;color:#181D27}a{color:#067647}p{margin:0 0 9px}</style>';
+
 const TemplateModal: React.FC<{ template: EmailTemplate; expiresIn: string; onClose: () => void; onApply: (t: EmailTemplate) => void }> = ({ template, expiresIn, onClose, onApply }) => {
   const [subject, setSubject] = useState(template.subject);
   const [body, setBody] = useState(template.body_html);
@@ -534,7 +554,6 @@ const TemplateModal: React.FC<{ template: EmailTemplate; expiresIn: string; onCl
   return (
     <Modal
       open
-      size="lg"
       title={TEMPLATE_TITLES[template.kind]?.title ?? template.kind}
       subtitle={TEMPLATE_TITLES[template.kind]?.when}
       icon={<Mail />}
@@ -548,22 +567,27 @@ const TemplateModal: React.FC<{ template: EmailTemplate; expiresIn: string; onCl
         </>
       }
     >
-      <div className="flex flex-col gap-5">
+      <>
         <Field label="Subject *">
           <input className={inputClass} value={subject} maxLength={200} onChange={(e) => setSubject(e.target.value)} />
         </Field>
-        <Field label="Text (HTML) *" error={missingLink ? 'Keep {{link}}: it is the button the user clicks.' : undefined}>
-          <textarea className={`${inputClass} h-40! py-2 font-mono text-xs`} value={body} onChange={(e) => setBody(e.target.value)} />
+        <Field
+          label="Text (HTML) *"
+          hint={needsLink ? 'Keep {{link}}: it is the button the user clicks.' : undefined}
+          error={missingLink ? 'Keep {{link}}: it is the button the user clicks.' : undefined}
+        >
+          <textarea className={`${inputClass} h-[97.5px]! py-2.5 font-mono`} value={body} onChange={(e) => setBody(e.target.value)} />
         </Field>
-        <div>
-          <div className="text-xs font-semibold uppercase tracking-wide text-gray-500 mb-1.5">Preview</div>
-          <div className="rounded-xl border p-4 text-sm">
-            <div className="font-medium text-primary mb-2">{preview(subject)}</div>
+        <div className="flex flex-col gap-2">
+          <h3 className={capsClass}>Preview</h3>
+          {/* White in both themes, as in a mail app */}
+          <div className="rounded-xl border bg-white p-5 flex flex-col gap-3 text-sm text-[#181D27]">
+            <strong className="font-semibold">{preview(subject)}</strong>
             {/* Stored HTML may come from another owner: a sandbox with no scripts, forms or same-origin access */}
-            <iframe title="Email preview" sandbox="" className="w-full h-48 border-0" srcDoc={preview(body)} />
+            <iframe title="Email preview" sandbox="" className="w-full h-33 border-0" srcDoc={PREVIEW_STYLE + preview(body)} />
           </div>
         </div>
-      </div>
+      </>
     </Modal>
   );
 };
@@ -605,46 +629,50 @@ const ProfileTab: React.FC<{ profile: WorkspaceLoginSettings['user_profile']; on
         {profile.attributes.length === 0 ? (
           <p className="text-sm text-secondary">No custom attributes.</p>
         ) : (
-          <table className={tableClass}>
-            <thead>
-              <tr>
-                <th>Name</th>
-                <th>Required</th>
-                <th>On sign-up form</th>
-                <th>Rules</th>
-                <th />
-              </tr>
-            </thead>
-            <tbody>
-              {profile.attributes.map((a, i) => (
-                <tr key={a.name}>
-                  <td className="font-mono text-xs text-primary">{a.name}</td>
-                  <td>{a.required ? 'Yes' : 'No'}</td>
-                  <td>{a.signup ? 'Yes' : 'Admins only'}</td>
-                  <td className="text-secondary text-xs">
-                    {[a.max_length && `max ${a.max_length} chars`, a.options?.length && `${a.options.length} options`, a.pattern && 'pattern', (a.max_values ?? 1) > 1 && `${a.max_values} values`]
-                      .filter(Boolean)
-                      .join(', ') || '—'}
-                  </td>
-                  <td className="text-right whitespace-nowrap">
-                    <button type="button" className={`${linkClass} mr-2`} onClick={() => setEditing({ index: i, attr: { ...a } })}>
-                      Edit
-                    </button>
-                    <button
-                      type="button"
-                      aria-label={`Remove ${a.name}`}
-                      className={`${iconButtonClass} hover:text-red-600 align-middle`}
-                      onClick={() => onChange({ ...profile, attributes: profile.attributes.filter((_, j) => j !== i) })}
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  </td>
+          <div className="overflow-x-auto">
+            <table className={`${tableClass} min-w-[480px]`}>
+              <thead>
+                <tr>
+                  <th className="w-[24%]">Name</th>
+                  <th className="w-[14%]">Required</th>
+                  <th className="w-[20%]">On sign-up form</th>
+                  <th className="w-[26%]">Rules</th>
+                  <th className="w-[16%]" />
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {profile.attributes.map((a, i) => (
+                  <tr key={a.name}>
+                    <td className="font-mono break-all">{a.name}</td>
+                    <td>{a.required ? 'Yes' : 'No'}</td>
+                    <td>{a.signup ? 'Yes' : 'Admins only'}</td>
+                    <td>
+                      {[a.max_length && `max ${a.max_length} chars`, a.options?.length && `${a.options.length} options`, a.pattern && 'pattern', (a.max_values ?? 1) > 1 && `${a.max_values} values`]
+                        .filter(Boolean)
+                        .join(', ') || '—'}
+                    </td>
+                    <td>
+                      <div className="flex justify-end">
+                        <button
+                          type="button"
+                          aria-label={`Remove ${a.name}`}
+                          className={`${iconButtonClass} hover:text-red-600`}
+                          onClick={() => onChange({ ...profile, attributes: profile.attributes.filter((_, j) => j !== i) })}
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                        <Button variant="ghost" className="min-h-8! px-2.5!" onClick={() => setEditing({ index: i, attr: { ...a } })}>
+                          Edit
+                        </Button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
-        <p className="mt-3 text-xs text-secondary">Removing an attribute removes its values from every user when you save.</p>
+        <p className="text-xs text-gray-600">Removing an attribute removes its values from every user when you save.</p>
       </Card>
       {editing && (
         <AttributeModal
@@ -702,7 +730,7 @@ const AttributeModal: React.FC<{ attr: UserAttribute; taken: string[]; onClose: 
   return (
     <Modal
       open
-      title={attr.name ? `Attribute ${attr.name}` : 'New attribute'}
+      title={attr.name ? 'Edit attribute' : 'New attribute'}
       subtitle="An extra field on every app user."
       icon={<UserPen />}
       onClose={onClose}
@@ -715,20 +743,20 @@ const AttributeModal: React.FC<{ attr: UserAttribute; taken: string[]; onClose: 
         </>
       }
     >
-      <div className="flex flex-col gap-5">
+      <>
         <Field label="Name *" hint="Used in the SDK and the API, e.g. company. Can’t be changed later without losing values." error={nameError}>
           <input autoFocus className={inputClass} value={a.name} onChange={(e) => setA({ ...a, name: e.target.value.trim() })} />
         </Field>
         <div className="flex gap-6">
-          <label className="flex items-center gap-2.5 text-sm text-primary">
-            <input type="checkbox" className={checkboxClass} checked={a.required} onChange={(e) => setA({ ...a, required: e.target.checked })} /> Required
-          </label>
-          <label className="flex items-center gap-2.5 text-sm text-primary">
-            <input type="checkbox" className={checkboxClass} checked={a.signup} onChange={(e) => setA({ ...a, signup: e.target.checked })} /> On the sign-up form
-          </label>
+          <Check checked={a.required} onChange={(required) => setA({ ...a, required })}>
+            Required
+          </Check>
+          <Check checked={a.signup} onChange={(signup) => setA({ ...a, signup })}>
+            On the sign-up form
+          </Check>
         </div>
         {a.required && !a.signup && (
-          <p className="text-xs text-amber-700">Required but not on the sign-up form: users can sign up, and you fill it in on App users.</p>
+          <p className="text-xs text-warning-700">Required but not on the sign-up form: users can sign up, and you fill it in on App users.</p>
         )}
         <div className="grid grid-cols-2 gap-4">
           <Field label="Max length">
@@ -739,18 +767,20 @@ const AttributeModal: React.FC<{ attr: UserAttribute; taken: string[]; onClose: 
           </Field>
         </div>
         <Field label="Options" hint="One per line. Users must pick one of them. Leave empty for free text.">
-          <textarea className={`${inputClass} h-24! py-2`} value={options} onChange={(e) => setOptions(e.target.value)} />
+          <textarea className={`${inputClass} h-23! py-2.5`} value={options} onChange={(e) => setOptions(e.target.value)} />
         </Field>
-        <Field label="Pattern" hint="A regular expression the value must match, e.g. ^\+?[0-9 ]+$" error={patternError}>
-          <input className={`${inputClass} font-mono`} value={a.pattern ?? ''} onChange={(e) => setA({ ...a, pattern: e.target.value })} />
+        <Field label="Pattern" hint="A regular expression the value must match." error={patternError}>
+          <input className={inputClass} placeholder="^\+?[0-9 ]+$" value={a.pattern ?? ''} onChange={(e) => setA({ ...a, pattern: e.target.value })} />
         </Field>
-      </div>
+      </>
     </Modal>
   );
 };
 
 const UrlList: React.FC<{
   values: string[];
+  /** The list on the server: one of these stays in view when removed, until Save */
+  saved: string[];
   onChange: (v: string[]) => void;
   placeholder: string;
   label: string;
@@ -759,45 +789,73 @@ const UrlList: React.FC<{
   warn?: (v: string) => string | undefined;
   /** The first address is the one links in emails open: marks it, and lets another take its place */
   emailAddress?: boolean;
-}> = ({ values, onChange, placeholder, label, check, warn, emailAddress }) => (
-  <div className="flex flex-col gap-2">
-    {values.map((v, i) => {
-      const err = v ? check(v) : undefined;
-      return (
-        <div key={i} className="flex flex-col gap-1">
-          <div className="flex items-center gap-2">
-            <input
-              aria-label={`${label} ${i + 1}`}
-              className={inputClass}
-              value={v}
-              placeholder={placeholder}
-              onChange={(e) => onChange(values.map((x, j) => (j === i ? e.target.value.trim() : x)))}
-            />
-            {emailAddress && v && i === 0 && (
-              <span className="shrink-0">
-                <Badge tone="green">Used in emails</Badge>
+  /** Buttons next to Add */
+  actions?: React.ReactNode;
+}> = ({ values, saved, onChange, placeholder, label, check, warn, emailAddress, actions }) => {
+  const [taken, setTaken] = useState<string[]>([]);
+  const removed = saved.filter((v) => taken.includes(v) && !values.includes(v));
+  const remove = (i: number) => {
+    setTaken((l) => [...l, values[i]]);
+    onChange(values.filter((_, j) => j !== i));
+  };
+  const putBack = (v: string) => {
+    const at = saved.indexOf(v);
+    setTaken((l) => l.filter((x) => x !== v));
+    onChange([...values.slice(0, at), v, ...values.slice(at)]);
+  };
+  return (
+    <>
+      {values.length + removed.length > 0 && (
+        <div className="flex flex-col gap-2.5 min-w-0">
+          {values.map((v, i) => {
+            const err = v ? check(v) : undefined;
+            return (
+              <div key={i} className="flex flex-col gap-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex-[1_1_165px] min-w-0">
+                    <input
+                      aria-label={`${label} ${i + 1}`}
+                      className={inputClass}
+                      value={v}
+                      placeholder={placeholder}
+                      onChange={(e) => onChange(values.map((x, j) => (j === i ? e.target.value.trim() : x)))}
+                    />
+                  </div>
+                  {emailAddress && v && i === 0 && <Badge tone="green">Used in emails</Badge>}
+                  {emailAddress && v && i > 0 && (
+                    <Button variant="ghost" className="min-h-8! px-2!" onClick={() => onChange([v, ...values.filter((_, j) => j !== i)])}>
+                      Use in emails
+                    </Button>
+                  )}
+                  <button type="button" aria-label="Remove" className={`${iconButtonClass} hover:text-red-600`} onClick={() => remove(i)}>
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
+                {err ? <span className="text-xs text-red-600">{err}</span> : v && warn?.(v) && <span className="text-xs text-warning-700">{warn(v)}</span>}
+              </div>
+            );
+          })}
+          {removed.map((v) => (
+            <div key={v} className="flex flex-wrap items-center gap-2 min-h-10 text-sm text-gray-600">
+              <span className="flex-[1_1_165px] min-w-0 break-words">
+                <s>{v}</s> will be removed when you save
               </span>
-            )}
-            {emailAddress && v && i > 0 && (
-              <button type="button" className={`${linkClass} shrink-0`} onClick={() => onChange([v, ...values.filter((_, j) => j !== i)])}>
-                Use in emails
-              </button>
-            )}
-            <button type="button" aria-label="Remove" className={`${iconButtonClass} hover:text-red-600`} onClick={() => onChange(values.filter((_, j) => j !== i))}>
-              <Trash2 className="w-4 h-4" />
-            </button>
-          </div>
-          {err ? <span className="text-xs text-red-600">{err}</span> : v && warn?.(v) && <span className="text-xs text-amber-700">{warn(v)}</span>}
+              <Button variant="ghost" className="min-h-8! px-2!" onClick={() => putBack(v)}>
+                Undo
+              </Button>
+            </div>
+          ))}
         </div>
-      );
-    })}
-    <div>
-      <Button icon={<Plus className="w-4 h-4" />} disabled={values.length >= 20} onClick={() => onChange([...values, ''])}>
-        Add
-      </Button>
-    </div>
-  </div>
-);
+      )}
+      <div className="flex flex-wrap items-center gap-3">
+        <Button icon={<Plus className="w-4 h-4" />} disabled={values.length >= 20} onClick={() => onChange([...values, ''])}>
+          Add
+        </Button>
+        {actions}
+      </div>
+    </>
+  );
+};
 
 // http:// is only for the developer's own computer; an address saved before that rule keeps working, with a warning
 const isInsecure = (v: string) => /^http:\/\//i.test(v) && !/^http:\/\/(localhost|[^\s/:]+\.localhost|127\.0\.0\.1|\[::1\])(:\d+)?([/?#]|$)/i.test(v);
@@ -816,34 +874,34 @@ const checkOrigin = (v: string) => (/^https?:\/\/[^\s/]+$/.test(v) ? undefined :
 const BaseTab: React.FC<{
   base: BaseLoginSettings;
   baseTitle: string;
-  savedRedirects: string[];
+  saved: BaseLoginSettings;
   originsSetForWorkspace: boolean;
   onWorkspace: () => void;
   onChange: (b: BaseLoginSettings) => void;
-}> = ({ base, baseTitle, savedRedirects, originsSetForWorkspace, onWorkspace, onChange }) => (
+}> = ({ base, baseTitle, saved, originsSetForWorkspace, onWorkspace, onChange }) => (
   <Columns>
     <Card
       title="Redirect addresses"
       intro={`${REDIRECTS_INTRO} Only these addresses are allowed for ${baseTitle}.`}
     >
-      <UrlList label="Redirect address" values={base.redirect_urls} placeholder="https://app.example.com/auth/callback" emailAddress check={checkRedirect(savedRedirects)} warn={warnRedirect} onChange={(v) => onChange({ ...base, redirect_urls: v })} />
+      <UrlList label="Redirect address" values={base.redirect_urls} saved={saved.redirect_urls} placeholder="https://app.example.com/auth/callback" emailAddress check={checkRedirect(saved.redirect_urls)} warn={warnRedirect} onChange={(v) => onChange({ ...base, redirect_urls: v })} />
       {base.redirect_urls.filter(Boolean).length === 0 && (
-        <p className="mt-2 text-xs text-amber-700">Add one before inviting users: the invite link opens it.</p>
+        <p className="text-xs text-warning-700">Add one before inviting users: the invite link opens it.</p>
       )}
     </Card>
     <Card title="Allowed origins" intro={ORIGINS_INTRO}>
       {originsSetForWorkspace ? (
         <>
           <p className="text-sm text-secondary">Set for every base of the workspace:</p>
-          <ul className="mt-2 flex flex-col gap-1 text-sm text-primary">
+          <ul className="flex flex-col gap-1 text-sm text-primary">
             {base.allowed_origins.length === 0 ? <li className="text-secondary">Any origin</li> : base.allowed_origins.map((o) => <li key={o}>{o}</li>)}
           </ul>
-          <button type="button" className={`${linkClass} mt-3`} onClick={onWorkspace}>
+          <button type="button" className={`${linkClass} w-fit`} onClick={onWorkspace}>
             Change in the workspace Developer
           </button>
         </>
       ) : (
-        <UrlList label="Origin" values={base.allowed_origins} placeholder="https://app.example.com" check={checkOrigin} onChange={(v) => onChange({ ...base, allowed_origins: v })} />
+        <UrlList label="Origin" values={base.allowed_origins} saved={saved.allowed_origins} placeholder="https://app.example.com" check={checkOrigin} onChange={(v) => onChange({ ...base, allowed_origins: v })} />
       )}
     </Card>
   </Columns>

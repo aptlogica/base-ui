@@ -6,7 +6,6 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   Building2,
-  Code2,
   LayoutDashboard,
   KeyRound,
   Activity,
@@ -15,7 +14,6 @@ import {
   BookOpen,
   FileCode2,
   ScrollText,
-  X,
 } from 'lucide-react';
 import { updateClientWorkspaceAndBase, type BaseApiStatus } from '../../service/clientService';
 import { useNavigationStore } from '../../stores/navigationStore';
@@ -33,6 +31,7 @@ import LogsScreen from './screens/LogsScreen';
 import StorageScreen from './screens/StorageScreen';
 import DocumentationScreen from './screens/DocumentationScreen';
 import { Button } from './screens/ui';
+import { Nav, NavButton, NavGroup, PopupHeader, StatusPill, popupClass } from './shell';
 import DownloadDocsButton from './DownloadDocsButton';
 import ApiDocsView from '../../components/platform/docs/ApiDocsView';
 import DeveloperLogs from '../../components/platform/DeveloperLogs';
@@ -211,107 +210,89 @@ const DeveloperPage: React.FC<{ onClose: () => void }> = ({ onClose }) => {
         aria-modal="true"
         aria-labelledby="developer-title"
         tabIndex={-1}
-        className="relative flex flex-col w-full max-w-[1600px] h-[94vh] min-w-0 bg-card border rounded-xl shadow-2xl overflow-hidden outline-none"
+        className={popupClass}
       >
         {/* Header: base name, API status, close */}
-        <header className="flex items-center gap-3.5 px-6 py-4 border-b shrink-0">
-          <div className="w-10 h-10 bg-(--color-bg-brand-primary) rounded-full flex items-center justify-center shrink-0">
-            <Code2 className="text-green-600 h-5 w-5" />
-          </div>
-          <div className="min-w-0">
-            <h1 id="developer-title" className="text-[15px] font-semibold text-primary truncate">Developer</h1>
-            {baseTitle && <p className="text-sm text-secondary truncate">{baseTitle}</p>}
-          </div>
+        <PopupHeader
+          title="Developer"
+          subtitle={baseTitle}
+          onClose={forbidden && !loading ? undefined : onClose}
+          actions={
+            status &&
+            !forbidden &&
+            !workspaceOff && (
+              <Button icon={<Building2 className="w-4 h-4" />} onClick={() => navigate(`/workspace/${workspaceId}/developer`)}>
+                Workspace settings
+              </Button>
+            )
+          }
+        >
           {viewOnly && baseApi.data && !forbidden && (
-            <div className="ml-2 flex items-center gap-2">
+            <>
               <StatusPill on={baseApiOn} label={baseApiOn ? 'API on' : 'API off'} />
               <StatusPill on={false} label="View only" />
-            </div>
+            </>
           )}
           {status && !forbidden && (
-            <div className="ml-2 flex items-center gap-2">
+            <>
               <StatusPill on={baseApiOn} label={baseApiOn ? 'API on' : 'API off'} />
               {baseApiOn && <StatusPill on={appLoginOn} label={appLoginOn ? 'App login on' : 'App login off'} />}
-            </div>
+            </>
           )}
-          {status && !forbidden && (
-            <Button className="ml-auto" icon={<Building2 className="w-4 h-4" />} onClick={() => navigate(`/workspace/${workspaceId}/developer`)}>
-              Workspace settings
-            </Button>
-          )}
-          <button
-            type="button"
-            onClick={onClose}
-            className={`${status && !forbidden ? '' : 'ml-auto '}w-8 h-8 rounded-xl hover:bg-gray-100 flex items-center justify-center transition-colors shrink-0`}
-            aria-label="Close"
-          >
-            <X className="text-(--text-color-tertiary) h-5 w-5" />
-          </button>
-        </header>
+        </PopupHeader>
 
         {loading ? (
           <div className="flex-1 flex items-center justify-center">
             <Loader size={10} />
           </div>
         ) : forbidden ? (
-          <NoAccess onClose={onClose} />
+          <NoAccess />
         ) : workspaceOff ? (
-          <div className="flex-1 flex flex-col items-center justify-center gap-3 p-6 text-center">
-            <Building2 className="w-8 h-8 text-gray-400" />
-            <h2 className="text-base font-semibold text-primary">Turn on the workspace first</h2>
-            <p className="max-w-md text-sm text-secondary">
-              App login belongs to the workspace and is shared by its bases. Once it is on there, you can turn on the API of this base. Keys, rules and
-              settings made before are kept.
-            </p>
-            {isAdmin ? (
-              <Button icon={<Building2 className="w-4 h-4" />} onClick={() => navigate(`/workspace/${workspaceId}/developer`)}>
-                Open workspace Developer
-              </Button>
-            ) : (
-              <p className="text-sm text-secondary">Ask an owner or co-owner of the workspace to turn it on.</p>
-            )}
-          </div>
+          <Centered
+            className="min-h-[390px]"
+            icon={<Building2 className="w-8 h-8 text-gray-500" />}
+            title="Turn on app login first"
+            action={
+              isAdmin ? (
+                <Button variant="primary" icon={<Building2 className="w-4 h-4 text-gray-600" />} onClick={() => navigate(`/workspace/${workspaceId}/developer`)}>
+                  Open workspace Developer
+                </Button>
+              ) : (
+                <p className="text-sm text-secondary">Ask an owner or co-owner of the workspace to turn it on.</p>
+              )
+            }
+          >
+            App login belongs to the workspace and is shared by its bases. Once it is on there, you can turn on the API of this base. Keys, rules and settings made
+            before are kept.
+          </Centered>
         ) : (
           <div className="flex-1 min-h-0 flex">
             {/* Left menu. Locked screens show why (NEEDS). */}
-            <nav className="flex flex-col w-[15.5rem] shrink-0 border-r bg-gray-50 px-3 py-4 gap-y-4 overflow-y-auto" aria-label="Developer sections">
+            <Nav>
               {menu.map((group) => (
-                <div key={group.title} className="flex flex-col gap-y-0.5">
-                  <div className="px-3 py-1 text-[11px] font-semibold uppercase tracking-wide text-gray-500">{group.title}</div>
-                  {group.items.map(({ key, label, icon: Icon }) => {
-                    const isActive = screen === key;
+                <NavGroup key={group.title} title={group.title}>
+                  {group.items.map(({ key, label, icon }) => {
                     const disabled = !isOpen(key);
                     return (
-                      <button
+                      <NavButton
                         key={key}
-                        type="button"
+                        active={screen === key}
                         disabled={disabled}
                         title={disabled ? (viewOnly ? 'The API of this base is off' : LOCK_HINT[NEEDS[key]]) : undefined}
                         onClick={() => navigate(`${developerPath}/${key}`)}
-                        aria-current={isActive ? 'page' : undefined}
-                        className={`relative w-full flex items-center gap-2.5 px-3 py-[0.5625rem] rounded-xl text-sm text-left transition-colors duration-200 ${
-                          isActive
-                            ? 'bg-card shadow-xs font-medium text-primary'
-                            : disabled
-                              ? 'text-gray-500 cursor-not-allowed'
-                              : 'text-gray-700 hover:bg-gray-100'
-                        }`}
-                      >
-                        {isActive && <span className="absolute left-0 top-2 bottom-2 w-1 rounded-full bg-green-600" />}
-                        <Icon className={`w-4 h-4 shrink-0 ${disabled ? 'text-gray-300' : 'text-gray-500'}`} />
-                        <span className="flex-1 truncate">{label}</span>
-                        {disabled && <Lock className="w-3.5 h-3.5 text-gray-400" />}
-                      </button>
+                        icon={icon}
+                        label={label}
+                      />
                     );
                   })}
-                </div>
+                </NavGroup>
               ))}
-            </nav>
+            </Nav>
 
             {/* Content */}
-            <main className={`flex-1 min-w-0 ${shown === 'reference' ? 'overflow-hidden' : 'overflow-y-auto'}`}>
+            <main className={`flex-[999_1_420px] min-w-0 ${shown === 'reference' ? 'overflow-hidden' : 'overflow-y-auto'}`}>
               {error && !status && !(viewOnly && baseApi.data) ? (
-                <div className="px-10 py-8 text-sm text-red-600" role="alert">
+                <div className="px-6 py-8 text-sm text-red-600" role="alert">
                   {(error as Error).message}
                 </div>
               ) : viewOnly && baseApi.data ? (
@@ -327,24 +308,13 @@ const DeveloperPage: React.FC<{ onClose: () => void }> = ({ onClose }) => {
   );
 };
 
-export const StatusPill: React.FC<{ on: boolean; label: string }> = ({ on, label }) => (
-  <span
-    className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium whitespace-nowrap ring-1 ring-inset ${
-      on ? 'bg-brand-50 text-green-700 ring-brand-300' : 'bg-gray-100 text-gray-600 ring-gray-200'
-    }`}
-  >
-    <span className={`w-1.5 h-1.5 rounded-full ${on ? 'bg-green-500' : 'bg-gray-400'}`} />
-    {label}
-  </span>
-);
-
 // The content of each screen; the page shows Overview in place of a locked one
 const ScreenFor: React.FC<{ screen: DeveloperScreen; baseId: string; workspaceId: string; status: AppAuthStatus }> = ({ screen, baseId, workspaceId, status }) => {
   const props = { baseId, workspaceId, status };
   switch (screen) {
     // The base API's own docs: every endpoint, with request and response examples
     case 'reference':
-      return <ApiDocsView baseId={baseId} embedded actions={<DownloadDocsButton status={status} />} />;
+      return <ApiDocsView baseId={baseId} actions={<DownloadDocsButton status={status} />} />;
     // Every request to the base API, with filters and the full request and response
     case 'requests':
       return <DeveloperLogs baseId={baseId} />;
@@ -373,21 +343,35 @@ const ViewOnlyScreen: React.FC<{ screen: DeveloperScreen; baseId: string; api: B
   }
 };
 
-export const NoAccess: React.FC<{ onClose: () => void; workspace?: boolean }> = ({ onClose, workspace }) => (
-  <div className="flex-1 flex items-center justify-center p-8">
-    <div className="max-w-md text-center">
-      <div className="mx-auto mb-4 w-12 h-12 rounded-full bg-gray-100 flex items-center justify-center">
-        <Lock className="w-5 h-5 text-gray-500" />
-      </div>
-      <h2 className="text-[15px] font-semibold text-primary">Only owners and co-owners</h2>
-      <p className="mt-1 text-sm text-secondary">
-        The Developer section manages {workspace ? 'the app login of this workspace' : 'this base’s API, app login and access rules'}. Ask an owner of the
-        workspace for access.
-      </p>
-      <Button className="mt-5" onClick={onClose}>
-        Close
-      </Button>
-    </div>
+export const NoAccess: React.FC<{ workspace?: boolean }> = ({ workspace }) => {
+  const { workspaceId } = useParams();
+  const navigate = useNavigate();
+  return (
+    <Centered
+      className="min-h-[360px]"
+      icon={<Lock className="w-7 h-7 text-gray-500" />}
+      title="You don’t have access to Developer"
+      action={<Button onClick={() => navigate(`/workspace/${workspaceId}`, { replace: true })}>Back to home</Button>}
+    >
+      The Developer section manages {workspace ? 'the app login of this workspace' : 'this base’s API, app login and access rules'}. Ask an owner of the workspace
+      to give you access.
+    </Centered>
+  );
+};
+
+// One message in place of the menu and the screen
+const Centered: React.FC<{ className: string; icon: React.ReactNode; title: string; action: React.ReactNode; children: React.ReactNode }> = ({
+  className,
+  icon,
+  title,
+  action,
+  children,
+}) => (
+  <div className={`flex flex-col items-center justify-center gap-3 p-6 text-center overflow-y-auto ${className}`}>
+    {icon}
+    <h2 className="text-[14px] leading-[21px] font-semibold text-primary">{title}</h2>
+    <p className="max-w-[345px] text-sm text-secondary">{children}</p>
+    {action}
   </div>
 );
 

@@ -115,7 +115,7 @@ describe('App users: emails', () => {
 
   it('shows a queued email', () => {
     openUser({ last_email: { kind: 'invite', status: 'queued', at: new Date().toISOString() } });
-    expect(screen.getByText('Invite is waiting to be sent')).toBeInTheDocument();
+    expect(screen.getByText(/Invite is waiting to be sent/)).toBeInTheDocument();
   });
 });
 
@@ -228,7 +228,7 @@ describe('Login settings: emails', () => {
     fireEvent.click(screen.getByLabelText('Mark added users as verified'));
 
     fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
-    expect(screen.getByTitle('Email preview')).toHaveAttribute('srcdoc', '# works for 3 days');
+    expect(screen.getByTitle('Email preview')).toHaveAttribute('srcdoc', expect.stringContaining('# works for 3 days'));
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
 
     fireEvent.click(screen.getByRole('button', { name: /save/i }));

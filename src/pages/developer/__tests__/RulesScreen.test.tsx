@@ -62,7 +62,7 @@ describe('Roles & rules', () => {
   it('opens on the role new users get, with its users and tables', async () => {
     show();
     expect(await screen.findByRole('heading', { name: 'User' })).toBeInTheDocument();
-    expect(await screen.findByText('Custom role · assigned to 1 user')).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'assigned to 1 user' })).toBeInTheDocument();
     expect(screen.getByText('1 user · 1 table')).toBeInTheDocument();
     expect(screen.getByRole('switch', { name: 'New users get this role' })).toBeChecked();
   });
@@ -72,7 +72,7 @@ describe('Roles & rules', () => {
     fireEvent.change(await screen.findByLabelText('Read for User on Progress'), { target: { value: 'all' } });
     pick(/^Admin/);
     fireEvent.change(screen.getByLabelText('Write for Admin on Tasks'), { target: { value: 'all' } });
-    expect(screen.getByText(/^2 unsaved rules\./)).toBeInTheDocument();
+    expect(screen.getByText(/^Unsaved rules\./)).toBeInTheDocument();
     pick(/Save rules/);
     await waitFor(() =>
       expect(service.updateRules).toHaveBeenCalledWith('b1', [
@@ -105,7 +105,7 @@ describe('Roles & rules', () => {
   it('filters to tables with access, and has no Own for Anonymous', async () => {
     show();
     await screen.findByText('Progress');
-    pick(/Only with access/);
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Only with access' }));
     expect(screen.queryByText('Progress')).not.toBeInTheDocument();
     expect(screen.getByText('Tasks')).toBeInTheDocument();
     pick(/^Anonymous/);
@@ -123,7 +123,7 @@ describe('Roles & rules', () => {
     });
     show();
     fireEvent.change(await screen.findByLabelText('Read for User on Progress'), { target: { value: 'all' } });
-    pick(/^Rename$/);
+    pick(/^Edit$/);
     fireEvent.change(screen.getByDisplayValue('User'), { target: { value: 'Member' } });
     pick(/^Save$/);
     expect(await screen.findByRole('heading', { name: 'Member' })).toBeInTheDocument();
@@ -133,12 +133,12 @@ describe('Roles & rules', () => {
   it('gives the role to users without one, skipping any who have a role by now', async () => {
     service.getUser.mockImplementation(async (_w: string, _b: string, id: string) => ({ id, roles: id === 'u3' ? ['Admin'] : undefined }));
     show();
-    fireEvent.click(await screen.findByRole('button', { name: 'Also give to 2 users without a role' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Also give to 2 users' }));
     expect(service.setUserRoles).not.toHaveBeenCalled();
-    expect(screen.getByText('b@x.io')).toBeInTheDocument();
+    expect(screen.getByRole('dialog')).toHaveTextContent('b@x.io');
     pick(/^Give role$/);
     await waitFor(() => expect(service.setUserRoles).toHaveBeenCalledWith('b1', 'u2', ['User']));
-    await waitFor(() => expect(screen.queryByText('b@x.io')).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(service.setUserRoles).toHaveBeenCalledTimes(1);
   });
 
@@ -155,7 +155,7 @@ describe('Roles & rules', () => {
     service.updateRole.mockImplementation(async (_b: string, _r: string, req: Record<string, boolean>) => withRight(req[right]));
     getApi.mockReturnValue({ data: { settings: { user_management: { enabled: false }, base_management: { enabled: false } } } });
     show();
-    fireEvent.click(await screen.findByRole('button', { name: 'Management' }));
+    fireEvent.click(await screen.findByRole('tab', { name: 'Management' }));
     expect(screen.getAllByRole('switch', { name: /management$/ })).toHaveLength(2);
     fireEvent.click(screen.getByRole('switch', { name: label }));
     expect(service.updateRole).not.toHaveBeenCalled();
@@ -174,13 +174,13 @@ describe('Roles & rules', () => {
   it('has no Management tab when the server doesn’t have it', async () => {
     show();
     expect(await screen.findByRole('heading', { name: 'User' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Management' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('tab', { name: 'Management' })).not.toBeInTheDocument();
   });
 
   it('marks the counts as partial when there are more users than were read', async () => {
     service.listUsers.mockResolvedValue({ items: users, page: 1, page_size: 100, has_more: true });
     show();
-    expect(await screen.findByText('Custom role · assigned to 5+ users')).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'assigned to 5+ users' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Also give to/ })).not.toBeInTheDocument();
   });
 });

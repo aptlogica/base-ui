@@ -4,8 +4,6 @@
 // Support: support@aptlogica.com | support@serenibase.com
 import type { DocExample } from './apiDocsContent';
 
-export type SnippetLanguage = 'curl' | 'javascript';
-
 const STATUS_TEXT: Record<number, string> = {
   200: 'OK',
   201: 'Created',
@@ -64,9 +62,6 @@ export const toFetch = (baseUrl: string, example: DocExample): string => {
   const call = options.length > 0 ? `fetch(${url}, {\n${options.join('\n')}\n})` : `fetch(${url})`;
   return `const res = await ${call};\nconst { data, error, meta } = await res.json();`;
 };
-
-export const toSnippet = (language: SnippetLanguage, baseUrl: string, example: DocExample) =>
-  language === 'curl' ? toCurl(baseUrl, example) : toFetch(baseUrl, example);
 
 // The response as it arrives: status line, notable headers, then the JSON body
 export const toResponse = (example: DocExample): string => {

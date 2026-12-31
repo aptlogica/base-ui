@@ -3,22 +3,19 @@
 // Websites: https://www.aptlogica.com | https://www.serenibase.com
 // Support: support@aptlogica.com | support@serenibase.com
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Check, ChevronRight, Clock, Loader2, RefreshCw } from 'lucide-react';
+import { Info, Loader2, RefreshCw } from 'lucide-react';
 import { apiErrorMessage } from '../../utils/apiErrors';
 import { useBaseApi } from './useBaseApi';
-import { useBaseApiLogCount, useBaseApiLogs, useOldestBaseApiLog } from './useBaseApiLogs';
+import { useBaseApiLogCount, useBaseApiLogs } from './useBaseApiLogs';
 import {
   DEFAULT_LOG_FILTERS,
   LEVEL_OPTIONS,
   LOG_RETENTION_DAYS,
-  LOG_SERVICE_NAME,
   METHOD_OPTIONS,
-  METHOD_TONES,
   STATUS_OPTIONS,
   TIME_OPTIONS,
   describeEntry,
   displayPath,
-  entryDetails,
   entryKey,
   formatLogTime,
   levelInfo,
@@ -28,155 +25,137 @@ import {
   type LogFilterState,
 } from './apiLogs/apiLogsModel';
 import type { BaseApiLogEntry } from '../../service/clientService';
+import {
+  Badge,
+  Button,
+  Card,
+  CodeBlock,
+  Columns,
+  CopyButton,
+  Details,
+  ErrorNote,
+  Field,
+  Note,
+  Screen,
+  bleedTableClass,
+  inputClass,
+  selectClass,
+  tableCardClass,
+} from '../../pages/developer/screens/ui';
 
 interface DeveloperLogsProps {
   baseId: string | null;
 }
 
 const SEARCH_DELAY_MS = 400;
-const FIELD_CLASS =
-  'h-11 px-3 rounded-xl border border-gray-300 bg-(--color-card) text-sm font-normal text-primary';
-const BUTTON_CLASS =
-  'h-10 px-4 rounded-xl border border-gray-300 bg-(--color-card) hover:bg-gray-50 text-sm font-medium text-primary transition-colors disabled:opacity-50 disabled:cursor-not-allowed';
 
-const dateLabel = (iso: string | undefined): string => (iso ? formatLogTime(iso).date : '');
-
-// A button that copies text and says so for a moment
-const CopyTextButton: React.FC<Readonly<{ text: string; label: string; copiedLabel?: string }>> = ({ text, label, copiedLabel = 'Copied' }) => {
-  const [copied, setCopied] = useState(false);
-  const handleCopy = async () => {
-    try {
-      await navigator.clipboard.writeText(text);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1500);
-    } catch {
-      // Clipboard not available (e.g. insecure context); nothing else to do
-    }
-  };
-  return (
-    <button type="button" onClick={handleCopy} disabled={!text} className={`${BUTTON_CLASS} flex items-center gap-2`}>
-      {copied && <Check className="w-3.5 h-3.5 text-green-600" aria-hidden="true" />}
-      {copied ? copiedLabel : label}
-    </button>
-  );
-};
-
-// The opened part of a row: every detail of the request and the response the API sent
-const EntryDetails: React.FC<Readonly<{ entry: BaseApiLogEntry }>> = ({ entry }) => {
-  const tone = levelInfo(entry.level).tone;
+// Every detail of the opened request, and the response the API sent
+const OpenedEntry: React.FC<Readonly<{ entry: BaseApiLogEntry; scrollTo: boolean }>> = ({ entry, scrollTo }) => {
+  const f = entry.fields ?? {};
   const json = responseJson(entry);
+  const code = (text: string | undefined) => (text ? <code className="font-mono">{text}</code> : '—');
+  // Under a long table the card can be out of view
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (scrollTo) ref.current?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
+  }, [scrollTo]);
+
+  const rows: [string, React.ReactNode][] = [
+    ['Request ID', f.request_id ? (
+      <>
+        {code(f.request_id)}
+        <CopyButton text={f.request_id} label="Copy request ID" className="align-middle" />
+      </>
+    ) : '—'],
+    ['Path', code(displayPath(f.path))],
+    ['Table', f.table || '—'],
+    ['Duration', f.duration_ms === undefined ? '—' : `${f.duration_ms} ms`],
+    ['Error code', code(f.error_code)],
+  ];
+  if (f.error_message && f.error_message !== describeEntry(entry)) rows.push(['Message', f.error_message]);
   return (
-    <tr>
-      <td colSpan={6} className={`px-2 pb-4 border-b api-logs-open-${tone}`}>
-        <div className={`flex flex-wrap gap-5 p-4 bg-(--color-card) border rounded-xl api-logs-panel-${tone}`}>
-          <dl className="flex-[1_1_280px] m-0 grid grid-cols-[110px_minmax(0,1fr)] gap-x-3 gap-y-2 text-[13px]">
-            {entryDetails(entry).map(({ label, value }) => (
-              <React.Fragment key={label}>
-                <dt className="text-secondary">{label}</dt>
-                <dd className="m-0 font-mono text-xs break-all text-primary">{value}</dd>
-              </React.Fragment>
-            ))}
-          </dl>
-          <div className="flex-[1_1_320px] min-w-0 flex flex-col gap-2">
-            <div className="flex items-center justify-between gap-2 flex-wrap">
-              <span className="text-[13px] font-medium text-primary">Response sent</span>
-              <div className="flex gap-2">
-                <CopyTextButton text={entry.fields?.request_id ?? ''} label="Copy request ID" />
-                <CopyTextButton text={json} label="Copy JSON" />
-              </div>
+    <div ref={ref}>
+      <Card title="Opened entry">
+        {f.suggestion && <Note>{f.suggestion}</Note>}
+        <Columns>
+          <Details rows={rows} />
+          <div className="min-w-0 flex flex-col gap-2.5">
+            <div className="flex items-center gap-3">
+              <b className="flex-1 text-sm font-medium text-primary">Response sent</b>
+              {json && <CopyButton text={json} label="Copy" withText />}
             </div>
             {json ? (
-              <pre className="m-0 p-3 rounded-xl bg-gray-50 border font-mono text-xs leading-normal whitespace-pre overflow-x-auto text-primary">
-                {json}
-              </pre>
+              <CodeBlock>{json}</CodeBlock>
             ) : (
-              <p className="m-0 p-3 rounded-xl bg-gray-50 border text-xs text-secondary">
-                The response of this request was not stored. Bodies are kept for failed requests.
-              </p>
+              <p className="text-xs text-gray-600">The response of this request was not stored. Bodies are kept for failed requests.</p>
             )}
-            {entry.fields?.response_truncated && (
-              <p className="m-0 text-xs text-secondary">The response was cut at the size limit of a log entry.</p>
-            )}
+            {f.response_truncated && <p className="text-xs text-gray-600">The response was cut at the size limit of a log entry.</p>}
           </div>
-        </div>
-      </td>
-    </tr>
+        </Columns>
+      </Card>
+    </div>
   );
 };
-
-const HEADERS: { label: string; className?: string }[] = [
-  { label: 'Time (UTC)' },
-  { label: 'Level' },
-  { label: 'Request' },
-  { label: 'Status' },
-  { label: 'Duration', className: 'text-right' },
-  { label: 'Message' },
-];
 
 const EntryRow: React.FC<Readonly<{ entry: BaseApiLogEntry; open: boolean; onToggle: () => void }>> = ({ entry, open, onToggle }) => {
   const f = entry.fields ?? {};
   const level = levelInfo(entry.level);
   const { time, date } = formatLogTime(entry.timestamp);
   const method = (f.method ?? '').toUpperCase();
-  const suggestion = f.suggestion;
-  const cell = 'px-2 first:pl-0 last:pr-0 py-3 border-b align-middle';
   return (
-    <>
-      <tr // NOSONAR: the button in the first cell is the keyboard control; the row is a bigger click target
-        onClick={onToggle}
-        className={`cursor-pointer ${open ? `api-logs-open-${level.tone}` : ''}`}
-      >
-        <td className={`${cell} text-secondary whitespace-nowrap`}>
-          <button
-            type="button"
-            aria-expanded={open}
-            aria-label={`${open ? 'Hide' : 'Show'} details of ${method} ${displayPath(f.path)}`}
-            onClick={(e) => {
-              e.stopPropagation();
-              onToggle();
-            }}
-            className="flex items-center gap-1.5 text-left"
-          >
-            <ChevronRight className={`w-3.5 h-3.5 transition-transform ${open ? 'rotate-90' : ''}`} aria-hidden="true" />
-            <span className="flex flex-col">
-              <span>{time}</span>
-              <span className="text-xs text-(--text-color-tertiary)">{date}</span>
-            </span>
-          </button>
-        </td>
-        <td className={cell}>
-          <span className={`inline-block text-xs font-medium px-2 py-[3px] rounded-full api-logs-tone-${level.tone}`}>{level.label}</span>
-        </td>
-        <td className={cell}>
-          <div className="flex flex-col gap-1">
-            <span className="flex items-baseline gap-2">
-              <code className={`font-mono text-xs font-semibold api-logs-fg-${METHOD_TONES[method] ?? 'neutral'}`}>{method}</code>
-              <code className="font-mono text-xs text-primary break-all">{displayPath(f.path)}</code>
-            </span>
-            <span className="text-xs text-(--text-color-tertiary)">{f.table ? `Table: ${f.table}` : `Base: ${f.base_id ?? '—'}`}</span>
-          </div>
-        </td>
-        <td className={cell}>
-          <span className={`inline-block text-xs font-semibold px-2 py-[3px] rounded-full api-logs-tone-${statusTone(f.status)}`}>{f.status ?? '—'}</span>
-        </td>
-        <td className={`${cell} text-right whitespace-nowrap text-gray-700`}>{f.duration_ms === undefined ? '—' : `${f.duration_ms} ms`}</td>
-        <td className={cell}>
-          <div className="flex flex-col gap-1 max-w-[360px]">
-            <span className="text-[13px] text-primary">{describeEntry(entry)}</span>
-            {suggestion && <span className="text-xs text-secondary">{suggestion}</span>}
-          </div>
-        </td>
-      </tr>
-      {open && <EntryDetails entry={entry} />}
-    </>
+    <tr // NOSONAR: the button in the first cell is the keyboard control; the row is a bigger click target
+      onClick={onToggle}
+      className="cursor-pointer hover:bg-gray-50"
+    >
+      <td className="whitespace-nowrap">
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-label={`${open ? 'Hide' : 'Show'} details of ${method} ${displayPath(f.path)}`}
+          onClick={(e) => {
+            e.stopPropagation();
+            onToggle();
+          }}
+          className="block text-left"
+        >
+          {time}
+          <span className="block text-xs text-gray-600">{date}</span>
+        </button>
+      </td>
+      <td>
+        <Badge tone={level.tone}>{level.label}</Badge>
+      </td>
+      <td>
+        <code className="font-mono font-semibold">{method}</code> <code className="font-mono text-primary wrap-anywhere">{displayPath(f.path)}</code>
+      </td>
+      <td>
+        <Badge tone={statusTone(f.status)}>{f.status ?? '—'}</Badge>
+      </td>
+      <td className="text-right whitespace-nowrap">{f.duration_ms === undefined ? '—' : `${f.duration_ms} ms`}</td>
+      <td>{describeEntry(entry)}</td>
+    </tr>
   );
 };
 
-// Developer > Logs: every call to the base's API, newest first, read from the log service
+const FilterSelect = <T extends string>({ label, value, options, onChange }: { label: string; value: T; options: { value: T; label: string }[]; onChange: (v: T) => void }) => (
+  <div className="flex-[0_1_120px]">
+    <Field label={label}>
+      <select className={selectClass} value={value} onChange={(e) => onChange(e.target.value as T)}>
+        {options.map((o) => (
+          <option key={o.value} value={o.value}>
+            {o.label}
+          </option>
+        ))}
+      </select>
+    </Field>
+  </div>
+);
+
+// Developer > Request log: every call to the base's API, newest first, read from the log service
 const DeveloperLogs: React.FC<DeveloperLogsProps> = ({ baseId }) => {
   const [filters, setFilters] = useState<LogFilterState>(DEFAULT_LOG_FILTERS);
   const [searchText, setSearchText] = useState('');
-  // The windows of the time filter end here, so every page and every count of the list is of the same period.
+  // The windows of the time filter end here, so every page and the count of the list are of the same period.
   // It moves when a filter changes or Refresh is pressed.
   const [anchor, setAnchor] = useState(() => Date.now());
   // undefined: the first entry is open, as the screen first shows it; a key or null: the reader's choice
@@ -187,13 +166,8 @@ const DeveloperLogs: React.FC<DeveloperLogsProps> = ({ baseId }) => {
 
   const status = useBaseApi(baseId);
   const listFilters = useMemo(() => toLogFilters(filters, anchor), [filters, anchor]);
-  const allFilters = useMemo(() => toLogFilters(filters, anchor, { withLevel: false }), [filters, anchor]);
-
   const logs = useBaseApiLogs(baseId, listFilters);
-  const countAll = useBaseApiLogCount(baseId, allFilters);
-  // With a level chosen the footer needs its own number; with All it is the same count
-  const countLevel = useBaseApiLogCount(baseId, filters.level === 'all' ? null : listFilters);
-  const oldest = useOldestBaseApiLog(baseId, anchor);
+  const count = useBaseApiLogCount(baseId, listFilters);
 
   const change = (patch: Partial<LogFilterState>) => {
     setFilters((f) => ({ ...f, ...patch }));
@@ -214,11 +188,9 @@ const DeveloperLogs: React.FC<DeveloperLogsProps> = ({ baseId }) => {
 
   const entries = useMemo(() => logs.data?.pages.flatMap((page) => page?.data?.entries ?? []) ?? [], [logs.data]);
   const nothingCanMatch = listFilters === null;
-  const total = nothingCanMatch ? 0 : (filters.level === 'all' ? countAll.data : countLevel.data);
-  const first = entries[0];
-  const env = first?.labels?.env;
-  const effectiveOpen = openKey === undefined && first ? entryKey(first, 0) : openKey;
-  const oldestDate = dateLabel(oldest.data);
+  const total = nothingCanMatch ? 0 : count.data;
+  const effectiveOpen = openKey === undefined && entries[0] ? entryKey(entries[0], 0) : openKey;
+  const opened = entries.find((entry, index) => entryKey(entry, index) === effectiveOpen);
 
   const emptyText = (() => {
     if (nothingCanMatch) return 'No API calls match: the level and the status you chose exclude each other.';
@@ -227,164 +199,77 @@ const DeveloperLogs: React.FC<DeveloperLogsProps> = ({ baseId }) => {
   })();
 
   return (
-    <div className="api-logs px-6 lg:px-10 pt-8 pb-10 space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-col gap-1">
-          <h3 className="m-0 text-2xl font-semibold text-primary">Logs</h3>
-          <p className="m-0 text-sm text-secondary">Every API call to this base, with its status, timing and error.</p>
-        </div>
-        <div className="flex items-center gap-3">
-          <span className="text-xs px-2.5 py-1 rounded-full api-logs-tone-neutral">service: {first?.service ?? LOG_SERVICE_NAME}</span>
-          {env && <span className="text-xs px-2.5 py-1 rounded-full api-logs-tone-warn">env: {env}</span>}
-        </div>
-      </div>
-
-      <div role="note" className="api-logs-note flex items-center gap-2.5 px-4 py-3 rounded-xl text-[13px]">
-        <Clock className="w-[18px] h-[18px] shrink-0" aria-hidden="true" />
-        <span>
-          Logs are kept for <strong>{LOG_RETENTION_DAYS} days</strong>, then deleted automatically.
-          {oldestDate && (
-            <>
-              {' '}Oldest entry available: <strong>{oldestDate}</strong>.
-            </>
-          )}
-        </span>
-      </div>
+    <Screen title="Request log" intro="Every API call to this base, with its status, timing and error.">
+      <Note tone="blue" icon={<Info className="w-4 h-4 shrink-0" />}>
+        Logs are kept for <b>{LOG_RETENTION_DAYS} days</b>, then deleted automatically.
+      </Note>
 
       <div className="flex flex-wrap items-end gap-3">
-        <div role="group" aria-label="Level" className="flex gap-1 p-1 rounded-xl border bg-(--color-card)">
-          {LEVEL_OPTIONS.map(({ value, label }) => {
-            const selected = filters.level === value;
-            return (
-              <button
-                key={value}
-                type="button"
-                aria-pressed={selected}
-                onClick={() => change({ level: value })}
-                className={`min-h-[34px] px-3 rounded-lg text-[13px] transition-colors ${selected ? 'api-logs-tone-ok font-medium' : 'bg-transparent text-gray-700 hover:bg-gray-100'}`}
-              >
-                {label}
-                {value === 'all' && countAll.data !== undefined && !nothingCanMatch && (
-                  <span className="ml-1 font-normal text-secondary">{countAll.data}</span>
-                )}
-              </button>
-            );
-          })}
+        <FilterSelect label="Level" value={filters.level} options={LEVEL_OPTIONS} onChange={(level) => change({ level })} />
+        <FilterSelect label="Method" value={filters.method} options={METHOD_OPTIONS} onChange={(method) => change({ method })} />
+        <FilterSelect label="Status" value={filters.status} options={STATUS_OPTIONS} onChange={(s) => change({ status: s })} />
+        <FilterSelect label="Time" value={filters.time} options={TIME_OPTIONS} onChange={(time) => change({ time })} />
+        <div className="flex-[1_1_165px]">
+          <Field label="Search">
+            <input type="search" className={inputClass} value={searchText} onChange={(e) => handleSearch(e.target.value)} placeholder="Path, table or request ID" />
+          </Field>
         </div>
-        <label className="flex flex-col gap-1.5 text-[13px] font-medium text-primary flex-[0_1_130px]">
-          Method
-          <select value={filters.method} onChange={(e) => change({ method: e.target.value as LogFilterState['method'] })} className={FIELD_CLASS}>
-            {METHOD_OPTIONS.map((o) => (
-              <option key={o.value} value={o.value}>{o.label}</option>
-            ))}
-          </select>
-        </label>
-        <label className="flex flex-col gap-1.5 text-[13px] font-medium text-primary flex-[0_1_130px]">
-          Status
-          <select value={filters.status} onChange={(e) => change({ status: e.target.value as LogFilterState['status'] })} className={FIELD_CLASS}>
-            {STATUS_OPTIONS.map((o) => (
-              <option key={o.value} value={o.value}>{o.label}</option>
-            ))}
-          </select>
-        </label>
-        <label className="flex flex-col gap-1.5 text-[13px] font-medium text-primary flex-[0_1_170px]">
-          Time
-          <select value={filters.time} onChange={(e) => change({ time: e.target.value as LogFilterState['time'] })} className={FIELD_CLASS}>
-            {TIME_OPTIONS.map((o) => (
-              <option key={o.value} value={o.value}>{o.label}</option>
-            ))}
-          </select>
-        </label>
-        <label className="flex flex-col gap-1.5 text-[13px] font-medium text-primary flex-[1_1_220px]">
-          Search
-          <input
-            type="search"
-            value={searchText}
-            onChange={(e) => handleSearch(e.target.value)}
-            placeholder="Path, table or request ID"
-            className={`${FIELD_CLASS} px-3`}
-          />
-        </label>
       </div>
 
-      <section aria-label="Log entries" className="bg-(--color-card) border rounded-xl px-6 pt-2 pb-4 shadow-xs">
+      {logs.isError && <ErrorNote error={new Error(apiErrorMessage(logs.error, 'Could not load the API logs. Please try again.'))} onRetry={() => void logs.refetch()} />}
+
+      <section aria-label="Log entries" className={tableCardClass}>
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[860px] border-collapse text-sm">
+          <table className={`${bleedTableClass} min-w-[675px]`}>
             <thead>
-              <tr className="text-left text-xs text-secondary">
-                {HEADERS.map(({ label, className }) => (
-                  <th key={label} scope="col" className={`px-2 first:pl-0 last:pr-0 py-3 font-semibold border-b ${className ?? ''}`}>{label}</th>
-                ))}
+              <tr>
+                <th className="w-[13%]">Time (UTC)</th>
+                <th className="w-[10%]">Level</th>
+                <th className="w-[37%]">Request</th>
+                <th className="w-[8%]">Status</th>
+                <th className="w-[10%] text-right">Duration</th>
+                <th className="w-[22%]">Message</th>
               </tr>
             </thead>
             <tbody>
               {logs.isLoading && !nothingCanMatch && (
                 <tr>
-                  <td colSpan={6} className="py-10 text-center">
-                    <Loader2 className="w-6 h-6 mx-auto animate-spin text-primary" aria-label="Loading" />
-                  </td>
-                </tr>
-              )}
-              {logs.isError && (
-                <tr>
-                  <td colSpan={6} className="py-6">
-                    <div role="alert" className="p-3 rounded-xl border border-red-200 bg-red-50 text-sm text-red-800 flex items-center justify-between gap-3">
-                      <span>{apiErrorMessage(logs.error, 'Could not load the API logs. Please try again.')}</span>
-                      <button type="button" onClick={() => void logs.refetch()} className="font-medium underline">
-                        Retry
-                      </button>
-                    </div>
+                  <td colSpan={6} className="py-16! text-center">
+                    <Loader2 className="w-5 h-5 mx-auto animate-spin text-gray-400" aria-label="Loading" />
                   </td>
                 </tr>
               )}
               {!logs.isLoading && !logs.isError && entries.length === 0 && (
                 <tr>
-                  <td colSpan={6} className="py-10 text-center text-sm text-secondary">{emptyText}</td>
+                  <td colSpan={6} className="py-10! text-center text-secondary!">
+                    {emptyText}
+                  </td>
                 </tr>
               )}
               {entries.map((entry, index) => {
                 const key = entryKey(entry, index);
-                return (
-                  <EntryRow
-                    key={key}
-                    entry={entry}
-                    open={effectiveOpen === key}
-                    onToggle={() => setOpenKey(effectiveOpen === key ? null : key)}
-                  />
-                );
+                return <EntryRow key={key} entry={entry} open={effectiveOpen === key} onToggle={() => setOpenKey(effectiveOpen === key ? null : key)} />;
               })}
             </tbody>
           </table>
         </div>
-        <div className="flex flex-wrap items-center justify-between gap-3 pt-4 text-[13px] text-secondary">
-          <span>
-            {`Showing ${entries.length}${total === undefined ? '' : ` of ${Math.max(total, entries.length)}`} ${(total ?? entries.length) === 1 ? 'entry' : 'entries'} · newest first`}
+        <div className="flex flex-wrap items-center gap-3 border-t px-4 py-3 text-sm text-primary">
+          <span className="flex-1">
+            {`Showing ${entries.length}${total === undefined ? '' : ` of ${Math.max(total, entries.length)}`} ${(total ?? entries.length) === 1 ? 'entry' : 'entries'}`}
           </span>
-          <div className="flex items-center gap-2">
-            <button type="button" onClick={refresh} className={`${BUTTON_CLASS} flex items-center gap-2`}>
-              <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
-              Refresh
-            </button>
-            <button
-              type="button"
-              onClick={() => void logs.fetchNextPage()}
-              disabled={!logs.hasNextPage || logs.isFetchingNextPage}
-              className={`${BUTTON_CLASS} flex items-center gap-2`}
-            >
-              {logs.isFetchingNextPage && <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />}
-              Load older
-            </button>
-          </div>
+          <Button icon={<RefreshCw className="w-4 h-4" />} onClick={refresh}>
+            Refresh
+          </Button>
+          <Button busy={logs.isFetchingNextPage} disabled={!logs.hasNextPage} onClick={() => void logs.fetchNextPage()}>
+            Load older
+          </Button>
         </div>
       </section>
 
-      <section aria-labelledby="api-logs-usage-title" className="bg-(--color-card) border rounded-xl p-6 shadow-xs flex flex-col gap-2">
-        <h3 id="api-logs-usage-title" className="m-0 text-[14px] font-semibold text-primary">Usage by key, last 7 days</h3>
-        <p className="m-0 text-sm text-secondary">
-          Calls per API key are not shown here yet. API keys shows when each key was last used.
-        </p>
-      </section>
-    </div>
+      {opened && <OpenedEntry key={effectiveOpen} entry={opened} scrollTo={openKey !== undefined} />}
+
+      <Card title="Usage by key, last 7 days" intro="Calls per API key are not shown here yet. API keys shows when each key was last used." />
+    </Screen>
   );
 };
 

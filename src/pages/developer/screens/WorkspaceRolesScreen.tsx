@@ -10,7 +10,7 @@ import { useWorkspaceRoleMutations, useWorkspaceRoles } from '../../../hooks/use
 import type { WorkspaceAppAuth, WorkspaceRole } from '../../../types/developer';
 import { BaseScoped } from './BaseScoped';
 import RulesScreen from './RulesScreen';
-import { Badge, Button, Card, ConfirmModal, Empty, ErrorNote, Field, Loading, Modal, Note, Screen, Tabs, bleedTableClass, iconButtonClass, inputClass } from './ui';
+import { Badge, Button, ConfirmModal, Empty, ErrorNote, Field, Loading, Modal, Note, Screen, Tabs, bleedTableClass, iconButtonClass, inputClass, tableCardClass } from './ui';
 
 type Tab = 'roles' | 'rules';
 
@@ -30,7 +30,7 @@ const WorkspaceRolesScreen: React.FC<{ workspaceId: string; status: WorkspaceApp
 
   return (
     <div className="flex flex-col">
-      <div className="px-6 lg:px-10 pt-6">
+      <div className="px-[clamp(12px,2vw,18px)] pt-6">
         <Tabs<Tab>
           tabs={[
             { key: 'roles', label: 'Roles' },
@@ -43,7 +43,7 @@ const WorkspaceRolesScreen: React.FC<{ workspaceId: string; status: WorkspaceApp
       {tab === 'roles' ? (
         <RolesList workspaceId={workspaceId} />
       ) : (
-        <BaseScoped workspaceId={workspaceId} bases={status.bases}>
+        <BaseScoped workspaceId={workspaceId} bases={status.bases} className="pt-5">
           {(baseId, base) => <RulesScreen baseId={baseId} workspaceId={workspaceId} status={base} />}
         </BaseScoped>
       )}
@@ -90,26 +90,26 @@ const RolesList: React.FC<{ workspaceId: string }> = ({ workspaceId }) => {
           </Empty>
         )
       ) : (
-        <Card className="p-0! overflow-hidden">
-          <table className={bleedTableClass}>
+        <section className={`${tableCardClass} overflow-x-auto`}>
+          <table className={`${bleedTableClass} min-w-[480px]`}>
             <thead>
               <tr>
-                <th>Role</th>
-                <th>Description</th>
-                <th>In every app</th>
-                <th aria-label="Actions" />
+                <th className="w-[28%]">Role</th>
+                <th className="w-2/5">Description</th>
+                <th className="w-[16%]">In every app</th>
+                <th className="w-[16%]" aria-label="Actions" />
               </tr>
             </thead>
             <tbody>
               {data.roles.map((r) => (
                 <tr key={r.name}>
                   <td>
-                    <div className="flex items-center gap-2">
-                      <span className="font-medium text-primary">{r.name}</span>
-                      {r.default && <Badge tone="green">New users get it</Badge>}
+                    <div className="flex flex-wrap items-center gap-1">
+                      <span className="font-medium">{r.name}</span>
+                      {r.default && <Badge tone="green">New users get this role</Badge>}
                     </div>
                   </td>
-                  <td className="text-secondary">{r.description || '—'}</td>
+                  <td>{r.description || '—'}</td>
                   <td>
                     {r.missing.length === 0 ? (
                       <Badge tone="green">Yes</Badge>
@@ -129,7 +129,7 @@ const RolesList: React.FC<{ workspaceId: string }> = ({ workspaceId }) => {
               ))}
             </tbody>
           </table>
-        </Card>
+        </section>
       )}
 
       {editing && <RoleModal workspaceId={workspaceId} role={editing.role} onClose={() => setEditing(null)} />}
@@ -172,8 +172,9 @@ const RoleModal: React.FC<{ workspaceId: string; role?: WorkspaceRole; onClose: 
   return (
     <Modal
       open
-      title={role ? `Edit role ${role.name}` : 'New role'}
-      subtitle={role ? 'Renaming it renames it in every app; its rules and users stay.' : 'Added to every app of the workspace, without rules.'}
+      size="sm"
+      title={role ? 'Edit role' : 'New role'}
+      subtitle={role ? 'Its users and rules are kept. Code that uses the old name must change too.' : 'Added to every app of the workspace, without rules.'}
       icon={<ShieldCheck />}
       onClose={onClose}
       footer={
@@ -185,14 +186,12 @@ const RoleModal: React.FC<{ workspaceId: string; role?: WorkspaceRole; onClose: 
         </>
       }
     >
-      <div className="flex flex-col gap-4">
         <Field label="Name *" hint="Up to 40 characters. Anonymous and Authenticated are taken.">
           <input autoFocus aria-label="Role name" className={inputClass} maxLength={40} value={name} onChange={(e) => setName(e.target.value)} />
         </Field>
         <Field label="Description">
           <input aria-label="Role description" className={inputClass} value={description} onChange={(e) => setDescription(e.target.value)} />
         </Field>
-      </div>
     </Modal>
   );
 };

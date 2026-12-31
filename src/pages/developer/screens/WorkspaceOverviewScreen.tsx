@@ -8,7 +8,7 @@ import { ArrowRight } from 'lucide-react';
 import { useToast } from '../../../components/common/Toast';
 import { useSwitchWorkspaceAppAuth, useWorkspaceLoginSettings, useWorkspaceRoleMutations, useWorkspaceRoles } from '../../../hooks/useDeveloper';
 import type { WorkspaceAppAuth } from '../../../types/developer';
-import { Badge, Button, Card, Columns, ConfirmModal, Note, Screen, bleedTableClass, linkClass, type Tone } from './ui';
+import { Badge, Button, Card, CardHead, Columns, ConfirmModal, Note, Screen, bleedTableClass, linkClass, tableCardClass, type Tone } from './ui';
 
 const LOGIN: Record<string, { label: string; tone: Tone }> = {
   on: { label: 'On', tone: 'green' },
@@ -37,21 +37,22 @@ const WorkspaceOverviewScreen: React.FC<{ workspaceId: string; status: Workspace
       {!status.configured && <Note>This server has no login service, so app login can’t be turned on. Bases can still turn their API on.</Note>}
       {status.configured && <AppLoginCard workspaceId={workspaceId} status={status} />}
 
-      <Card title="Bases" intro="Open a base’s Developer for its API keys, rules, logs and storage.">
-        <div className="-mx-6 -mb-6">
-          <table className={bleedTableClass}>
+      <section className={tableCardClass}>
+        <CardHead title="Bases" intro="Open a base’s Developer for its API keys, rules, logs and storage." className="px-6 pt-6 pb-4" />
+        <div className="overflow-x-auto">
+          <table className={`${bleedTableClass} min-w-[480px]`}>
             <thead>
               <tr>
-                <th>Base</th>
-                <th>API</th>
-                <th>App login</th>
-                <th aria-label="Open" />
+                <th className="w-2/5">Base</th>
+                <th className="w-1/5">API</th>
+                <th className="w-1/5">App login</th>
+                <th className="w-1/5" aria-label="Open" />
               </tr>
             </thead>
             <tbody>
               {status.bases.map((b) => (
                 <tr key={b.base_id}>
-                  <td className="font-medium text-primary">{b.title}</td>
+                  <td className="font-medium">{b.title}</td>
                   <td>
                     <Badge tone={b.api_on ? 'green' : 'gray'}>{b.api_on ? 'On' : 'Off'}</Badge>
                   </td>
@@ -64,7 +65,7 @@ const WorkspaceOverviewScreen: React.FC<{ workspaceId: string; status: Workspace
                       className={`${linkClass} inline-flex items-center gap-1`}
                       onClick={() => navigate(`/workspace/${workspaceId}/base/${b.base_id}/developer`)}
                     >
-                      Open <ArrowRight className="w-3.5 h-3.5" />
+                      Open <ArrowRight className="w-[11px] h-[11px]" />
                     </button>
                   </td>
                 </tr>
@@ -79,7 +80,7 @@ const WorkspaceOverviewScreen: React.FC<{ workspaceId: string; status: Workspace
             </tbody>
           </table>
         </div>
-      </Card>
+      </section>
 
       {on && (
         <Columns>
@@ -88,25 +89,23 @@ const WorkspaceOverviewScreen: React.FC<{ workspaceId: string; status: Workspace
             intro="One list for every base. A role reaches every app; each base’s rules set what it may do there."
             actions={<Button onClick={() => navigate(`${dev}/rules`)}>Roles & rules</Button>}
           >
-            <p className="text-sm text-primary">
+            <p className="text-sm text-secondary">
               {roles ? `${roles.roles.length} role${roles.roles.length === 1 ? '' : 's'}` : '…'}
-              {roles && roles.roles.length > 0 && <span className="text-secondary">: {roles.roles.map((r) => r.name).join(', ')}</span>}
+              {roles && roles.roles.length > 0 && `: ${roles.roles.map((r) => r.name).join(', ')}`}
             </p>
             {missing.length > 0 && (
-              <div className="mt-3">
-                <Note
-                  action={
-                    <Button
-                      busy={sync.isPending}
-                      onClick={() => sync.mutate(undefined, { onSuccess: () => toast.success('Roles added where missing'), onError: (e) => toast.error((e as Error).message) })}
-                    >
-                      Sync
-                    </Button>
-                  }
-                >
-                  {missing.map((r) => r.name).join(', ')} {missing.length === 1 ? 'is' : 'are'} missing in some apps.
-                </Note>
-              </div>
+              <Note
+                action={
+                  <Button
+                    busy={sync.isPending}
+                    onClick={() => sync.mutate(undefined, { onSuccess: () => toast.success('Roles added where missing'), onError: (e) => toast.error((e as Error).message) })}
+                  >
+                    Sync
+                  </Button>
+                }
+              >
+                {missing.map((r) => r.name).join(', ')} {missing.length === 1 ? 'is' : 'are'} missing in some apps.
+              </Note>
             )}
           </Card>
           <Card
@@ -116,9 +115,9 @@ const WorkspaceOverviewScreen: React.FC<{ workspaceId: string; status: Workspace
           >
             {login &&
               (login.shared_saved ? (
-                <p className="text-sm text-primary">Set for every base of the workspace.</p>
+                <p className="text-sm text-secondary">Set for every base of the workspace.</p>
               ) : (
-                <p className="text-sm text-amber-700">Not saved for the workspace yet: each base still uses its own. Save them on Login settings.</p>
+                <p className="text-sm text-warning-700">Not saved for the workspace yet: each base still uses its own. Save them on Login settings.</p>
               ))}
           </Card>
         </Columns>
@@ -148,9 +147,9 @@ const AppLoginCard: React.FC<{ workspaceId: string; status: WorkspaceAppAuth }> 
   return (
     <Card
       title={
-        <span className="inline-flex items-center gap-2">
+        <>
           App login <Badge tone={loginOf(state).tone}>{loginOf(state).label}</Badge>
-        </span>
+        </>
       }
       intro={
         on
@@ -176,9 +175,10 @@ const AppLoginCard: React.FC<{ workspaceId: string; status: WorkspaceAppAuth }> 
           secret keys included.
         </Note>
       )}
+      {!on && <p className="text-sm text-gray-600">Next: Login settings, Roles & rules, App users and Test as user unlock in the menu.</p>}
       {on && status.realm_id && (
         <p className="text-sm text-secondary">
-          Login ID <span className="font-mono text-primary">{status.realm_id}</span>
+          Login ID <code className="font-mono text-primary">{status.realm_id}</code>
         </p>
       )}
       <ConfirmModal

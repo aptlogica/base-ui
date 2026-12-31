@@ -4,7 +4,7 @@
 // Support: support@aptlogica.com | support@serenibase.com
 import React, { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { ChevronLeft, ChevronRight, FlaskConical, Laptop, Mail, Search, UserPen, UserPlus, Users, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, FlaskConical, Laptop, UserPen, UserPlus, Users, X } from 'lucide-react';
 import { useToast } from '../../../components/common/Toast';
 import {
   useAppRules,
@@ -34,7 +34,7 @@ import type {
 import {
   Badge,
   Button,
-  Card,
+  Check,
   ChoiceCard,
   ConfirmModal,
   Empty,
@@ -45,13 +45,16 @@ import {
   Note,
   Screen,
   bleedTableClass,
-  checkboxClass,
+  capsClass,
+  focusClass,
   formatDate,
   iconButtonClass,
   inputClass,
   linkClass,
   selectClass,
+  tableCardClass,
   timeAgo,
+  tintClass,
   type Tone,
 } from './ui';
 
@@ -141,12 +144,11 @@ const UsersScreen: React.FC<{ baseId: string; workspaceId: string; status?: AppA
         </Button>
       }
     >
-      <div className="flex items-center gap-3">
-        <div className="relative flex-1 max-w-sm">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
-          <input aria-label="Search app users" className={`${inputClass} pl-9`} placeholder="Search by email or name" value={search} onChange={(e) => setSearch(e.target.value)} />
+      <div className="flex flex-wrap gap-3">
+        <div className="flex-[0_1_285px]">
+          <input aria-label="Search app users" className={inputClass} placeholder="Search by email or name" value={search} onChange={(e) => setSearch(e.target.value)} />
         </div>
-        <select aria-label="Status" className={`${selectClass} w-48!`} value={statusFilter} onChange={(e) => setStatusFilter(e.target.value as AppUserStatus | '')}>
+        <select aria-label="Status" className={`${selectClass} w-[175px]!`} value={statusFilter} onChange={(e) => setStatusFilter(e.target.value as AppUserStatus | '')}>
           <option value="">All statuses</option>
           {(Object.keys(STATUS) as AppUserStatus[]).map((s) => (
             <option key={s} value={s}>
@@ -164,52 +166,54 @@ const UsersScreen: React.FC<{ baseId: string; workspaceId: string; status?: AppA
           {q || statusFilter ? 'Try another search or status.' : 'Users appear here when they sign up in your app, or when you add or invite them.'}
         </Empty>
       ) : (
-        <Card className={`p-0! overflow-hidden ${isFetching ? 'opacity-70' : ''}`}>
-          <table className={bleedTableClass}>
-            <thead>
-              <tr>
-                <th>User</th>
-                <th>Status</th>
-                <th>Email verified</th>
-                <th>{workspaceMode ? 'Roles' : `Roles on ${baseTitle}`}</th>
-                <th>Joined</th>
-              </tr>
-            </thead>
-            <tbody>
-              {data.items.map((u) => (
-                <tr key={u.id} onClick={() => setSelected(u.id)} className={`cursor-pointer hover:bg-gray-50 ${selected === u.id ? 'bg-brand-600/8' : ''}`}>
-                  <td>
-                    <div className="flex items-center gap-3">
-                      <Avatar user={u} />
-                      <div className="min-w-0">
-                        <div className="font-medium text-primary truncate">{fullName(u) || u.email}</div>
-                        {fullName(u) && <div className="text-xs text-secondary truncate">{u.email}</div>}
-                      </div>
-                    </div>
-                  </td>
-                  <td>
-                    <Badge tone={STATUS[u.status]?.tone}>{STATUS[u.status]?.label ?? u.status}</Badge>
-                  </td>
-                  <td>
-                    <EmailVerified user={u} />
-                  </td>
-                  <td>
-                    <div className="flex flex-wrap gap-1.5">
-                      {accessMatters && u.has_access === false && <Badge tone="amber">No access to this app</Badge>}
-                      <Badge>Authenticated</Badge>
-                      {(u.roles ?? []).map((r) => (
-                        <Badge key={r} tone="green">
-                          {r}
-                        </Badge>
-                      ))}
-                    </div>
-                  </td>
-                  <td className="text-secondary whitespace-nowrap">{formatDate(u.created_at)}</td>
+        <section className={`${tableCardClass} ${isFetching ? 'opacity-70' : ''}`}>
+          <div className="overflow-x-auto">
+            <table className={`${bleedTableClass} min-w-[615px]`}>
+              <thead>
+                <tr>
+                  <th className="w-[32%]">User</th>
+                  <th className="w-[13%]">Status</th>
+                  <th className="w-[15%]">Email verified</th>
+                  <th className="w-[26%]">{workspaceMode ? 'Roles' : `Roles on ${baseTitle}`}</th>
+                  <th className="w-[14%]">Joined</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-          <div className="flex items-center justify-end gap-2 border-t pl-6 pr-4 py-2.5 text-sm text-secondary">
+              </thead>
+              <tbody>
+                {data.items.map((u) => (
+                  <tr key={u.id} onClick={() => setSelected(u.id)} className="cursor-pointer hover:bg-gray-50">
+                    <td>
+                      <div className="flex items-center gap-3">
+                        <Avatar user={u} />
+                        <div className="min-w-0">
+                          <div className="font-medium text-primary truncate">{fullName(u) || u.email}</div>
+                          {fullName(u) && <div className="text-xs text-gray-600 truncate">{u.email}</div>}
+                        </div>
+                      </div>
+                    </td>
+                    <td>
+                      <Badge tone={STATUS[u.status]?.tone}>{STATUS[u.status]?.label ?? u.status}</Badge>
+                    </td>
+                    <td>
+                      <EmailVerified user={u} />
+                    </td>
+                    <td>
+                      <div className="flex flex-wrap gap-1.5">
+                        {accessMatters && u.has_access === false && <Badge tone="amber">No access to this app</Badge>}
+                        <Badge>Authenticated</Badge>
+                        {(u.roles ?? []).map((r) => (
+                          <Badge key={r} tone="green">
+                            {r}
+                          </Badge>
+                        ))}
+                      </div>
+                    </td>
+                    <td className="whitespace-nowrap">{formatDate(u.created_at)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <div className="flex items-center justify-end gap-2 border-t px-4 py-2.5 text-sm text-secondary">
             <span>Page {data.page}</span>
             <button type="button" aria-label="Previous page" disabled={page <= 1} onClick={() => setPage((p) => p - 1)} className={iconButtonClass}>
               <ChevronLeft className="w-4 h-4" />
@@ -218,7 +222,7 @@ const UsersScreen: React.FC<{ baseId: string; workspaceId: string; status?: AppA
               <ChevronRight className="w-4 h-4" />
             </button>
           </div>
-        </Card>
+        </section>
       )}
 
       {selected && <UserPanel baseId={baseId} workspaceId={workspaceId} userId={selected} baseTitle={baseTitle} onClose={() => setSelected(null)} />}
@@ -240,7 +244,7 @@ const UsersScreen: React.FC<{ baseId: string; workspaceId: string; status?: AppA
 };
 
 const Avatar: React.FC<{ user: Pick<AppUser, 'email' | 'first_name'> }> = ({ user }) => (
-  <span className="w-8 h-8 shrink-0 rounded-full bg-green-100 text-green-800 text-sm font-semibold flex items-center justify-center uppercase">
+  <span className="w-8 h-8 shrink-0 rounded-full bg-green-100 text-green-700 text-sm font-semibold flex items-center justify-center uppercase">
     {(user.first_name || user.email || '?').charAt(0)}
   </span>
 );
@@ -280,22 +284,17 @@ const LastEmail: React.FC<{ user: AppUserDetail; busy: boolean; onResend: (a: Ap
   const last = user.last_email;
   if (!last) return null;
   const name = EMAIL_NAME[last.kind] ?? 'Email';
-  if (last.status !== 'failed')
-    return (
-      <p className="mt-1.5 text-xs text-secondary">
-        {last.status === 'sent' ? `${name} sent ${timeAgo(last.at).toLowerCase()}` : `${name} is waiting to be sent`}
-      </p>
-    );
+  if (last.status !== 'failed') return <>{last.status === 'sent' ? ` ${name} sent ${timeAgo(last.at).toLowerCase()}.` : ` ${name} is waiting to be sent.`}</>;
   const again = resendAction(user);
   return (
-    <div className="mt-2 flex flex-wrap items-center gap-x-3 text-xs text-red-600">
+    <span className="mt-1 flex flex-wrap items-center gap-x-3 text-red-600">
       {name} could not be sent.
       {again && (
         <button type="button" className={linkClass} disabled={busy} onClick={() => onResend(again)}>
           Send again
         </button>
       )}
-    </div>
+    </span>
   );
 };
 
@@ -306,7 +305,7 @@ const EMAIL_ACTIONS: ReadonlySet<AppUserAction> = new Set<AppUserAction>(['passw
 const EmailLinkPicker: React.FC<{ links: EmailLinkApp[]; value?: EmailLinkApp; onPick: (baseId: string) => void }> = ({ links, value, onPick }) => {
   if (!value) return null;
   return (
-    <div className="flex flex-col gap-1.5 text-xs text-secondary">
+    <div className="flex flex-col gap-1.5 text-xs text-gray-600">
       {links.length > 1 && (
         <label className="flex items-center gap-2">
           <span className="shrink-0">Links in emails open</span>
@@ -322,9 +321,9 @@ const EmailLinkPicker: React.FC<{ links: EmailLinkApp[]; value?: EmailLinkApp; o
       )}
       <span>
         {links.length > 1 ? 'Address: ' : 'Links in emails open '}
-        <span className="break-all font-mono text-primary">{value.url}</span>
+        <span className="wrap-anywhere font-mono text-primary">{value.url}</span>
       </span>
-      {!value.access && <span className="text-amber-700">This user has no access to {value.title}, so they can’t sign in there.</span>}
+      {!value.access && <span className="text-warning-700">This user has no access to {value.title}, so they can’t sign in there.</span>}
     </div>
   );
 };
@@ -345,7 +344,7 @@ const UserPanel: React.FC<{ baseId: string; workspaceId: string; userId: string;
   const navigate = useNavigate();
   const { workspaceId: wsParam } = useParams();
   const [editing, setEditing] = useState(false);
-  const [confirm, setConfirm] = useState<'delete' | 'block' | null>(null);
+  const [confirm, setConfirm] = useState<'delete' | 'block' | 'close' | null>(null);
 
   // The app the links in emails open: the one picked, else the first, which is one the user can use if there is one
   const { data: links = [] } = useEmailLinks(workspaceId, baseId, userId);
@@ -360,235 +359,280 @@ const UserPanel: React.FC<{ baseId: string; workspaceId: string; userId: string;
   const rolesDiffer = (u: AppUserDetail) => workspaceMode && new Set(u.apps.map((a) => [...(a.roles ?? [])].sort().join('|'))).size > 1;
   const rolesBusy = m.roles.isPending || m.workspaceRoles.isPending;
 
-  const toggleRole = (u: AppUserDetail, role: string, on: boolean) => {
-    const held = heldRoles(u);
-    const next = on ? [...held, role] : held.filter((r) => r !== role);
-    const onError = (e: unknown) => toast.error((e as Error).message);
-    if (workspaceMode) m.workspaceRoles.mutate({ id: userId, req: { roles: next } }, { onError });
-    else m.roles.mutate({ id: userId, roles: next }, { onError });
-  };
+  // Changes to apps and roles wait for Save
+  const [draftRoles, setDraftRoles] = useState<string[] | null>(null);
+  const [draftApps, setDraftApps] = useState<string[] | null>(null);
+  const heldApps = (u: AppUserDetail) => u.apps.filter((a) => a.access).map((a) => a.base_id);
+  const shownRoles = (u: AppUserDetail) => draftRoles ?? heldRoles(u);
+  const shownApps = (u: AppUserDetail) => draftApps ?? heldApps(u);
+  const dirty = !!draftRoles || !!draftApps;
+  const saving = rolesBusy || m.apps.isPending;
 
-  const toggleApp = (u: AppUserDetail, appBaseId: string, on: boolean) => {
-    const current = u.apps.filter((a) => a.access).map((a) => a.base_id);
-    const next = on ? [...current, appBaseId] : current.filter((id) => id !== appBaseId);
-    m.apps.mutate({ id: userId, baseIds: next }, { onError: (e) => toast.error((e as Error).message) });
+  // Back to what the user holds: nothing left to save
+  const draftOf = (held: string[], item: string, on: boolean, current: string[]) => {
+    const next = on ? [...current, item] : current.filter((x) => x !== item);
+    return next.length === held.length && next.every((x) => held.includes(x)) ? null : next;
   };
+  const toggleRole = (u: AppUserDetail, role: string, on: boolean) => {
+    const next = draftOf(heldRoles(u), role, on, shownRoles(u));
+    // Different roles per app: the same list as the one shown still makes them equal
+    setDraftRoles(next ?? (rolesDiffer(u) ? heldRoles(u) : null));
+  };
+  const toggleApp = (u: AppUserDetail, appBaseId: string, on: boolean) => setDraftApps(draftOf(heldApps(u), appBaseId, on, shownApps(u)));
+
+  const discard = () => {
+    setDraftRoles(null);
+    setDraftApps(null);
+  };
+  const save = async () => {
+    try {
+      if (draftApps) {
+        await m.apps.mutateAsync({ id: userId, baseIds: draftApps });
+        setDraftApps(null);
+      }
+      if (draftRoles) {
+        if (workspaceMode) await m.workspaceRoles.mutateAsync({ id: userId, req: { roles: draftRoles } });
+        else await m.roles.mutateAsync({ id: userId, roles: draftRoles });
+        setDraftRoles(null);
+      }
+      toast.success('User saved');
+    } catch (e) {
+      toast.error((e as Error).message);
+    }
+  };
+  const close = () => (dirty ? setConfirm('close') : onClose());
+  const name = user ? fullName(user) || user.email : '';
 
   return (
-    <div className="absolute inset-0 z-40 flex justify-end">
-      <button type="button" aria-label="Close" className="absolute inset-0 bg-black/20" onClick={onClose} />
-      <aside role="dialog" aria-label="App user" className="relative w-[30rem] max-w-full h-full bg-card shadow-xl flex flex-col">
-        <div className="flex items-center gap-2 px-6 py-5 border-b">
-          <span className="flex-1 text-[15px] font-semibold text-primary truncate">{user ? fullName(user) || user.email : 'App user'}</span>
-          <button type="button" aria-label="Close" onClick={onClose} className={`${iconButtonClass} -mr-2`}>
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-        <div className="flex-1 overflow-y-auto p-6 flex flex-col gap-7">
-          {error && <ErrorNote error={error} />}
-          {isLoading || !user ? (
-            !error && <Loading />
-          ) : (
-            <>
-              <section className="flex items-start gap-3">
-                <Avatar user={user} />
-                <div className="flex-1 min-w-0">
-                  <div className="text-sm text-primary break-all">{user.email}</div>
-                  <div className="mt-1.5 flex items-center gap-2">
-                    <Badge tone={STATUS[user.status]?.tone}>{STATUS[user.status]?.label ?? user.status}</Badge>
-                    <span className="text-xs text-secondary">Email</span>
-                    <EmailVerified user={user} />
-                    <span className="text-xs text-secondary">Joined {formatDate(user.created_at)}</span>
-                  </div>
-                  <p className="mt-1.5 text-xs text-secondary">{statusHint(user)}</p>
-                  <LastEmail user={user} busy={m.action.isPending} onResend={run} />
-                </div>
-                <Button onClick={() => setEditing(true)}>Edit</Button>
-              </section>
+    <>
+      {/* A dialog takes the place of the panel */}
+      {!editing && !confirm && (
+        <div className="absolute inset-0 z-40 flex justify-end">
+          <button type="button" aria-label="Close" className="absolute inset-0 bg-black/17" onClick={close} />
+          <aside role="dialog" aria-label="App user" className="relative w-full max-w-[360px] h-full bg-card flex flex-col">
+            <div className="shrink-0 flex items-center gap-2 px-6 py-4.5 border-b">
+              <strong className="flex-1 text-sm font-semibold text-primary truncate">{name || 'App user'}</strong>
+              <button type="button" aria-label="Close" onClick={close} className={iconButtonClass}>
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="flex-1 min-h-0 overflow-y-auto p-6 flex flex-col gap-6.5 [&>section]:shrink-0">
+              {error && <ErrorNote error={error} />}
+              {isLoading || !user ? (
+                !error && <Loading />
+              ) : (
+                <>
+                  <section className="flex items-start gap-3">
+                    <Avatar user={user} />
+                    <div className="flex-1 min-w-0 flex flex-col gap-1.5">
+                      <span className="text-sm text-primary break-all">{user.email}</span>
+                      <div className="flex flex-wrap gap-1.5">
+                        <Badge tone={STATUS[user.status]?.tone}>{STATUS[user.status]?.label ?? user.status}</Badge>
+                        <EmailVerified user={user} />
+                      </div>
+                      <p className="text-xs text-gray-600">
+                        Joined {formatDate(user.created_at)}. {statusHint(user)}
+                        <LastEmail user={user} busy={m.action.isPending} onResend={run} />
+                      </p>
+                    </div>
+                    <Button onClick={() => setEditing(true)}>Edit</Button>
+                  </section>
 
-              {user.attributes && Object.keys(user.attributes).length > 0 && (
-                <section>
-                  <h3 className="text-xs font-semibold uppercase tracking-wide text-gray-500 mb-2">Profile</h3>
-                  <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
-                    {Object.entries(user.attributes).map(([k, v]) => (
-                      <React.Fragment key={k}>
-                        <dt className="font-mono text-xs text-secondary pt-0.5">{k}</dt>
-                        <dd className="text-primary">{v.join(', ')}</dd>
-                      </React.Fragment>
-                    ))}
-                  </dl>
-                </section>
-              )}
-
-              <section>
-                <h3 className="text-xs font-semibold uppercase tracking-wide text-gray-500 mb-2">
-                  Apps{workspaceMode && <span className="ml-2 font-normal normal-case tracking-normal">Access per app</span>}
-                </h3>
-                {user.app_access === 'every_app' && (
-                  <p className="mb-2 text-xs text-secondary">
-                    App access is “Every app”, so this user can sign in to every app. What you tick here counts once you change App access in Login settings.
-                  </p>
-                )}
-                {user.apps.length === 0 ? (
-                  <p className="text-sm text-secondary">No base of this workspace has its API on.</p>
-                ) : (
-                  user.apps.map((a) => (
-                    <label key={a.base_id} className="flex items-center gap-2.5 py-1 text-sm text-primary">
-                      <input
-                        type="checkbox"
-                        className={checkboxClass}
-                        aria-label={`Access to ${a.title}`}
-                        disabled={m.apps.isPending}
-                        checked={a.access}
-                        onChange={(e) => toggleApp(user, a.base_id, e.target.checked)}
-                      />
-                      {a.title}
-                      {a.base_id === baseId && <span className="text-xs text-secondary">(this base)</span>}
-                      {workspaceMode && a.roles?.length > 0 && <span className="text-xs text-secondary truncate">{a.roles.join(', ')}</span>}
-                    </label>
-                  ))
-                )}
-              </section>
-
-              <section>
-                <h3 className="text-xs font-semibold uppercase tracking-wide text-gray-500 mb-2">
-                  {workspaceMode ? 'Roles' : `Roles on ${baseTitle}`}
-                  {workspaceMode && <span className="ml-2 font-normal normal-case tracking-normal">One list for all bases</span>}
-                </h3>
-                {rolesDiffer(user) && (
-                  <p className="mb-2 text-xs text-amber-700">
-                    This user has different roles in different apps ({user.apps.filter((a) => a.roles?.length).map((a) => `${a.title}: ${a.roles.join(', ')}`).join('; ')}). A change here gives the
-                    same roles in every app.
-                  </p>
-                )}
-                <label className="flex items-center gap-2.5 py-1 text-sm text-primary">
-                  <input type="checkbox" className={checkboxClass} checked disabled /> Authenticated <span className="text-xs text-secondary">(every signed-in user)</span>
-                </label>
-                {customRoles.length === 0 ? (
-                  <p className="text-sm text-secondary">No custom roles yet. Add them on Roles & rules.</p>
-                ) : (
-                  customRoles.map((r) => (
-                    <label key={r.name} className="flex items-center gap-2.5 py-1 text-sm text-primary">
-                      <input
-                        type="checkbox"
-                        className={checkboxClass}
-                        aria-label={`Role ${r.name}`}
-                        disabled={rolesBusy}
-                        checked={heldRoles(user).includes(r.name)}
-                        onChange={(e) => toggleRole(user, r.name, e.target.checked)}
-                      />
-                      {r.name}
-                      {r.description && <span className="text-xs text-secondary truncate">{r.description}</span>}
-                    </label>
-                  ))
-                )}
-                <Button
-                  variant="ghost"
-                  className="mt-2 -ml-3"
-                  icon={<FlaskConical className="w-4 h-4" />}
-                  onClick={() =>
-                    navigate(
-                      workspaceMode
-                        ? `/workspace/${wsParam}/developer/test?user=${encodeURIComponent(user.id)}`
-                        : `/workspace/${wsParam}/base/${baseId}/developer/test?user=${encodeURIComponent(user.id)}`,
-                    )
-                  }
-                >
-                  Test as this user
-                </Button>
-              </section>
-
-              {workspaceMode && <UserSummarySection workspaceId={workspaceId} userId={user.id} />}
-
-              <section>
-                <div className="flex items-center mb-2">
-                  <h3 className="flex-1 text-xs font-semibold uppercase tracking-wide text-gray-500">Signed in on</h3>
-                  {user.sessions.length > 0 && (
-                    <button type="button" className="text-sm font-medium text-red-600 hover:text-red-700" disabled={m.action.isPending} onClick={() => run('sign-out')}>
-                      Sign out everywhere
-                    </button>
+                  {user.attributes && Object.keys(user.attributes).length > 0 && (
+                    <section className="flex flex-col gap-1.5">
+                      <h3 className={capsClass}>Profile</h3>
+                      <dl className="flex flex-col gap-1.5 text-sm text-primary">
+                        {Object.entries(user.attributes).map(([k, v]) => (
+                          <div key={k} className="flex items-center gap-4">
+                            <dt className="font-mono break-all">{k}</dt>
+                            <dd>{v.join(', ')}</dd>
+                          </div>
+                        ))}
+                      </dl>
+                    </section>
                   )}
-                </div>
-                {user.sessions.length === 0 ? (
-                  <p className="text-sm text-secondary">Not signed in anywhere.</p>
-                ) : (
-                  <ul className="flex flex-col gap-2">
-                    {user.sessions.map((s) => (
-                      <li key={s.id} className="flex items-center gap-3 rounded-xl border px-4 py-3">
-                        <Laptop className="w-4 h-4 text-gray-400" />
-                        <div className="flex-1 min-w-0 text-sm">
-                          <div className="flex items-center gap-2 text-primary">
-                            {s.ip_address || 'Unknown address'} {s.this_base && <Badge tone="green">This base</Badge>}
-                          </div>
-                          <div className="text-xs text-secondary">
-                            Since {formatDate(s.started_at)} · active {timeAgo(s.last_access_at).toLowerCase()}
-                          </div>
-                        </div>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </section>
 
-              <section>
-                <h3 className="text-xs font-semibold uppercase tracking-wide text-gray-500 mb-2">Actions</h3>
-                {user.status !== 'blocked' && (
-                  <div className="mb-3">
-                    <EmailLinkPicker links={links} value={link} onPick={setLinkBase} />
-                  </div>
-                )}
-                <div className="flex flex-wrap gap-2">
-                  {user.status === 'pending' && (
-                    <>
-                      {user.pending_reason !== 'signup' && (
-                        <Button icon={<Mail className="w-4 h-4" />} busy={m.action.isPending} onClick={() => run('resend-invite')}>
-                          Send invite again
-                        </Button>
+                  <section className="flex flex-col gap-1.5">
+                    <h3 className={capsClass}>
+                      Apps {workspaceMode && <span className="font-normal normal-case tracking-normal">Access per app</span>}
+                    </h3>
+                    {user.app_access === 'every_app' && (
+                      <p className="text-xs text-gray-600">
+                        App access is “Every app”, so this user can sign in to every app. What you tick here counts once you change App access in Login settings.
+                      </p>
+                    )}
+                    {user.apps.length === 0 ? (
+                      <p className="text-sm text-secondary">No base of this workspace has its API on.</p>
+                    ) : (
+                      user.apps.map((a) => (
+                        <Check
+                          key={a.base_id}
+                          label={`Access to ${a.title}`}
+                          disabled={saving}
+                          checked={shownApps(user).includes(a.base_id)}
+                          onChange={(on) => toggleApp(user, a.base_id, on)}
+                        >
+                          {a.title} {a.base_id === baseId && <span className="text-xs text-gray-600">(this base)</span>}
+                          {workspaceMode && a.roles?.length > 0 && <span className="text-xs text-gray-600">{a.roles.join(', ')}</span>}
+                        </Check>
+                      ))
+                    )}
+                  </section>
+
+                  <section className="flex flex-col gap-1.5">
+                    <h3 className={capsClass}>
+                      {workspaceMode ? 'Roles ' : `Roles on ${baseTitle}`}
+                      {workspaceMode && <span className="font-normal normal-case tracking-normal">One list for all bases</span>}
+                    </h3>
+                    {rolesDiffer(user) && (
+                      <p className="text-xs text-warning-700">
+                        This user has different roles in different apps ({user.apps.filter((a) => a.roles?.length).map((a) => `${a.title}: ${a.roles.join(', ')}`).join('; ')}). A change here gives the
+                        same roles in every app.
+                      </p>
+                    )}
+                    <Check checked disabled>
+                      Authenticated <span className="text-xs text-gray-600">(every signed-in user)</span>
+                    </Check>
+                    {customRoles.length === 0 ? (
+                      <p className="text-sm text-secondary">No custom roles yet. Add them on Roles & rules.</p>
+                    ) : (
+                      customRoles.map((r) => (
+                        <Check
+                          key={r.name}
+                          label={`Role ${r.name}`}
+                          disabled={saving}
+                          checked={shownRoles(user).includes(r.name)}
+                          onChange={(on) => toggleRole(user, r.name, on)}
+                        >
+                          <span title={r.description}>{r.name}</span>
+                        </Check>
+                      ))
+                    )}
+                    <Button
+                      variant="ghost"
+                      className="self-start px-0! hover:bg-transparent!"
+                      icon={<FlaskConical className="w-4 h-4" />}
+                      onClick={() =>
+                        navigate(
+                          workspaceMode
+                            ? `/workspace/${wsParam}/developer/test?user=${encodeURIComponent(user.id)}`
+                            : `/workspace/${wsParam}/base/${baseId}/developer/test?user=${encodeURIComponent(user.id)}`,
+                        )
+                      }
+                    >
+                      Test as this user
+                    </Button>
+                  </section>
+
+                  {workspaceMode && <UserSummarySection workspaceId={workspaceId} userId={user.id} />}
+
+                  <section className="flex flex-col gap-2">
+                    <div className="flex items-center gap-3">
+                      <h3 className={`${capsClass} flex-1`}>Signed in on</h3>
+                      {user.sessions.length > 0 && (
+                        <button
+                          type="button"
+                          className="min-h-[21px] text-sm font-medium text-red-700 hover:text-red-800 disabled:opacity-50"
+                          disabled={m.action.isPending}
+                          onClick={() => run('sign-out')}
+                        >
+                          Sign out everywhere
+                        </button>
                       )}
-                      {user.pending_reason !== 'invite' && (
-                        <Button icon={<Mail className="w-4 h-4" />} busy={m.action.isPending} onClick={() => run('resend-verification')}>
+                    </div>
+                    {user.sessions.length === 0 ? (
+                      <p className="text-sm text-secondary">Not signed in anywhere.</p>
+                    ) : (
+                      <ul className="flex flex-col gap-2">
+                        {user.sessions.map((s) => (
+                          <li key={s.id} className="flex items-center gap-3 rounded-xl border px-4 py-3">
+                            <Laptop className="w-4 h-4 shrink-0 text-gray-500" />
+                            <div className="flex-1 min-w-0 text-sm">
+                              <div className="flex items-center gap-2 text-primary">
+                                {s.ip_address || 'Unknown address'} {s.this_base && <Badge tone="green">This base</Badge>}
+                              </div>
+                              <div className="text-xs text-gray-600">
+                                Since {formatDate(s.started_at)} · active {timeAgo(s.last_access_at).toLowerCase()}
+                              </div>
+                            </div>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </section>
+
+                  <section className="flex flex-col gap-2.5">
+                    <h3 className={capsClass}>Actions</h3>
+                    {user.status !== 'blocked' && <EmailLinkPicker links={links} value={link} onPick={setLinkBase} />}
+                    <div className="flex flex-wrap gap-2">
+                      {user.status === 'pending' && (
+                        <>
+                          {user.pending_reason !== 'signup' && (
+                            <Button busy={m.action.isPending} onClick={() => run('resend-invite')}>
+                              Send invite again
+                            </Button>
+                          )}
+                          {user.pending_reason !== 'invite' && (
+                            <Button busy={m.action.isPending} onClick={() => run('resend-verification')}>
+                              Send verification again
+                            </Button>
+                          )}
+                          <Button busy={m.action.isPending} onClick={() => run('activate')}>
+                            Activate now
+                          </Button>
+                        </>
+                      )}
+                      {user.status === 'active' && !user.email_verified && (
+                        <Button busy={m.action.isPending} onClick={() => run('resend-verification')}>
                           Send verification again
                         </Button>
                       )}
-                      <Button busy={m.action.isPending} onClick={() => run('activate')}>
-                        Activate now
-                      </Button>
-                    </>
-                  )}
-                  {user.status === 'active' && !user.email_verified && (
-                    <Button icon={<Mail className="w-4 h-4" />} busy={m.action.isPending} onClick={() => run('resend-verification')}>
-                      Send verification again
-                    </Button>
-                  )}
-                  {user.status === 'active' && (
-                    <Button busy={m.action.isPending} onClick={() => run('password-reset')}>
-                      Send password reset
-                    </Button>
-                  )}
-                  {user.status === 'blocked' ? (
-                    <Button busy={m.action.isPending} onClick={() => run('unblock')}>
-                      Unblock
-                    </Button>
-                  ) : (
-                    <Button className="text-red-600!" onClick={() => setConfirm('block')}>
-                      Block
-                    </Button>
-                  )}
-                  <Button className="text-red-600!" onClick={() => setConfirm('delete')}>
-                    Delete user
-                  </Button>
-                </div>
-              </section>
-            </>
-          )}
-        </div>
-      </aside>
+                      {user.status === 'active' && (
+                        <Button busy={m.action.isPending} onClick={() => run('password-reset')}>
+                          Send password reset
+                        </Button>
+                      )}
+                      {user.status === 'blocked' && (
+                        <Button busy={m.action.isPending} onClick={() => run('unblock')}>
+                          Unblock
+                        </Button>
+                      )}
+                    </div>
+                  </section>
 
+                  <section className="flex flex-col gap-2.5 border-t pt-5">
+                    <h3 className={capsClass}>Remove access</h3>
+                    <div className="flex flex-wrap gap-2">
+                      {user.status !== 'blocked' && (
+                        <Button variant="remove" onClick={() => setConfirm('block')}>
+                          Block
+                        </Button>
+                      )}
+                      <Button variant="remove" onClick={() => setConfirm('delete')}>
+                        Delete user
+                      </Button>
+                    </div>
+                  </section>
+                </>
+              )}
+            </div>
+            {dirty && (
+              <div className="shrink-0 flex flex-wrap items-center gap-3 border-t bg-card pl-6 pr-4 py-3">
+                <span className="flex-[1_1_90px] text-sm text-primary">Unsaved changes to {name}</span>
+                <Button onClick={discard}>Discard</Button>
+                <Button variant="primary" busy={saving} onClick={() => void save()}>
+                  Save
+                </Button>
+              </div>
+            )}
+          </aside>
+        </div>
+      )}
       {editing && user && <EditUserModal workspaceId={workspaceId} baseId={baseId} user={user} onClose={() => setEditing(false)} />}
       <ConfirmModal
         isOpen={confirm === 'block'}
-        title="Block this user?"
-        message="They are signed out everywhere and can’t sign in to any base of the workspace until you unblock them."
+        title={`Block ${name}?`}
+        message={`${user?.email ?? 'This user'} is signed out everywhere and can’t sign in to any base of the workspace until you unblock this user.`}
         confirmLabel="Block user"
         onClose={() => setConfirm(null)}
         onConfirm={() => {
@@ -597,8 +641,16 @@ const UserPanel: React.FC<{ baseId: string; workspaceId: string; userId: string;
         }}
       />
       <ConfirmModal
+        isOpen={confirm === 'close'}
+        title="Discard your changes?"
+        message={`The changes to the apps and roles of ${name} are not saved.`}
+        confirmLabel="Discard changes"
+        onClose={() => setConfirm(null)}
+        onConfirm={onClose}
+      />
+      <ConfirmModal
         isOpen={confirm === 'delete'}
-        title="Delete this user?"
+        title={`Delete ${name}?`}
         message="The account is deleted from every base of the workspace. Records they created stay. This can’t be undone."
         confirmLabel="Delete user"
         onClose={() => setConfirm(null)}
@@ -613,7 +665,7 @@ const UserPanel: React.FC<{ baseId: string; workspaceId: string; userId: string;
           });
         }}
       />
-    </div>
+    </>
   );
 };
 
@@ -633,23 +685,21 @@ const UserSummarySection: React.FC<{ workspaceId: string; userId: string }> = ({
   const { data: wsStatus } = useWorkspaceAppAuth(workspaceId);
   const apiOff = (wsStatus?.bases ?? []).filter((b) => !b.api_on);
   return (
-    <section>
-      <h3 className="text-xs font-semibold uppercase tracking-wide text-gray-500 mb-2">What this user can do</h3>
+    <section className="flex flex-col gap-1.5">
+      <h3 className={capsClass}>What this user can do</h3>
       {error && <ErrorNote error={error} />}
       {isLoading ? (
         <Loading />
       ) : (
         <ul className="flex flex-col gap-1.5" aria-label="What this user can do">
           {(data ?? []).map((s) => (
-            <li key={s.base_id} className="flex items-baseline gap-2 text-sm">
-              <span className="font-medium text-primary shrink-0">{s.title}:</span>
-              <span className={s.access ? 'text-secondary' : 'text-amber-700'}>{summaryText(s)}</span>
+            <li key={s.base_id} className="text-sm text-secondary">
+              <b>{s.title}:</b> <span className={s.access ? '' : 'text-warning-700'}>{summaryText(s)}</span>
             </li>
           ))}
           {apiOff.map((b) => (
-            <li key={b.base_id} className="flex items-baseline gap-2 text-sm">
-              <span className="font-medium text-gray-500 shrink-0">{b.title}:</span>
-              <span className="text-gray-500">API off</span>
+            <li key={b.base_id} className="text-sm text-secondary">
+              <b>{b.title}:</b> API off
             </li>
           ))}
           {!data?.length && !apiOff.length && <li className="text-sm text-secondary">No base of this workspace has its API on.</li>}
@@ -659,18 +709,30 @@ const UserSummarySection: React.FC<{ workspaceId: string; userId: string }> = ({
   );
 };
 
+/** A label with several controls under it */
+const Group: React.FC<{ label: string; hint?: React.ReactNode; children: React.ReactNode }> = ({ label, hint, children }) => (
+  <div role="group" aria-label={label} className="flex flex-col gap-1.5">
+    <span className="text-sm font-medium text-primary">{label}</span>
+    {children}
+    {hint && <p className="text-xs text-gray-600">{hint}</p>}
+  </div>
+);
+
+const ATTRIBUTE_COLUMNS = ['', '', 'grid-cols-2', 'grid-cols-3'];
+
 /** Inputs for the custom attributes of the user profile (screen 3b) */
-const AttributeInputs: React.FC<{ attributes: UserAttribute[]; values: Record<string, string[]>; onChange: (v: Record<string, string[]>) => void }> = ({
+const AttributeInputs: React.FC<{ attributes: UserAttribute[]; values: Record<string, string[]>; hint?: string; onChange: (v: Record<string, string[]>) => void }> = ({
   attributes,
   values,
+  hint,
   onChange,
 }) => (
-  <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
+  <div className={`grid gap-4 ${ATTRIBUTE_COLUMNS[Math.min(attributes.length, 3)]}`}>
     {attributes.map((a) => {
       const v = values[a.name] ?? [];
       const set = (next: string[]) => onChange({ ...values, [a.name]: next.filter((x) => x !== '') });
       return (
-        <Field key={a.name} label={`${a.name}${a.required ? ' *' : ''}`} hint={(a.max_values ?? 1) > 1 ? `Up to ${a.max_values}, separated by commas` : undefined}>
+        <Field key={a.name} label={`${a.name}${a.required ? ' *' : ''}`} hint={[(a.max_values ?? 1) > 1 && `Up to ${a.max_values}, separated by commas.`, hint].filter(Boolean).join(' ')}>
           {a.options?.length ? (
             <select className={selectClass} value={v[0] ?? ''} onChange={(e) => set([e.target.value])}>
               <option value="">—</option>
@@ -713,32 +775,44 @@ const RESULT: Record<CreateAppUserResult['status'], { label: string; tone: Tone 
 const AddResults: React.FC<{ results: CreateAppUserResult[]; total: number; invite: boolean }> = ({ results, total, invite }) => {
   const count = (s: CreateAppUserResult['status']) => results.filter((r) => r.status === s).length;
   return (
-    <div className="flex flex-col gap-3">
+    <>
       <p role="status" className="text-sm text-primary">
         {results.length < total
           ? `${results.length} of ${total} done. Keep this window open.`
           : `${count('added')} added, ${count('exists')} already existed, ${count('failed')} not added.`}
       </p>
-      <ul aria-label="Results" className="flex flex-col divide-y rounded-xl border">
-        {results.map((r) => (
-          <li key={r.email} className="flex items-center gap-3 px-4 py-2.5 text-sm">
-            <span className="flex-1 min-w-0">
-              <span className="block truncate text-primary">{r.email}</span>
-              {r.status === 'failed' && <span className="block text-xs text-red-700">{r.message}</span>}
-              {r.email_failed && (
-                <span className="block text-xs text-amber-700">
-                  {invite ? 'The invite could not be sent. Open the user to send it again.' : 'The welcome email could not be sent.'}
-                </span>
-              )}
-            </span>
-            <Badge tone={RESULT[r.status].tone}>{RESULT[r.status].label}</Badge>
-          </li>
-        ))}
-      </ul>
+      <div className="overflow-x-auto">
+        <table aria-label="Results" className={bleedTableClass}>
+          <thead>
+            <tr>
+              <th className="w-[70%]">Email</th>
+              <th className="w-[30%] text-right">Result</th>
+            </tr>
+          </thead>
+          <tbody>
+            {results.map((r) => (
+              <tr key={r.email}>
+                <td className="break-all">
+                  {r.email}
+                  {r.status === 'failed' && <span className="block text-xs text-red-700">{r.message}</span>}
+                  {r.email_failed && (
+                    <span className="block text-xs text-warning-700">
+                      {invite ? 'The invite could not be sent. Open the user to send it again.' : 'The welcome email could not be sent.'}
+                    </span>
+                  )}
+                </td>
+                <td className="text-right">
+                  <Badge tone={RESULT[r.status].tone}>{RESULT[r.status].label}</Badge>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
       {results.length === total && count('exists') > 0 && (
-        <p className="text-xs text-secondary">Users who already existed were not changed: their roles and apps are as before.</p>
+        <p className="text-xs text-gray-600">Users who already existed were not changed: their roles and apps are as before.</p>
       )}
-    </div>
+    </>
   );
 };
 
@@ -791,15 +865,18 @@ const AddUserModal: React.FC<{ baseId: string; workspaceId: string; baseTitle: s
         : undefined;
   // A list has no names, so it can't be used where they are required
   const namesRequired = !!(profile?.first_name_required || profile?.last_name_required);
+  // For a list, only what every user must have: one value for everyone rarely fits the rest
+  const attributes = (profile?.attributes ?? []).filter((a) => !many || a.required);
+  const chosenAttrs = Object.fromEntries(Object.entries(attrs).filter(([k]) => attributes.some((a) => a.name === k)));
   const missing =
     (many
       ? !emails.length || !!listError || namesRequired
       : !EMAIL_PATTERN.test(email.trim()) || (profile?.first_name_required && !first.trim()) || (profile?.last_name_required && !last.trim())) ||
-    (profile?.attributes ?? []).some((a) => a.required && !(attrs[a.name] ?? []).length) ||
+    attributes.some((a) => a.required && !(attrs[a.name] ?? []).length) ||
     (!invite && password.length < minLength);
 
   const shared = {
-    attributes: Object.keys(attrs).length ? attrs : undefined,
+    attributes: Object.keys(chosenAttrs).length ? chosenAttrs : undefined,
     password: invite ? undefined : password,
     invite,
     ...(workspaceMode ? { base_ids: apps } : { base_id: baseId }),
@@ -853,7 +930,6 @@ const AddUserModal: React.FC<{ baseId: string; workspaceId: string; baseTitle: s
   return (
     <Modal
       open
-      size="lg"
       title={many ? 'Add app users' : 'Add an app user'}
       subtitle={`One account for every base in ${workspaceTitle}.`}
       icon={<UserPlus />}
@@ -883,16 +959,16 @@ const AddUserModal: React.FC<{ baseId: string; workspaceId: string; baseTitle: s
       {results ? (
         <AddResults results={results} total={emails.length} invite={invite} />
       ) : (
-        <div className="flex flex-col gap-5">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             <ChoiceCard name="count" label="One user" hint="With their name." checked={!many} onSelect={() => setMany(false)} />
             <ChoiceCard name="count" label="Several users" hint={`Up to ${MAX_EMAILS} emails, with the same roles.`} checked={many} onSelect={() => setMany(true)} />
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             {(
               [
                 [true, 'Invite by email', 'They choose their own password from the email.'],
-                [false, 'Set a password', `You give them the password: the welcome email doesn’t contain it.${ws?.verify_added_users ? ' Their email is marked verified.' : ''}`],
+                [false, 'Set a password', 'You give them the password: the welcome email doesn’t contain it.'],
               ] as const
             ).map(([value, label, hint]) => (
               <ChoiceCard key={label} name="mode" label={label} hint={hint} checked={invite === value} onSelect={() => setInvite(value)} />
@@ -905,7 +981,7 @@ const AddUserModal: React.FC<{ baseId: string; workspaceId: string; baseTitle: s
             <>
               {namesRequired && <Note>This workspace requires a name for every user, so add them one at a time.</Note>}
               <Field label="Emails *" hint={`Separated by commas, spaces or new lines.${emails.length ? ` ${emails.length} so far.` : ''}`} error={listError}>
-                <textarea autoFocus className={`${inputClass} h-28! py-2`} value={list} onChange={(e) => setList(e.target.value)} />
+                <textarea autoFocus className={`${inputClass} h-[82.5px]! py-2.5`} value={list} onChange={(e) => setList(e.target.value)} />
               </Field>
             </>
           ) : (
@@ -931,38 +1007,31 @@ const AddUserModal: React.FC<{ baseId: string; workspaceId: string; baseTitle: s
           {many && !invite && (
             <Note>Everyone gets this same password, so any of them can sign in as another until they change it. Use invites for real users.</Note>
           )}
-          {profile && profile.attributes.length > 0 && <AttributeInputs attributes={profile.attributes} values={attrs} onChange={setAttrs} />}
-          <fieldset>
-            <legend className="text-sm font-medium text-primary mb-1.5">
-              {workspaceMode ? 'Roles' : `Roles on ${baseTitle}`}
-              {workspaceMode && <span className="ml-2 text-xs font-normal text-secondary">Apply to every base; each base’s rules set what they allow there</span>}
-            </legend>
+          {attributes.length > 0 && (
+            <AttributeInputs attributes={attributes} values={attrs} hint={many ? 'The same value for everyone on the list.' : undefined} onChange={setAttrs} />
+          )}
+          <Group
+            label={workspaceMode ? 'Roles' : `Roles on ${baseTitle}`}
+            hint={workspaceMode && roleNames.length > 0 && 'Apply to every base; each base’s rules set what they allow there.'}
+          >
             {roleNames.length === 0 ? (
               <p className="text-sm text-secondary">Only Authenticated. Add custom roles on Roles & rules.</p>
             ) : (
               <div className="flex flex-wrap gap-x-5 gap-y-2">
                 {roleNames.map((r) => (
-                    <label key={r.name} className="flex items-center gap-2.5 text-sm text-primary">
-                      <input
-                        type="checkbox"
-                        className={checkboxClass}
-                        checked={chosenRoles.includes(r.name)}
-                        onChange={(e) => setRoles(e.target.checked ? [...chosenRoles, r.name] : chosenRoles.filter((x) => x !== r.name))}
-                      />
-                      {r.name}
-                    </label>
-                  ))}
+                  <Check
+                    key={r.name}
+                    checked={chosenRoles.includes(r.name)}
+                    onChange={(on) => setRoles(on ? [...chosenRoles, r.name] : chosenRoles.filter((x) => x !== r.name))}
+                  >
+                    {r.name}
+                  </Check>
+                ))}
               </div>
             )}
-          </fieldset>
+          </Group>
           {workspaceMode && (
-            <fieldset>
-              <legend className="text-sm font-medium text-primary mb-1.5">
-                Apps they can use
-                <span className="ml-2 text-xs font-normal text-secondary">
-                  {ws?.app_access === 'every_app' ? 'App access is “Every app”: this counts once you change it' : 'None until chosen'}
-                </span>
-              </legend>
+            <Group label="Apps they can use" hint={ws?.app_access === 'every_app' ? 'App access is “Every app”: this counts once you change it.' : 'None until chosen.'}>
               <div className="flex flex-wrap gap-2">
                 {(wsStatus?.bases ?? []).map((b) => {
                   const on = apps.includes(b.base_id);
@@ -972,22 +1041,21 @@ const AddUserModal: React.FC<{ baseId: string; workspaceId: string; baseTitle: s
                       type="button"
                       aria-pressed={on}
                       disabled={!b.api_on}
-                      title={b.api_on ? undefined : 'API off'}
                       onClick={() => setApps(on ? apps.filter((x) => x !== b.base_id) : [...apps, b.base_id])}
-                      className={`rounded-full border px-3 py-1 text-sm transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
-                        on ? 'border-brand-300 bg-brand-50 text-green-800' : 'text-gray-700 hover:bg-gray-50'
+                      className={`rounded-full border px-3 py-[4px] text-sm transition-colors disabled:cursor-not-allowed ${focusClass} ${
+                        on ? `border-brand-400 ${tintClass} text-green-700` : 'bg-card text-gray-600 enabled:hover:bg-gray-50'
                       }`}
                     >
                       {b.title}
-                      {!b.api_on && <span className="ml-1 text-xs">(API off)</span>}
+                      {!b.api_on && ' (API off)'}
                     </button>
                   );
                 })}
               </div>
-            </fieldset>
+            </Group>
           )}
           {invite && <EmailLinkPicker links={links} value={link} onPick={setLinkBase} />}
-        </div>
+        </>
       )}
     </Modal>
   );
@@ -1036,7 +1104,7 @@ const EditUserModal: React.FC<{ workspaceId: string; baseId: string; user: AppUs
         </>
       }
     >
-      <div className="flex flex-col gap-5">
+      <>
         <Field label="Email *" hint="The user signs in with the new address from now on.">
           <input type="email" className={inputClass} value={email} onChange={(e) => setEmail(e.target.value)} />
         </Field>
@@ -1049,7 +1117,7 @@ const EditUserModal: React.FC<{ workspaceId: string; baseId: string; user: AppUs
           </Field>
         </div>
         {settings && settings.user_profile.attributes.length > 0 && <AttributeInputs attributes={settings.user_profile.attributes} values={attrs} onChange={setAttrs} />}
-      </div>
+      </>
     </Modal>
   );
 };

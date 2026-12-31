@@ -5,7 +5,6 @@ import {
   describeEntry,
   displayPath,
   effectiveLevel,
-  entryDetails,
   formatLogTime,
   levelInfo,
   responseJson,
@@ -65,11 +64,6 @@ describe('toLogFilters', () => {
     expect(filters).toEqual({ ...timeWindow('1h', NOW), level: 'error', method: 'POST', search: 'orders' });
   });
 
-  it('leaves the level out for the count of All, keeping the status', () => {
-    expect(toLogFilters({ ...DEFAULT_LOG_FILTERS, level: 'error' }, NOW, { withLevel: false })?.level).toBeUndefined();
-    expect(toLogFilters({ ...DEFAULT_LOG_FILTERS, level: 'error', status: '4xx' }, NOW, { withLevel: false })?.level).toBe('warn');
-  });
-
   it('is null when the level and the status exclude each other', () => {
     expect(toLogFilters({ ...DEFAULT_LOG_FILTERS, level: 'info', status: '5xx' }, NOW)).toBeNull();
   });
@@ -77,13 +71,13 @@ describe('toLogFilters', () => {
 
 describe('showing an entry', () => {
   it('names the levels and tones the statuses', () => {
-    expect(levelInfo('error')).toEqual({ label: 'Error', tone: 'error' });
-    expect(levelInfo('warn')).toEqual({ label: 'Warning', tone: 'warn' });
-    expect(levelInfo('info')).toEqual({ label: 'Info', tone: 'info' });
-    expect(statusTone(500)).toBe('error');
-    expect(statusTone(404)).toBe('warn');
-    expect(statusTone(200)).toBe('ok');
-    expect(statusTone(undefined)).toBe('neutral');
+    expect(levelInfo('error')).toEqual({ label: 'Error', tone: 'red' });
+    expect(levelInfo('warn')).toEqual({ label: 'Warning', tone: 'amber' });
+    expect(levelInfo('info')).toEqual({ label: 'Info', tone: 'green' });
+    expect(statusTone(500)).toBe('red');
+    expect(statusTone(404)).toBe('amber');
+    expect(statusTone(200)).toBe('green');
+    expect(statusTone(undefined)).toBe('gray');
   });
 
   it('drops the base from the path', () => {
@@ -96,16 +90,6 @@ describe('showing an entry', () => {
   it('formats time and date in UTC', () => {
     expect(formatLogTime('2026-11-26T10:31:44.123Z')).toEqual({ time: '10:31:44', date: '26 Nov 2026' });
     expect(formatLogTime('nope')).toEqual({ time: 'nope', date: '' });
-  });
-
-  it('lists the details with a dash for what is missing', () => {
-    const details = entryDetails(entry({ request_id: 'req_1', event: 'log.api.request', api: '/api/v1/:bs/tables', base_id: 'bs_1' }));
-    expect(details.map((d) => d.label)).toEqual([
-      'Request ID', 'Event', 'Endpoint', 'Base', 'Table', 'Error code', 'Raw message', 'Service', 'Env',
-    ]);
-    expect(details.find((d) => d.label === 'Request ID')?.value).toBe('req_1');
-    expect(details.find((d) => d.label === 'Table')?.value).toBe('—');
-    expect(details.find((d) => d.label === 'Env')?.value).toBe('dev');
   });
 
   it('pretty-prints the stored response', () => {

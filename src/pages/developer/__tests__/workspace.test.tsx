@@ -45,8 +45,8 @@ vi.mock('../../../hooks/useDeveloper', () => {
     useAppUserMutations: () => ({
       action: idle,
       roles: idle,
-      workspaceRoles: { mutate: m.setRoles, isPending: false },
-      apps: { mutate: m.setApps, isPending: false },
+      workspaceRoles: { mutateAsync: m.setRoles, isPending: false },
+      apps: { mutateAsync: m.setApps, isPending: false },
       create: { mutate: m.create, isPending: false },
       update: idle,
       remove: idle,
@@ -146,7 +146,9 @@ describe('Workspace App users', () => {
     const panel = openPanel();
     expect(within(panel).getByText('One list for all bases')).toBeInTheDocument();
     fireEvent.click(within(panel).getByRole('checkbox', { name: 'Role doctor' }));
-    expect(m.setRoles).toHaveBeenCalledWith({ id: 'u1', req: { roles: ['nurse', 'doctor'] } }, expect.anything());
+    expect(m.setRoles).not.toHaveBeenCalled();
+    fireEvent.click(within(panel).getByRole('button', { name: 'Save' }));
+    expect(m.setRoles).toHaveBeenCalledWith({ id: 'u1', req: { roles: ['nurse', 'doctor'] } });
   });
 
   it('warns when the roles differ between apps', () => {
@@ -169,7 +171,7 @@ describe('Workspace App users', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Add user' }));
     const modal = screen.getByRole('dialog', { name: /Add an app user/ });
     fireEvent.change(within(modal).getByRole('textbox', { name: /Email/ }), { target: { value: 'new@clinic.example' } });
-    expect(within(modal).getByText('None until chosen')).toBeInTheDocument();
+    expect(within(modal).getByText('None until chosen.')).toBeInTheDocument();
     expect(within(modal).getByRole('button', { name: /Pharmacy/ })).toBeDisabled();
     fireEvent.click(within(modal).getByRole('button', { name: 'Patients' }));
     fireEvent.click(within(modal).getByRole('button', { name: 'Send invite' }));
@@ -205,7 +207,7 @@ describe('Workspace Roles & rules', () => {
   it('lists the one list of roles, with where each is missing, and syncs', () => {
     inRouter(<WorkspaceRolesScreen workspaceId="w1" status={wsStatus} />);
     expect(screen.getByText('Missing in Billing')).toBeInTheDocument();
-    expect(screen.getByText('New users get it')).toBeInTheDocument();
+    expect(screen.getByText('New users get this role')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Sync' }));
     expect(m.sync).toHaveBeenCalled();
   });

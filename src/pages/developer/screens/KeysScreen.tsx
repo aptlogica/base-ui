@@ -21,10 +21,9 @@ import {
   Modal,
   Note,
   Screen,
-  checkboxClass,
+  Check,
   formatDate,
   inputClass,
-  linkClass,
   selectClass,
   tableClass,
   timeAgo,
@@ -86,7 +85,7 @@ const KeysScreen: React.FC<{ baseId: string; status: AppAuthStatus }> = ({ baseI
             onNew={() => setCreating('public')}
           />
           <KeyGroup
-            icon={<Server className="w-4 h-4 text-amber-600" />}
+            icon={<Server className="w-4 h-4 text-warning-700" />}
             title="Secret keys"
             intro="For your server only. A secret key skips access rules and can do anything with this base’s data. Never put it in an app."
             keys={secretKeys}
@@ -94,9 +93,9 @@ const KeysScreen: React.FC<{ baseId: string; status: AppAuthStatus }> = ({ baseI
             onNew={() => setCreating('secret')}
           />
           {revokedCount > 0 && (
-            <button type="button" onClick={() => setShowRevoked((v) => !v)} className={`self-start ${linkClass}`}>
+            <Button variant="ghost" className="self-start" onClick={() => setShowRevoked((v) => !v)}>
               {showRevoked ? 'Hide revoked and expired keys' : `Show ${revokedCount} revoked or expired key${revokedCount === 1 ? '' : 's'}`}
-            </button>
+            </Button>
           )}
         </>
       )}
@@ -117,7 +116,7 @@ const KeysScreen: React.FC<{ baseId: string; status: AppAuthStatus }> = ({ baseI
       <ConfirmModal
         isOpen={!!revoking}
         title={`Revoke ${revoking?.name ?? 'key'}?`}
-        message={`Requests with this key fail from now on${revoking?.usage_count ? ` (used ${revoking.usage_count} times)` : ''}. This can’t be undone; make a new key to replace it.`}
+        message={`Requests with this key fail from now on${revoking?.usage_count ? ` (used ${revoking.usage_count.toLocaleString()} times)` : ''}. This can’t be undone; make a new key to replace it.`}
         confirmLabel="Revoke key"
         onClose={() => setRevoking(null)}
         onConfirm={confirmRevoke}
@@ -136,10 +135,10 @@ const KeyGroup: React.FC<{
 }> = ({ icon, title, intro, keys, onRevoke, onNew }) => (
   <Card
     title={
-      <span className="flex items-center gap-2">
+      <>
         {icon}
         {title}
-      </span>
+      </>
     }
     intro={intro}
     actions={
@@ -152,45 +151,45 @@ const KeyGroup: React.FC<{
       <Empty icon={<KeyRound className="w-5 h-5" />} title={`No ${title.toLowerCase()} yet`} />
     ) : (
       <div className="overflow-x-auto">
-        <table className={tableClass}>
+        <table className={`${tableClass} min-w-[480px]`}>
           <thead>
             <tr>
-              <th>Name</th>
-              <th>Key</th>
-              <th>Last used</th>
-              <th>Expires</th>
-              <th />
+              <th className="w-[34%]">Name</th>
+              <th className="w-[22%]">Key</th>
+              <th className="w-[18%]">Last used</th>
+              <th className="w-[16%]">Expires</th>
+              <th className="w-[10%]" aria-label="Actions" />
             </tr>
           </thead>
           <tbody>
             {keys.map((k) => (
               <tr key={k.id} className={k.status !== 'active' ? 'opacity-60' : undefined}>
                 <td>
-                  <div className="flex items-center gap-2">
-                    <span className="font-medium text-primary">{k.name}</span>
+                  <div className="flex flex-wrap items-center gap-1">
+                    <span className="font-medium">{k.name}</span>
                     {k.schema_write && <Badge tone="amber">Can change tables</Badge>}
                     {k.users_manage && <Badge tone="amber">Can manage app users</Badge>}
                     {k.status === 'revoked' && <Badge tone="red">Revoked</Badge>}
                     {k.status === 'expired' && <Badge>Expired</Badge>}
                   </div>
-                  <div className="mt-0.5 text-xs text-secondary whitespace-nowrap">
+                  <div className="text-gray-600">
                     Created {formatDate(k.created_at)}
                     {k.created_by_name ? ` by ${k.created_by_name}` : ''}
                   </div>
                 </td>
                 <td>
-                  <code className="rounded-md bg-gray-100 px-2 py-1 text-xs text-gray-800 whitespace-nowrap">{`${k.prefix}…`}</code>
+                  <code className="font-mono text-primary wrap-anywhere">{`${k.prefix}…`}</code>
                 </td>
-                <td className="text-secondary whitespace-nowrap">
+                <td>
                   {timeAgo(k.last_used_at)}
-                  {k.usage_count > 0 && <div className="text-xs">{k.usage_count.toLocaleString()} requests</div>}
+                  {k.usage_count > 0 && <div className="text-gray-600">{k.usage_count.toLocaleString()} requests</div>}
                 </td>
-                <td className="text-secondary whitespace-nowrap">{k.expires_at ? formatDate(k.expires_at) : 'Never'}</td>
+                <td>{k.expires_at ? formatDate(k.expires_at) : 'Never'}</td>
                 <td className="text-right">
                   {k.status === 'active' && (
-                    <button type="button" onClick={() => onRevoke(k)} className="text-sm font-medium text-red-600 hover:text-red-700">
+                    <Button variant="remove" className="min-h-[25.5px]! px-3! text-red-700!" onClick={() => onRevoke(k)}>
                       Revoke
-                    </button>
+                    </Button>
                   )}
                 </td>
               </tr>
@@ -248,13 +247,13 @@ const CreateKeyModal: React.FC<{ baseId: string; baseTitle: string; kind: ApiKey
         </>
       }
     >
-      <form onSubmit={submit} className="flex flex-col gap-5">
+      <form onSubmit={submit} className="flex flex-col gap-4">
         <Field label="Name *" hint="Where the key is used, e.g. “Web app” or “Billing server”.">
           <input autoFocus className={inputClass} value={name} maxLength={80} onChange={(e) => setName(e.target.value)} />
         </Field>
         <fieldset>
-          <legend className="text-sm font-medium text-primary mb-1.5">Kind</legend>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <legend className="mb-1.5 text-sm font-medium text-primary">Kind</legend>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             {(
               [
                 ['public', 'Public key (pk_)', 'For apps. Limited by Roles & rules.'],
@@ -275,24 +274,22 @@ const CreateKeyModal: React.FC<{ baseId: string; baseTitle: string; kind: ApiKey
           </select>
         </Field>
         {kind === 'secret' && (
-          <label className="flex items-start gap-3">
-            <input type="checkbox" className={`${checkboxClass} mt-0.5`} checked={schemaWrite} onChange={(e) => setSchemaWrite(e.target.checked)} />
-            <span>
-              <span className="block text-sm font-medium text-primary">Can change tables and fields</span>
-              <span className="block mt-0.5 text-xs text-secondary">Lets the key create, rename and delete tables and fields, not only records. Works while the Base management API is on in Overview.</span>
-            </span>
-          </label>
-        )}
-        {kind === 'secret' && (
-          <label className="flex items-start gap-3">
-            <input type="checkbox" className={`${checkboxClass} mt-0.5`} checked={usersManage} onChange={(e) => setUsersManage(e.target.checked)} />
-            <span>
-              <span className="block text-sm font-medium text-primary">Can manage app users</span>
-              <span className="block mt-0.5 text-xs text-secondary">
-                Lets the key add and list this base’s app users, change their roles and block them. Works while the User management API is on in Overview.
-              </span>
-            </span>
-          </label>
+          <>
+            <Check
+              checked={schemaWrite}
+              onChange={setSchemaWrite}
+              hint="Lets the key create, rename and delete tables and fields, not only records. Secret keys only. Works while the Base management API is on in Overview."
+            >
+              Can change tables and fields
+            </Check>
+            <Check
+              checked={usersManage}
+              onChange={setUsersManage}
+              hint="Lets the key add and list this base’s app users, change their roles and block them. Secret keys only. Works while the User management API is on in Overview."
+            >
+              Can manage app users
+            </Check>
+          </>
         )}
         {kind === 'secret' && schemaWrite && <Note>Deleting a table or field with this key also deletes its data.</Note>}
         {kind === 'secret' && usersManage && (
@@ -320,19 +317,16 @@ const ShowOnceModal: React.FC<{ created: CreatedApiKey; onClose: () => void }> =
         </Button>
       }
     >
-      <div className="flex flex-col gap-5">
-        <Note>Copy this key now and {secret ? 'store it on your server' : 'put it in your app'}. It can’t be copied from this screen later.</Note>
-        <div className="flex items-center gap-2 rounded-xl border bg-gray-50 p-3">
-          <code className="flex-1 break-all text-sm text-gray-900">{created.secret}</code>
-          <span onClickCapture={() => setCopied(true)}>
-            <CopyButton text={created.secret} label="Copy" withText />
-          </span>
-        </div>
-        <label className="flex items-center gap-2.5 text-sm text-primary">
-          <input type="checkbox" className={checkboxClass} checked={copied} onChange={(e) => setCopied(e.target.checked)} />
-          I’ve stored the key somewhere safe
-        </label>
+      <Note>Copy this key now and {secret ? 'store it on your server' : 'put it in your app'}. It can’t be copied from this screen later.</Note>
+      <div className="flex flex-wrap items-center gap-2 rounded-xl border bg-gray-50 p-3">
+        <code className="flex-[1_1_195px] font-mono text-primary wrap-anywhere">{created.secret}</code>
+        <span onClickCapture={() => setCopied(true)}>
+          <CopyButton text={created.secret} label="Copy" withText />
+        </span>
       </div>
+      <Check checked={copied} onChange={setCopied}>
+        I’ve stored the key somewhere safe
+      </Check>
     </Modal>
   );
 };

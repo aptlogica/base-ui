@@ -91,7 +91,7 @@ describe('User management API', () => {
     show(<OverviewScreen baseId="b1" status={status} />);
 
     fireEvent.click(await screen.findByRole('switch', { name: 'User management API' }));
-    expect(screen.getByText(/blocks them on every base of the workspace/)).toBeInTheDocument();
+    expect(screen.getByText(/Blocking a user works on every base of Acme/)).toBeInTheDocument();
     expect(updateSettings).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByRole('button', { name: 'Turn on' }));

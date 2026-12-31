@@ -76,6 +76,11 @@ vi.mock('../../components/common/Toast', () => ({
   useToast: mockUseToast,
 }));
 
+const { appLogin } = vi.hoisted(() => ({ appLogin: { state: undefined as string | undefined } }));
+vi.mock('../../hooks/useDeveloper', () => ({
+  useWorkspaceDeveloperOn: () => ({ on: appLogin.state === 'on', appLogin: appLogin.state, isLoading: false }),
+}));
+
 vi.mock('../../auth/useCurrentUser', () => ({
   useCurrentUser: mockUseCurrentUser,
   getUserDisplayName: (user: any) => user?.name || 'User',
@@ -400,6 +405,23 @@ describe('HomePage', () => {
 
       expect(screen.getByText(/welcome/i)).toBeInTheDocument();
       expect(screen.getByText(/please select a workspace/i)).toBeInTheDocument();
+    });
+
+    it.each([
+      ['off', true, /^Start here:/],
+      ['on', true, /^App login is on/],
+      ['on', false, null],
+      [undefined, true, null],
+    ] as const)('should say where Developer is while app login is %s (owner: %s)', (state, isAdmin, text) => {
+      appLogin.state = state;
+      mockUseWorkspaceAccess.mockReturnValue({ ...mockUseWorkspaceAccess(), isAdmin });
+      mockUseWorkspaceBases.mockReturnValue({ data: { data: [] }, isLoading: false });
+
+      renderWithProviders(<HomePage />);
+
+      if (text) expect(screen.getByRole('note')).toHaveTextContent(text);
+      else expect(screen.queryByRole('note')).not.toBeInTheDocument();
+      appLogin.state = undefined;
     });
 
     it('should render welcome banner with user name', () => {
