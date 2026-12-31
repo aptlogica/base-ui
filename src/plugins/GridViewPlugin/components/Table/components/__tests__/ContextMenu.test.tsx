@@ -31,6 +31,22 @@ describe('ContextMenu', () => {
     expect(screen.getByText('Delete record')).toBeInTheDocument();
   });
 
+  it('shows duplicate between edit and delete, and calls it', () => {
+    const onDuplicate = vi.fn();
+    render(<ContextMenu x={0} y={0} onClose={onClose} onDelete={onDelete} onEdit={onEdit} onDuplicate={onDuplicate} />);
+
+    expect(screen.getAllByRole('button').map(b => b.textContent?.trim())).toEqual(['Edit record', 'Duplicate record', 'Delete record']);
+    fireEvent.click(screen.getByText('Duplicate record'));
+    expect(onDuplicate).toHaveBeenCalledTimes(1);
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('hides duplicate when canDuplicateRecord is false', () => {
+    render(<ContextMenu x={0} y={0} onClose={onClose} onDelete={onDelete} onDuplicate={vi.fn()} canDuplicateRecord={false} />);
+
+    expect(screen.queryByText('Duplicate record')).not.toBeInTheDocument();
+  });
+
   it('hides edit action when canEditRecord is false', () => {
     render(
       <ContextMenu

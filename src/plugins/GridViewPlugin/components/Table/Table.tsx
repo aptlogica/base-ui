@@ -23,8 +23,6 @@ import { isAutoUuidColumn, uuidCellProblem } from '../../../../utils/uuid';
 import EditRecordModal from '../../../../components/modals/EditRecordModal';
 import CreateRecordModal from '../../../../components/modals/CreateRecordModal';
 import { NewRowSplitButton } from './components/NewRowSplitButton';
-import { isSystemField, isAttachmentField, isLinksField } from '../../../../components/modals/RecordModalParts';
-import { isFormulaField, processFieldValue } from '../../../../utils/fieldUtils';
 import { buildInitialValuesForEdit } from '../../../../utils/initialValues';
 import { useToast } from '../../../../components/common/Toast';
 import { apiErrorMessage } from '../../../../utils/apiErrors';
@@ -36,9 +34,9 @@ const NewColumnModal = lazy(() =>
   import('../../../../components/modals/NewColumnModal').then(m => ({ default: m.NewColumnModal }))
 );
 import UpdateFieldConfirmModal from '../../../../components/modals/UpdateFieldConfirmModal';
-import { useAllViews, usePrimaryKey, useUpsertRow } from '../../../../hooks/useApi';
+import { useAllViews, useDuplicateRow, usePrimaryKey, useTableConstraints, useUpsertRow } from '../../../../hooks/useApi';
 import { useRequiredKeyFields } from '../../../../hooks/useRequiredKeyFields';
-import { useDraftRows, isDraftRowId } from '../../hooks/useDraftRows';
+import { useDraftRows, isDraftEditableColumn, isDraftRowId } from '../../hooks/useDraftRows';
 import { isEmptyKeyValue } from '../../../../utils/primaryKeyFields';
 import { getFieldTypeIconComponent, getRelationTypeFromField } from '../../../../types/fieldTypes';
 import { ColumnDropdown } from './components/ColumnDropdown';
@@ -440,6 +438,9 @@ export const Table: React.FC<TableProps> = ({
   // then the draft is inserted (upsert) in one call
   const keyColumnIds = useRequiredKeyFields(tableId, columns);
   const upsertRowMutation = useUpsertRow();
+  const duplicateRowMutation = useDuplicateRow();
+  // Only a copy that waits for its key shows its cells before it is saved, so only then the unique keys are needed
+  const { data: uniqueKeys } = useTableConstraints(keyColumnIds.length > 0 ? tableId : '', 'unique');
   const draftRowsState = useDraftRows({
     tableId,
     columns,
@@ -447,6 +448,7 @@ export const Table: React.FC<TableProps> = ({
     keyColumnIds,
     keyIncludesId: primaryKeyColumnIds.some(id => columns.find(c => String(c.id) === id)?.key === 'id'),
     upsert: upsertRowMutation.mutateAsync,
+    duplicate: duplicateRowMutation.mutateAsync,
     onSaved: () => {
       toast.success('Record added', { title: 'Success', duration: 3000 });
       onRefresh?.();
@@ -1132,29 +1134,53 @@ export const Table: React.FC<TableProps> = ({
     setFormRecordId(null);
   }, []);
 
-  // Duplicate record: add a copy of the record straight into the table, no form
+  // The cells a copy shows before it is saved. Key fields stay empty, like in the copy the server makes.
+  const copiedCells = useCallback((rowId: number | string): Record<string, unknown> => {
+    const source = allRecords.find(row => String(row._meta?.id ?? row.id) === String(rowId))?.data ?? {};
+    const keyIds = new Set([
+      ...primaryKeyColumnIds.map(String),
+      ...(uniqueKeys ?? []).filter(key => key.status === 'ok').flatMap(key => key.columns.map(c => String(c.id))),
+    ]);
+    const isCopied = (col: ColumnConfig) => !keyIds.has(String(col.id)) && !isAutoUuidColumn(col)
+      && (!col.isSystem || isLegacyTitleColumn(col)) && (col.uidt === 'attachment' || isDraftEditableColumn(col));
+    return Object.fromEntries(columns.filter(isCopied).map(col => [col.key, source[col.key]]));
+  }, [allRecords, columns, primaryKeyColumnIds, uniqueKeys]);
+
+  // Duplicate record: the server adds the copy, so every value arrives as it is stored
+  const duplicatingRef = useRef(false);
   const handleDuplicateRecord = useCallback(async (sourceRecordId: string | null) => {
-    if (!sourceRecordId) return;
-    const columns = tableData?.columns || [];
-    const source = buildInitialValuesForEdit({ recordId: sourceRecordId, columns, rawRecords: tableData?.records || [] });
-    const values: Record<string, any> = {};
-    columns.forEach((col: any) => {
-      if (isSystemField(col) || isAttachmentField(col) || isLinksField(col) || isFormulaField(col) || isAutoUuidColumn(col)) return;
-      const value = source[col.id];
-      if (value === undefined || value === null || value === '' || (Array.isArray(value) && value.length === 0)) return;
-      values[col.id] = processFieldValue(col, value);
-    });
+    if (!sourceRecordId || duplicatingRef.current) return;
+    if (isDraftRowId(sourceRecordId)) {
+      toast.info?.('Fill in the primary key cells to save this record first.', { title: 'Not saved yet' });
+      return;
+    }
+    // The Id of a table can also be a UUID, which is sent as it is
+    const rowId = resolveNumericRowId(sourceRecordId) ?? sourceRecordId;
     closeEditRecordModal();
     closeRecordForm();
+    // Custom key: the copy waits in the grid as a draft until its own key is typed
+    if (draftRowsState.enabled) {
+      const draftId = addDraft({ rowId, values: copiedCells(rowId) });
+      const keyColumn = visibleColumns.find(col => keyColumnIds.includes(String(col.id)));
+      if (keyColumn) {
+        setActiveCell({ rowId: draftId, colKey: keyColumn.key });
+        setNewRowFocusTarget({ rowId: draftId, colKey: keyColumn.key, edit: opensOnKeyboardEdit(keyColumn) });
+      }
+      toast.info?.('Fill in the primary key to save the copy.', { title: 'Not saved yet' });
+      return;
+    }
+    duplicatingRef.current = true;
     try {
-      await upsertRowMutation.mutateAsync({ model_id: String(tableId), values });
+      await duplicateRowMutation.mutateAsync({ model_id: String(tableId), row_id: rowId });
       toast.success('Record duplicated successfully', { title: 'Success', duration: 3000 });
       onRefresh?.();
     } catch (err) {
       console.error('Failed to duplicate record', err);
       toast.error(apiErrorMessage(err, 'Failed to duplicate record'), { title: 'Error', duration: 5000 });
+    } finally {
+      duplicatingRef.current = false;
     }
-  }, [tableData, tableId, upsertRowMutation, closeEditRecordModal, closeRecordForm, toast, onRefresh]);
+  }, [tableId, duplicateRowMutation, resolveNumericRowId, draftRowsState.enabled, addDraft, copiedCells, visibleColumns, keyColumnIds, closeEditRecordModal, closeRecordForm, toast, onRefresh]);
 
   const showPreviousFormRecord = useCallback(() => {
     if (formRecordIds.length === 0) return;
@@ -1750,6 +1776,8 @@ export const Table: React.FC<TableProps> = ({
           canDeleteRecord={canDeleteRecord()}
           onEdit={() => openEditRecordModal(contextMenu.rowId!)}
           canEditRecord={selectedRows.size <= 1 && canUpdateRecord()}
+          onDuplicate={() => void handleDuplicateRecord(contextMenu.rowId)}
+          canDuplicateRecord={selectedRows.size <= 1 && canCreateRecord()}
         />
       )}
 

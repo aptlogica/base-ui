@@ -14,6 +14,8 @@ const mockCellEditClick = vi.fn();
 const mockUseAllViews = vi.fn();
 const mockUsePrimaryKey = vi.fn();
 const mockUpsertRow = vi.fn();
+const mockDuplicateRow = vi.fn();
+const mockUseTableConstraints = vi.fn();
 const mockHandleCellChange = vi.fn();
 const mockUseTableViewConfig = vi.fn();
 const mockUseFrontendPagination = vi.fn();
@@ -30,6 +32,8 @@ vi.mock('../../../../../hooks/useApi', () => ({
   queryKeys: { tables: (baseId: string) => ['bases', baseId, 'tables'] },
   usePrimaryKey: (...args: unknown[]) => mockUsePrimaryKey(...args),
   useUpsertRow: () => ({ mutateAsync: mockUpsertRow }),
+  useDuplicateRow: () => ({ mutateAsync: mockDuplicateRow }),
+  useTableConstraints: (...args: unknown[]) => mockUseTableConstraints(...args),
   useGetTenantUsers: () => ({ data: undefined }),
   useGetTable: () => ({ data: undefined }),
   useCaseNormalize: () => ({ mutateAsync: vi.fn().mockResolvedValue({}), mutate: vi.fn(), isLoading: false }),
@@ -107,8 +111,11 @@ vi.mock('../../../../../components/shared/table/Search', () => ({
 }));
 
 vi.mock('../components/ContextMenu', () => ({
-  ContextMenu: ({ onDelete, onEdit, onClose }: any) => (
-    <div data-testid="context-menu">
+  ContextMenu: ({ onDelete, onEdit, onDuplicate, onClose, canDuplicateRecord }: any) => (
+    <div data-testid="context-menu" data-can-duplicate={String(canDuplicateRecord)}>
+      <button type="button" onClick={() => onDuplicate?.()}>
+        Context Duplicate
+      </button>
       <button type="button" onClick={() => onDelete?.()}>
         Context Delete
       </button>
@@ -409,6 +416,8 @@ const tableData = {
 const setupDefaultMocks = () => {
   mockUseAllViews.mockReturnValue({ data: [] });
   mockUsePrimaryKey.mockReturnValue({ data: undefined });
+  mockUseTableConstraints.mockReturnValue({ data: undefined });
+  mockDuplicateRow.mockReset();
   mockUseBaseAccess.mockReturnValue({
     isBaseReadOnly: () => false,
     canCreateColumn: () => true,
@@ -2456,54 +2465,101 @@ describe('Table - record form navigation, duplicate and uuid cells', () => {
     expect(screen.getByTestId('edit-record-modal')).toBeInTheDocument();
   });
 
-  it('duplicates a record with only the copyable values and refreshes', async () => {
-    const duplicateColumns = [
-      { id: 'c-text', title: 'Name', column_name: 'name', uidt: 'SingleLineText', order_index: 0 },
-      { id: 'c-num', title: 'Value', column_name: 'value', uidt: 'Number', order_index: 1 },
-      { id: 'c-empty', title: 'Notes', column_name: 'notes', uidt: 'LongText', order_index: 2 },
-      { id: 'c-null', title: 'Other', column_name: 'other', uidt: 'SingleLineText', order_index: 3 },
-      { id: 'c-tags', title: 'Tags', column_name: 'tags', uidt: 'MultiSelect', order_index: 4 },
-      { id: 'c-sys', title: 'Created', column_name: 'created_at', uidt: 'createdTime', system: true, order_index: 5 },
-      { id: 'c-att', title: 'Files', column_name: 'files', uidt: 'attachment', order_index: 6 },
-      { id: 'c-link', title: 'Links', column_name: 'links', uidt: 'links', order_index: 7 },
-      { id: 'c-formula', title: 'Calc', column_name: 'calc', uidt: 'formula', order_index: 8 },
-      { id: 'c-uuid', title: 'Ref', column_name: 'ref', uidt: 'uuid', meta: { idGeneration: { mode: 'auto', version: 'v4' } }, order_index: 9 },
-    ];
-    const { buildInitialValuesForEdit } = await import('../../../../../utils/initialValues');
-    vi.mocked(buildInitialValuesForEdit).mockReturnValue({
-      'c-text': 'Row 2',
-      'c-num': 20,
-      'c-empty': '',
-      'c-null': null,
-      'c-tags': [],
-      'c-sys': '2026-01-01',
-      'c-att': [{ url: 'x' }],
-      'c-link': [1],
-      'c-formula': 'f',
-      'c-uuid': '11111111-1111-4111-8111-111111111111',
-    });
-    mockUpsertRow.mockResolvedValue({});
+  it('duplicates a record from the row menu by sending only its id', async () => {
+    mockDuplicateRow.mockResolvedValue({});
     const onRefresh = vi.fn();
     openContextMenuOn('2');
-    renderWithToast(<Table tableData={{ ...threeRecords, columns: duplicateColumns } as any} onRefresh={onRefresh} />);
+    renderWithToast(<Table tableData={threeRecords as any} onRefresh={onRefresh} />);
+    expect(screen.getByTestId('context-menu')).toHaveAttribute('data-can-duplicate', 'true');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Context Duplicate' }));
+
+    await waitFor(() => expect(mockDuplicateRow).toHaveBeenCalledWith({ model_id: 'tbl-1', row_id: 2 }));
+    await waitFor(() => expect(mockToastSuccess).toHaveBeenCalledWith('Record duplicated successfully', expect.anything()));
+    expect(onRefresh).toHaveBeenCalled();
+    expect(mockUpsertRow).not.toHaveBeenCalled();
+  });
+
+  it('duplicates a record whose id is a uuid', async () => {
+    const id = '01a2c6eb-2136-787f-b42e-827992dc03d0';
+    mockDuplicateRow.mockResolvedValue({});
+    openContextMenuOn(id);
+    renderWithToast(<Table tableData={{ ...threeRecords, records: [{ id, name: 'A' }] } as any} onRefresh={vi.fn()} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Context Duplicate' }));
+
+    await waitFor(() => expect(mockDuplicateRow).toHaveBeenCalledWith({ model_id: 'tbl-1', row_id: id }));
+  });
+
+  it('ignores a second duplicate while the first is being saved', async () => {
+    let finish: (value: unknown) => void = () => {};
+    mockDuplicateRow.mockImplementation(() => new Promise(resolve => { finish = resolve; }));
+    openContextMenuOn('2');
+    renderWithToast(<Table tableData={threeRecords as any} onRefresh={vi.fn()} />);
+    const button = screen.getByRole('button', { name: 'Context Duplicate' });
+
+    fireEvent.click(button);
+    fireEvent.click(button);
+    expect(mockDuplicateRow).toHaveBeenCalledTimes(1);
+
+    finish({});
+    await waitFor(() => expect(mockToastSuccess).toHaveBeenCalled());
+    fireEvent.click(button);
+    expect(mockDuplicateRow).toHaveBeenCalledTimes(2);
+  });
+
+  it('duplicates from the edit record modal and closes it', async () => {
+    mockDuplicateRow.mockResolvedValue({});
+    openContextMenuOn('2');
+    renderWithToast(<Table tableData={threeRecords as any} onRefresh={vi.fn()} />);
     fireEvent.click(screen.getByRole('button', { name: /context edit/i }));
 
     fireEvent.click(screen.getByRole('button', { name: 'Duplicate From Edit Record' }));
 
-    await waitFor(() => expect(mockUpsertRow).toHaveBeenCalled());
-    const { model_id, values } = mockUpsertRow.mock.calls[0][0];
-    expect(model_id).toBe('tbl-1');
-    expect(Object.keys(values).sort()).toEqual(['c-num', 'c-text']);
-    expect(values['c-text']).toBe('Row 2');
-    await waitFor(() => expect(mockToastSuccess).toHaveBeenCalledWith('Record duplicated successfully', expect.anything()));
-    expect(onRefresh).toHaveBeenCalled();
+    await waitFor(() => expect(mockDuplicateRow).toHaveBeenCalledWith({ model_id: 'tbl-1', row_id: 2 }));
     expect(screen.queryByTestId('edit-record-modal')).not.toBeInTheDocument();
-    vi.mocked(buildInitialValuesForEdit).mockReturnValue({ name: 'Row 1' });
+  });
+
+  it('keeps the copy as a draft until its own primary key is typed', async () => {
+    mockUsePrimaryKey.mockReturnValue({ data: { column_ids: ['c-name'] } });
+    mockUseTableConstraints.mockReturnValue({ data: [
+      { id: 'u1', status: 'ok', columns: [{ id: 'c-email', title: 'Email' }] },
+      { id: 'u2', status: 'missing', columns: [{ id: 'c-city', title: 'City' }] },
+    ] });
+    mockDuplicateRow.mockResolvedValue({ data: { record: { id: 9 } } });
+    const table = {
+      ...threeRecords,
+      columns: [
+        { id: 'c-name', title: 'Name', column_name: 'name', uidt: 'text', order_index: 0 },
+        { id: 'c-email', title: 'Email', column_name: 'email', uidt: 'email', order_index: 1 },
+        { id: 'c-city', title: 'City', column_name: 'city', uidt: 'text', order_index: 2 },
+      ],
+      records: [{ id: 1, name: 'A', email: 'a@x.com', city: 'Pune' }],
+    };
+    openContextMenuOn('1');
+    renderWithToast(<Table tableData={table as any} onRefresh={vi.fn()} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Context Duplicate' }));
+    expect(mockDuplicateRow).not.toHaveBeenCalled();
+    expect(screen.getByTestId('invalid-cells').textContent).toContain('Required: part of the primary key');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Fill Last Name' }));
+    await waitFor(() => expect(mockDuplicateRow).toHaveBeenCalledWith({ model_id: 'tbl-1', row_id: 1, values: { 'c-name': 'HR' } }), { timeout: 2000 });
+    expect(mockUpsertRow).not.toHaveBeenCalled();
+  });
+
+  it('does not duplicate a row that is not saved yet', () => {
+    openContextMenuOn('draft-1');
+    renderWithToast(<Table tableData={threeRecords as any} onRefresh={vi.fn()} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Context Duplicate' }));
+
+    expect(mockDuplicateRow).not.toHaveBeenCalled();
   });
 
   it('shows an error toast when duplicating a record fails', async () => {
     const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
-    mockUpsertRow.mockRejectedValue(new Error('boom'));
+    mockDuplicateRow.mockRejectedValue(new Error('boom'));
     renderWithToast(<Table tableData={threeRecords as any} onRefresh={vi.fn()} />);
     openRecordForm();
     fireEvent.click(screen.getByRole('button', { name: 'Previous Create Record' }));

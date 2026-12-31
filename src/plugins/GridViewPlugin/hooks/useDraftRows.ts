@@ -22,10 +22,21 @@ const NOT_INSERTABLE = new Set(['links', 'attachment', 'lookup', 'formula', 'rol
 export const isDraftEditableColumn = (column: Pick<GridColumn, 'uidt' | 'type'>): boolean =>
   !NOT_INSERTABLE.has(String(column.uidt || column.type || '').toLowerCase());
 
+// Cells the server stores as text are sent as text, like when a saved record is edited
+const cellToSend = (column: GridColumn, value: unknown): unknown => {
+  const type = String(column.uidt || column.type || '').toLowerCase();
+  if (type === 'json' && typeof value === 'object') return JSON.stringify(value);
+  if (type === 'user' && Array.isArray(value)) return value.filter(Boolean).join(',');
+  return value;
+};
+
 export interface DraftRow {
   id: string;
   // Cell values by column key
   values: Record<string, unknown>;
+  // Set on a copy of a saved record: the record it copies, and the cells changed since, which are all that is sent
+  sourceRowId?: number | string;
+  editedKeys?: string[];
   saving?: boolean;
   // Why the last save was rejected; duplicate is true when the key is already used
   error?: string;
@@ -47,11 +58,13 @@ export interface UseDraftRowsOptions {
   keyIncludesId?: boolean;
   // Insert (upsert): without a row id it creates the record with values by column ID, with one it updates it
   upsert: (args: { model_id: string; row_id?: number; values: Record<string, unknown> }) => Promise<unknown>;
+  // Saves a draft that is a copy of a saved record; the server copies the cells that are not in values
+  duplicate?: (args: { model_id: string; row_id: number | string; values: Record<string, unknown> }) => Promise<unknown>;
   onSaved?: () => void;
   onError?: (message: string) => void;
 }
 
-export const useDraftRows = ({ tableId, columns, savedRows = [], keyColumnIds, keyIncludesId = false, upsert, onSaved, onError }: UseDraftRowsOptions) => {
+export const useDraftRows = ({ tableId, columns, savedRows = [], keyColumnIds, keyIncludesId = false, upsert, duplicate, onSaved, onError }: UseDraftRowsOptions) => {
   const enabled = keyColumnIds.length > 0;
   const [drafts, setDrafts] = useState<DraftRow[]>(() => draftCache.get(tableId) ?? []);
   const draftsRef = useRef(drafts);
@@ -156,8 +169,13 @@ export const useDraftRows = ({ tableId, columns, savedRows = [], keyColumnIds, k
     for (const column of columns) {
       if (!column.id || column.isSystem || !isDraftEditableColumn(column)) continue;
       const value = draft.values[column.key];
-      if (value === undefined || value === null || value === '') continue;
-      values[String(column.id)] = value;
+      const empty = value === undefined || value === null || value === '';
+      if (draft.sourceRowId === undefined) {
+        if (!empty) values[String(column.id)] = value;
+      } else if (draft.editedKeys?.includes(column.key)) {
+        // A copied cell that was cleared is sent too, or the server would copy it again
+        values[String(column.id)] = empty ? null : cellToSend(column, value);
+      }
     }
     return values;
   }, [columns]);
@@ -175,7 +193,9 @@ export const useDraftRows = ({ tableId, columns, savedRows = [], keyColumnIds, k
     const submitted = insertValues(draft);
     updateDrafts(prev => prev.map(d => (d.id === draftId ? { ...d, saving: true, error: undefined, duplicate: false } : d)));
     try {
-      const created = await upsert({ model_id: tableId, values: submitted });
+      const created = draft.sourceRowId !== undefined && duplicate
+        ? await duplicate({ model_id: tableId, row_id: draft.sourceRowId, values: submitted })
+        : await upsert({ model_id: tableId, values: submitted });
       const current = draftsRef.current.find(d => d.id === draftId);
       removeTimer(draftId);
       updateDrafts(prev => prev.filter(d => d.id !== draftId));
@@ -197,7 +217,7 @@ export const useDraftRows = ({ tableId, columns, savedRows = [], keyColumnIds, k
       updateDrafts(prev => prev.map(d => (d.id === draftId ? { ...d, saving: false, error: message, duplicate } : d)));
       onError?.(message);
     }
-  }, [missingKeyColumns, duplicateReason, insertValues, updateDrafts, upsert, tableId, onSaved, onError]);
+  }, [missingKeyColumns, duplicateReason, insertValues, updateDrafts, upsert, duplicate, tableId, onSaved, onError]);
 
   const scheduleSave = useCallback((draftId: string) => {
     const existing = timers.current.get(draftId);
@@ -208,16 +228,23 @@ export const useDraftRows = ({ tableId, columns, savedRows = [], keyColumnIds, k
     }, SAVE_DELAY_MS));
   }, [save]);
 
-  const addDraft = useCallback((): string => {
+  // source makes the draft a copy of a saved record; its values are shown until the copy is saved
+  const addDraft = useCallback((source?: { rowId: number | string; values: Record<string, unknown> }): string => {
     draftCounter += 1;
     const id = `${DRAFT_ID_PREFIX}${Date.now()}-${draftCounter}`;
-    updateDrafts(prev => [...prev, { id, values: {} }]);
+    updateDrafts(prev => [...prev, source ? { id, values: source.values, sourceRowId: source.rowId, editedKeys: [] } : { id, values: {} }]);
     return id;
   }, [updateDrafts]);
 
   const updateDraft = useCallback((draftId: string, columnKey: string, value: unknown) => {
     updateDrafts(prev => prev.map(d => (d.id === draftId
-      ? { ...d, values: { ...d.values, [columnKey]: value }, error: undefined, duplicate: false }
+      ? {
+        ...d,
+        values: { ...d.values, [columnKey]: value },
+        ...(d.editedKeys && { editedKeys: [...new Set([...d.editedKeys, columnKey])] }),
+        error: undefined,
+        duplicate: false,
+      }
       : d)));
     // Saved once the key is complete and unique; other drafts waiting on this key may now be free too
     for (const draft of draftsRef.current) {

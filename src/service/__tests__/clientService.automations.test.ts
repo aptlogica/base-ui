@@ -14,6 +14,7 @@ import {
   createTableConstraintService,
   updateTableConstraintService,
   deleteTableConstraintService,
+  duplicateRowService,
   upsertRowService,
 } from '../clientService';
 
@@ -148,5 +149,12 @@ describe('row upsert service', () => {
     const params = { model_id: 't1', row_id: 4, values: { c1: 'A' } };
     await expect(upsertRowService(params)).resolves.toEqual(ok);
     expect(client.rowService.upsert).toHaveBeenCalledWith(params);
+  });
+
+  it('duplicates a record with the SDK', async () => {
+    vi.spyOn(client.rowService, 'duplicate').mockResolvedValue(ok as any);
+    const params = { model_id: 't1', row_id: 4 };
+    await expect(duplicateRowService(params)).resolves.toEqual(ok);
+    expect(client.rowService.duplicate).toHaveBeenCalledWith(params);
   });
 });

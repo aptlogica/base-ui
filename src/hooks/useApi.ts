@@ -66,6 +66,7 @@ import {
   deactivateTenantUserService,
   removeUserService,
   addRow,
+  duplicateRowService,
   deleteRowService,
   bulkDeleteRowService,
   insertRowDataService,
@@ -227,6 +228,19 @@ export const useUpsertRow = () => {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: upsertRowService,
+    onSuccess: (_, { model_id }) => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.records(model_id), refetchType: 'active' });
+      void queryClient.invalidateQueries({ queryKey: ['tables', String(model_id)], refetchType: 'active' });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.views(model_id) });
+    },
+  });
+};
+
+// Adds a copy of a record; the server copies the values
+export const useDuplicateRow = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: duplicateRowService,
     onSuccess: (_, { model_id }) => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.records(model_id), refetchType: 'active' });
       void queryClient.invalidateQueries({ queryKey: ['tables', String(model_id)], refetchType: 'active' });

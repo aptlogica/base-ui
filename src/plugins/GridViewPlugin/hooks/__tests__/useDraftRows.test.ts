@@ -53,6 +53,43 @@ describe('useDraftRows', () => {
     });
   });
 
+  it('saves a copy with only the cells changed since, and clears the ones emptied', async () => {
+    const all: GridColumn[] = [...columns,
+      { id: 'c-json', key: 'js', title: 'Json', type: 'json' as any },
+      { id: 'c-user', key: 'usr', title: 'User', type: 'user' as any },
+    ];
+    const upsert = vi.fn();
+    const duplicate = vi.fn().mockResolvedValue({ data: { record: { id: 9 } } });
+    const { result } = renderHook(() => useDraftRows({ tableId: 't1', columns: all, keyColumnIds: ['c-code'], upsert, duplicate }));
+    let id = '';
+    act(() => { id = result.current.addDraft({ rowId: 5, values: { yr: 2026, notes: 'n', js: '{}', usr: 'u1' } }); });
+    expect(result.current.draftRows[0].data).toEqual({ yr: 2026, notes: 'n', js: '{}', usr: 'u1' });
+
+    act(() => { result.current.updateDraft(id, 'notes', ''); });
+    act(() => { result.current.updateDraft(id, 'js', { a: 1 }); });
+    act(() => { result.current.updateDraft(id, 'usr', ['u1', 'u2']); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+    expect(duplicate).not.toHaveBeenCalled();
+
+    act(() => { result.current.updateDraft(id, 'code', 'HR-02'); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+
+    expect(duplicate).toHaveBeenCalledWith({ model_id: 't1', row_id: 5, values: { 'c-code': 'HR-02', 'c-notes': null, 'c-json': '{"a":1}', 'c-user': 'u1,u2' } });
+    expect(upsert).not.toHaveBeenCalled();
+    expect(result.current.draftRows).toHaveLength(0);
+  });
+
+  it('keeps an unsaved copy when the server refuses it', async () => {
+    const duplicate = vi.fn().mockRejectedValue(new Error('row not found'));
+    const { result } = renderHook(() => useDraftRows({ tableId: 't1', columns, keyColumnIds: ['c-code'], upsert: vi.fn(), duplicate }));
+    let id = '';
+    act(() => { id = result.current.addDraft({ rowId: 5, values: {} }); });
+    act(() => { result.current.updateDraft(id, 'code', 'HR-02'); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+
+    expect(result.current.drafts[0].error).toBeTruthy();
+  });
+
   it('keeps the draft local until every key cell is filled, then inserts it once', async () => {
     const { result, upsert, onSaved } = setup();
     let id = '';

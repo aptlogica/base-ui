@@ -8,6 +8,7 @@ import type {
   ConstraintCheckResult,
   CreateAutomation,
   CreateTableConstraint,
+  DuplicateRow,
   SplitTableRequest,
   MergeTablesRequest,
   StandardResponse,
@@ -1008,6 +1009,12 @@ export async function addRow(params: {
 // every primary key field is required), with row_id it updates that record. All values are saved together.
 export async function upsertRowService(params: UpsertRow): Promise<StandardResponse<UpsertRowResult>> {
   return await makeAuthenticatedCall(() => client.rowService.upsert(params));
+}
+
+// POST /row/duplicate: the server copies the record, so no cell values are sent. values (column ID -> value) holds only
+// what the user typed for the copy, such as the primary key.
+export async function duplicateRowService(params: DuplicateRow): Promise<StandardResponse<UpsertRowResult>> {
+  return await makeAuthenticatedCall(() => client.rowService.duplicate(params));
 }
 
 export async function deleteRowService(params: { model_id: string; row_id: number }) {
