@@ -260,6 +260,8 @@ export interface AppRole {
   rules: number;
   /** Its users may manage the base's app users. Missing from servers without the feature */
   manage_users?: boolean;
+  /** Its users may create, change and delete the base's tables and fields. Missing from servers without the feature */
+  manage_base?: boolean;
 }
 
 export interface RuleTarget {

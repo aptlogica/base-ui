@@ -41,6 +41,9 @@ import {
 } from './ui';
 
 type Kind = 'table' | 'folder';
+type Tab = Kind | 'management';
+/** What a role can manage: app users, or tables and fields */
+type Right = 'manage_users' | 'manage_base';
 type Draft = Record<string, RuleCell>; // `${kind}|${role}|${target}` → cell
 
 const NONE: RuleCell = { read: 'none', write: 'none' };
@@ -66,7 +69,27 @@ const personName = (u: AppUser) => [u.first_name, u.last_name].filter(Boolean).j
 /** The role open first: the one new users get, else the first custom role, else the first built-in one */
 const firstRole = (roles: AppRole[]) => roles.find((r) => r.default) ?? roles.find(isCustom) ?? roles[0];
 
-// Developer › Roles & rules: pick a role on the left, set what it may do with each table and storage folder on the right
+const RIGHTS: Record<Right, { label: string; api: string; what: string; hint: string; warning: (workspace: string) => string }> = {
+  manage_users: {
+    label: 'User management',
+    api: 'User management API',
+    what: 'app users',
+    hint: 'Invite and list this base’s app users, change their roles and block them. Never a role that allows more than their own.',
+    warning: (workspace) =>
+      `Everyone with this role will see the names and emails of this base’s app users, and can invite people, change roles up to what their own allow, and block users. A block works on every base of ${workspace}.`,
+  },
+  manage_base: {
+    label: 'Base management',
+    api: 'Base management API',
+    what: 'tables and fields',
+    hint: 'Create, change and delete tables and fields. Records stay with the rules under Tables.',
+    warning: () =>
+      'Everyone with this role can create, change and delete any table and field of this base. Deleting a table deletes its records, and this can’t be undone. With a lookup field they can also show values of tables their rules don’t open. Give it only to people you trust with the whole base.',
+  },
+};
+
+// Developer › Roles & rules: pick a role on the left, set what it may do with each table and storage folder, and what
+// it can manage, on the right
 const RulesScreen: React.FC<{ baseId: string; workspaceId: string; status: AppAuthStatus }> = ({ baseId, workspaceId, status }) => {
   const { data: rules, isLoading, error, refetch } = useAppRules(baseId);
   const { data: members } = useRoleMembers(workspaceId, baseId);
@@ -82,15 +105,20 @@ const RulesScreen: React.FC<{ baseId: string; workspaceId: string; status: AppAu
   const toast = useToast();
   const navigate = useNavigate();
   const [params] = useSearchParams();
-  const [tab, setTab] = useState<Kind>(params.get('tab') === 'folder' || params.get('kind') === 'folder' ? 'folder' : 'table');
+  const [tab, setTab] = useState<Tab>(
+    params.get('tab') === 'management' ? 'management' : params.get('tab') === 'folder' || params.get('kind') === 'folder' ? 'folder' : 'table',
+  );
   const [picked, setPicked] = useState<string | null>(null);
   const [draft, setDraft] = useState<Draft>({});
   const [roleModal, setRoleModal] = useState<{ role?: AppRole } | null>(null);
   const [deleting, setDeleting] = useState<AppRole | null>(null);
   const [giving, setGiving] = useState<AppRole | null>(null);
-  const [manager, setManager] = useState<AppRole | null>(null);
+  const [allowing, setAllowing] = useState<{ role: AppRole; right: Right } | null>(null);
   const { data: api } = useBaseApi(baseId);
-  const usersApiOff = api?.settings?.user_management?.enabled === false;
+  const off: Record<Right, boolean> = {
+    manage_users: api?.settings?.user_management?.enabled === false,
+    manage_base: api?.settings?.base_management?.enabled === false,
+  };
 
   const changes = useMemo(() => (rules ? changesOf(rules, draft) : []), [rules, draft]);
   const role = rules && (rules.roles.find((r) => r.name === picked) ?? firstRole(rules.roles));
@@ -120,11 +148,11 @@ const RulesScreen: React.FC<{ baseId: string; workspaceId: string; status: AppAu
     setSetting({ default_roles: on ? [...current, name] : current.filter((r) => r !== name) }, on ? `New users get ${name}` : `New users no longer get ${name}`);
   };
 
-  const setManageUsers = (name: string, on: boolean) =>
-    roles.manageUsers.mutate(
-      { role: name, on },
+  const setRight = (name: string, right: Right, on: boolean) =>
+    roles.manage.mutate(
+      { role: name, right, on },
       {
-        onSuccess: () => toast.success(on ? `${name} can manage app users` : `${name} can no longer manage app users`),
+        onSuccess: () => toast.success(`${name} can ${on ? '' : 'no longer '}manage ${RIGHTS[right].what}`),
         onError: (e) => toast.error((e as Error).message),
       },
     );
@@ -157,6 +185,9 @@ const RulesScreen: React.FC<{ baseId: string; workspaceId: string; status: AppAu
     });
   };
 
+  // Servers without the feature send neither right
+  const hasRights = !!rules?.roles.some((r) => r.manage_users !== undefined || r.manage_base !== undefined);
+  const shown: Tab = tab === 'management' && !hasRights ? 'table' : tab;
   const pending = rules ? [...rules.tables, ...rules.folders].filter((t) => t.pending) : [];
 
   return (
@@ -222,7 +253,9 @@ const RulesScreen: React.FC<{ baseId: string; workspaceId: string; status: AppAu
                   hint={
                     (role.default
                       ? `Everyone who signs up from now on gets ${role.name} automatically. Users who already have an account keep their current roles.`
-                      : `Turn on to give ${role.name} to everyone who signs up from then on.`) + everyBase
+                      : `Turn on to give ${role.name} to everyone who signs up from then on.`) +
+                    everyBase +
+                    (role.manage_users || role.manage_base ? ' This role can manage users or tables: see Management before giving it to everyone.' : '')
                   }
                   checked={role.default}
                   disabled={settingBusy}
@@ -236,39 +269,28 @@ const RulesScreen: React.FC<{ baseId: string; workspaceId: string; status: AppAu
                   }
                 />
               )}
-              {isCustom(role) && role.manage_users !== undefined && (
-                <SwitchBanner
-                  label="Can manage app users"
-                  hint={
-                    role.manage_users && usersApiOff
-                      ? 'Not in effect yet: turn on User management API in Overview.'
-                      : `Users with this role can invite and list this base’s app users, change their roles and block them, from your app. They can’t give, take or block a role that allows more than their own.`
-                  }
-                  checked={role.manage_users}
-                  disabled={roles.manageUsers.isPending}
-                  onChange={(on) => (on ? setManager(role) : setManageUsers(role.name, false))}
-                  action={
-                    role.manage_users && usersApiOff ? (
-                      <Button className="h-9!" onClick={() => navigate(`${developer}/overview`)}>
-                        Open Overview
-                      </Button>
-                    ) : undefined
-                  }
-                />
-              )}
 
               <div className="mt-5 pt-3 border-t">
-                <Tabs<Kind>
+                <Tabs<Tab>
                   tabs={[
                     { key: 'table', label: `Tables (${rules.tables.length})` },
                     { key: 'folder', label: `Storage folders (${rules.folders.length})` },
+                    ...(hasRights ? [{ key: 'management' as const, label: 'Management' }] : []),
                   ]}
-                  value={tab}
+                  value={shown}
                   onChange={setTab}
                 />
               </div>
               <div className="mt-4 mb-4 flex flex-col lg:flex-1 lg:min-h-0">
-                {tab === 'folder' && rules.folders.length === 0 ? (
+                {shown === 'management' ? (
+                  <RoleRights
+                    role={role}
+                    off={off}
+                    busy={roles.manage.isPending}
+                    onChange={(right, on) => (on ? setAllowing({ role, right }) : setRight(role.name, right, false))}
+                    onOverview={() => navigate(`${developer}/overview`)}
+                  />
+                ) : shown === 'folder' && rules.folders.length === 0 ? (
                   <Empty icon={<FolderOpen className="w-5 h-5" />} title="No storage folders">
                     Add folders on{' '}
                     <button type="button" className={linkClass} onClick={() => navigate(`${developer}/storage`)}>
@@ -278,19 +300,19 @@ const RulesScreen: React.FC<{ baseId: string; workspaceId: string; status: AppAu
                   </Empty>
                 ) : (
                   <RoleRules
-                    key={`${tab}|${role.name}`}
-                    kind={tab}
+                    key={`${shown}|${role.name}`}
+                    kind={shown}
                     role={role.name}
-                    targets={tab === 'table' ? rules.tables : rules.folders}
-                    cell={(target) => cell(tab, role.name, target)}
-                    changed={(target) => changes.some((c) => c.kind === tab && c.role === role.name && c.target === target)}
-                    onCells={(targets, part) => setCells(tab, role.name, targets, part)}
+                    targets={shown === 'table' ? rules.tables : rules.folders}
+                    cell={(target) => cell(shown, role.name, target)}
+                    changed={(target) => changes.some((c) => c.kind === shown && c.role === role.name && c.target === target)}
+                    onCells={(targets, part) => setCells(shown, role.name, targets, part)}
                   />
                 )}
               </div>
 
               <div className="shrink-0 flex flex-wrap items-center gap-x-6 gap-y-3 border-t pt-4">
-                <Legend kind={tab} anonymous={role.name === 'anonymous'} />
+                {shown !== 'management' && <Legend kind={shown} anonymous={role.name === 'anonymous'} />}
                 {isCustom(role) && members && <AssignedUsers users={members.byRole[role.name] ?? []} complete={members.complete} onOpen={() => navigate(`${developer}/users`)} />}
               </div>
             </div>
@@ -313,15 +335,19 @@ const RulesScreen: React.FC<{ baseId: string; workspaceId: string; status: AppAu
         <GiveRoleModal baseId={baseId} workspaceId={workspaceId} status={status} role={giving.name} users={members.without} onClose={() => setGiving(null)} />
       )}
       <ConfirmModal
-        isOpen={!!manager}
-        title={`Let ${manager?.name ?? ''} manage app users?`}
-        message={`${manager?.default ? 'New users get this role, so everyone who signs up could do this. ' : ''}Everyone with this role will see the names and emails of this base’s app users, and can invite people, change roles up to what their own allow, and block users. A block works on every base of ${status.workspace_title}.`}
+        isOpen={!!allowing}
+        title={allowing ? `Let ${allowing.role.name} manage ${RIGHTS[allowing.right].what}?` : ''}
+        message={
+          allowing
+            ? (allowing.role.default ? 'New users get this role, so everyone who signs up could do this. ' : '') + RIGHTS[allowing.right].warning(status.workspace_title)
+            : ''
+        }
         confirmLabel="Allow"
-        onClose={() => setManager(null)}
+        onClose={() => setAllowing(null)}
         onConfirm={() => {
-          const chosen = manager;
-          setManager(null);
-          if (chosen) setManageUsers(chosen.name, true);
+          const chosen = allowing;
+          setAllowing(null);
+          if (chosen) setRight(chosen.role.name, chosen.right, true);
         }}
       />
       <ConfirmModal
@@ -406,6 +432,7 @@ const RoleList: React.FC<{
                   {r.builtin && <Badge>Built-in</Badge>}
                   {r.default && <Badge tone="green">Given to new users</Badge>}
                   {r.manage_users && <Badge tone="amber">Manages users</Badge>}
+                  {r.manage_base && <Badge tone="amber">Manages base</Badge>}
                 </span>
                 <span className="block mt-0.5 text-xs text-secondary">{[who(r), plural(tables(r.name), 'table')].filter(Boolean).join(' · ')}</span>
               </span>
@@ -561,6 +588,47 @@ const ScopeSelect: React.FC<{ value: Scope | ''; placeholder?: string; onChange:
     <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-gray-500" />
   </span>
 );
+
+/** What one role can manage. Unlike the rules of tables and folders, a switch here is saved at once. */
+const RoleRights: React.FC<{
+  role: AppRole;
+  off: Record<Right, boolean>;
+  busy: boolean;
+  onChange: (right: Right, on: boolean) => void;
+  onOverview: () => void;
+}> = ({ role, off, busy, onChange, onOverview }) => {
+  if (!isCustom(role)) {
+    return (
+      <Empty icon={<ShieldCheck className="w-5 h-5" />} title="Only for custom roles">
+        {role.name === 'anonymous' ? 'Visitors' : 'Everyone who signs up'} would get this too. Make a role with New role, allow it here, and give it to the people who manage your app.
+      </Empty>
+    );
+  }
+  return (
+    <div>
+      <p className="text-sm text-secondary">Only users with a role that is allowed here can do this from your app. Changes here are saved at once.</p>
+      {(['manage_users', 'manage_base'] as const)
+        .filter((right) => role[right] !== undefined)
+        .map((right) => (
+          <SwitchBanner
+            key={right}
+            label={RIGHTS[right].label}
+            hint={role[right] && off[right] ? `Not in effect yet: turn on ${RIGHTS[right].api} in Overview.` : RIGHTS[right].hint}
+            checked={!!role[right]}
+            disabled={busy}
+            onChange={(on) => onChange(right, on)}
+            action={
+              role[right] && off[right] ? (
+                <Button className="h-9!" onClick={onOverview}>
+                  Open Overview
+                </Button>
+              ) : undefined
+            }
+          />
+        ))}
+    </div>
+  );
+};
 
 /** One role's rules: a row per table or folder with a Read and a Write scope; ticked rows can be set together */
 const RoleRules: React.FC<{
@@ -836,7 +904,7 @@ const RoleModal: React.FC<{ baseId: string; role?: AppRole; onClose: () => void;
     <Modal
       open
       title={role ? `Edit ${role.name}` : 'New role'}
-      subtitle={role ? undefined : 'Give it access to tables and folders next.'}
+      subtitle={role ? undefined : 'Next, set its tables and folders, and what it can manage.'}
       icon={<ShieldCheck />}
       onClose={onClose}
       footer={

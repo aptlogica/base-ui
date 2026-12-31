@@ -208,7 +208,7 @@ const PERMISSIONS: DocEndpoint = {
   notes: [
     'Use it to hide buttons and pages that would be refused. The rules are checked on every request anyway.',
     'own means only the records the user owns.',
-    'manage_users is true when a role of the user may manage app users and the User management API is on.',
+    'manage_users is true when a role of the user may manage app users and the User management API is on. manage_base is the same for tables and fields, with the Base management API.',
     'A secret key may do everything, so it gets 400 here.',
   ],
   examples: [
@@ -224,6 +224,7 @@ const PERMISSIONS: DocEndpoint = {
         tables: [{ id: 'tbl_0190f1a2b3c47d4e8f50123456789a01', name: 'Orders', read: 'all', write: 'own' }],
         folders: [{ name: 'photos', read: 'all', write: 'none' }],
         manage_users: false,
+        manage_base: false,
       }),
     },
   ],
@@ -359,7 +360,7 @@ export const ACCESS_ERROR_CODES: { code: string; status: number; when: string }[
   { code: 'user_disabled', status: 401, when: 'The user is blocked. Can also be 403' },
   { code: 'account_disabled', status: 403, when: 'The user is blocked' },
   { code: 'account_setup_incomplete', status: 403, when: 'The email isn\'t confirmed, or no password was chosen yet: offer to send the email again' },
-  { code: 'forbidden', status: 403, when: 'The roles of the user (or Anonymous) don\'t allow the call, the website isn\'t one of the allowed websites, or Base management was called without a secret key that can make schema changes, or User management without a secret key or role that can manage app users' },
+  { code: 'forbidden', status: 403, when: 'The roles of the user (or Anonymous) don\'t allow the call, the website isn\'t one of the allowed websites, or Base management was called without a secret key or role that can make schema changes, or User management without a secret key or role that can manage app users' },
   { code: 'app_access_required', status: 403, when: 'The user is logged in but may not use this app. An owner gives access on App users' },
   { code: 'signup_disabled', status: 403, when: 'Sign-up is off in Login settings' },
   { code: 'user_exists', status: 409, when: 'Sign-up with an email that already has an account' },

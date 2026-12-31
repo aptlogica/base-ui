@@ -437,7 +437,7 @@ const BaseApiCard: React.FC<{ baseId: string; status: AppAuthStatus; appLoginOn:
           <div className="flex-1 min-w-0 flex flex-col gap-0.5">
             <span className="text-sm font-medium text-primary">Base management API</span>
             <span className="text-xs leading-snug text-secondary">
-              Create, update and delete tables, columns and constraints from your server. Needs a secret key that can change tables and fields.
+              Create, update and delete tables, columns and constraints from your server. Needs a secret key that can change tables and fields, or a role that can (Roles & rules).
               {managementOn && management?.enabled_at ? ` On since ${formatDate(management.enabled_at)}${management.enabled_by_name ? `, turned on by ${management.enabled_by_name}` : ''}.` : ''}
             </span>
             {managementOn && (
@@ -474,7 +474,7 @@ const BaseApiCard: React.FC<{ baseId: string; status: AppAuthStatus; appLoginOn:
       <ConfirmModal
         isOpen={confirming === 'base_management'}
         title="Turn on the Base management API?"
-        message={`Servers with a secret key that can change tables and fields will be able to create, change and delete the tables, columns and constraints of ${status.base_title}. Deleting a table or column also deletes its data. Keys that already have this permission work right away, and changes are recorded in your name.`}
+        message={`Servers with a secret key that can change tables and fields, and users whose role can, will be able to create, change and delete the tables, columns and constraints of ${status.base_title}. Deleting a table or column also deletes its data. Keys that already have this permission work right away, and changes are recorded in your name.`}
         confirmLabel="Turn on"
         onClose={() => setConfirming(null)}
         onConfirm={() => {

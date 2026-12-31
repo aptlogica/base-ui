@@ -142,33 +142,39 @@ describe('Roles & rules', () => {
     expect(service.setUserRoles).toHaveBeenCalledTimes(1);
   });
 
-  it('lets a custom role manage app users after asking, and takes it back at once', async () => {
+  it.each([
+    ['manage_users', 'User management', 'Manages users', /names and emails/],
+    ['manage_base', 'Base management', 'Manages base', /Deleting a table deletes its records/],
+  ] as const)('lets a custom role have %s after asking, and takes it back at once', async (right, label, badge, warning) => {
     const withRight = (on: boolean) => {
       const r = rules();
-      r.roles.forEach((x) => (x.manage_users = on && x.name === 'User'));
+      r.roles.forEach((x) => Object.assign(x, { manage_users: false, manage_base: false }, { [right]: on && x.name === 'User' }));
       return r;
     };
     service.getRules.mockResolvedValue(withRight(false));
-    service.updateRole.mockImplementation(async (_b: string, _r: string, req: { manage_users: boolean }) => withRight(req.manage_users));
-    getApi.mockReturnValue({ data: { settings: { user_management: { enabled: false } } } });
+    service.updateRole.mockImplementation(async (_b: string, _r: string, req: Record<string, boolean>) => withRight(req[right]));
+    getApi.mockReturnValue({ data: { settings: { user_management: { enabled: false }, base_management: { enabled: false } } } });
     show();
-    fireEvent.click(await screen.findByRole('switch', { name: 'Can manage app users' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Management' }));
+    expect(screen.getAllByRole('switch', { name: /management$/ })).toHaveLength(2);
+    fireEvent.click(screen.getByRole('switch', { name: label }));
     expect(service.updateRole).not.toHaveBeenCalled();
-    expect(screen.getByText(/everyone who signs up could do this/)).toBeInTheDocument();
+    expect(screen.getByText(/everyone who signs up could do this/)).toHaveTextContent(warning);
     pick(/^Allow$/);
-    await waitFor(() => expect(service.updateRole).toHaveBeenCalledWith('b1', 'User', { manage_users: true }));
-    expect(await screen.findByText(/Not in effect yet/)).toBeInTheDocument();
-    expect(screen.getByText('Manages users')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('switch', { name: 'Can manage app users' }));
-    await waitFor(() => expect(service.updateRole).toHaveBeenLastCalledWith('b1', 'User', { manage_users: false }));
+    await waitFor(() => expect(service.updateRole).toHaveBeenCalledWith('b1', 'User', { [right]: true }));
+    expect(await screen.findByText(new RegExp(`Not in effect yet: turn on ${label} API`))).toBeInTheDocument();
+    expect(screen.getByText(badge)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('switch', { name: label }));
+    await waitFor(() => expect(service.updateRole).toHaveBeenLastCalledWith('b1', 'User', { [right]: false }));
     pick(/^Authenticated/);
-    expect(screen.queryByRole('switch', { name: 'Can manage app users' })).not.toBeInTheDocument();
+    expect(screen.getByText('Only for custom roles')).toBeInTheDocument();
+    expect(screen.queryByRole('switch', { name: label })).not.toBeInTheDocument();
   });
 
-  it('hides Can manage app users when the server doesn’t have it', async () => {
+  it('has no Management tab when the server doesn’t have it', async () => {
     show();
     expect(await screen.findByRole('heading', { name: 'User' })).toBeInTheDocument();
-    expect(screen.queryByRole('switch', { name: 'Can manage app users' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Management' })).not.toBeInTheDocument();
   });
 
   it('marks the counts as partial when there are more users than were read', async () => {

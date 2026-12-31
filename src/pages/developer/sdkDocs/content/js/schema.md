@@ -23,6 +23,16 @@ await schema.createTable({
 
 Tables, columns and constraints go by name or ID.
 
+## Let a role do it, without a server
+
+In **Developer > Roles & rules**, open **Management** and turn on **Base management** for a role. Its users can then call `sb.admin.schema` in your app, with the public key. **Base management API** must be on.
+
+The answer of `sb.auth.getPermissions()` has `manage_base: true` for them, to show or hide your page.
+
+> **They can delete any table with its records.** They can also add a lookup field that shows values of a table their rules don't open. Give this only to people you trust with the whole base.
+
+It opens no records: those need a rule for the table. A table they create has none, so set its rules in Roles & rules.
+
 ## Column types
 
 `uidt` names the type when you make a column. Some have another name when you read the fields with `sb.tables.get`.
