@@ -182,6 +182,7 @@ vi.mock('../components/VirtualizedTableBody', () => ({
   }: any) => (
     <div data-testid="virtualized-body">
       <div data-testid="row-count">{data?.length ?? 0}</div>
+      <div data-testid="last-row">{JSON.stringify(data?.[data.length - 1] ?? {})}</div>
       <div data-testid="invalid-cells">{JSON.stringify(invalidCells ?? {})}</div>
       <button type="button" onClick={() => onCellChange?.(data?.[data.length - 1]?.id, 'name', 'HR')}>
         Fill Last Name
@@ -2546,6 +2547,31 @@ describe('Table - record form navigation, duplicate and uuid cells', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Fill Last Name' }));
     await waitFor(() => expect(mockDuplicateRow).toHaveBeenCalledWith({ model_id: 'tbl-1', row_id: 1, values: { 'c-name': 'HR' } }), { timeout: 2000 });
     expect(mockUpsertRow).not.toHaveBeenCalled();
+  });
+
+  it('shows the links an unsaved copy will get', () => {
+    mockUsePrimaryKey.mockReturnValue({ data: { column_ids: ['c-name'] } });
+    const link = (id: string, type: string, role: string, i: number) => ({
+      id, title: id, column_name: id, uidt: 'links', order_index: i, meta: { entity_role: role, relation: { type, with: 't2' } },
+    });
+    const table = {
+      ...threeRecords,
+      model: { id: 'tbl-links', base_id: 'base-1' }, // unsaved copies are kept per table, also between tests
+      columns: [
+        { id: 'c-name', title: 'Name', column_name: 'name', uidt: 'text', order_index: 0 },
+        link('dept', 'has-many', 'target', 1), link('laptop', 'one-to-one', 'source', 2),
+      ],
+      records: [{ id: 1, name: 'A', dept: [{ id: 71 }], laptop: [{ id: 72 }] }],
+    };
+    openContextMenuOn('1');
+    renderWithToast(<Table tableData={table as any} onRefresh={vi.fn()} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Context Duplicate' }));
+
+    const copy = screen.getByTestId('last-row').textContent;
+    expect(copy).toContain('draft-');
+    expect(copy).toContain('71');
+    expect(copy).not.toContain('72');
   });
 
   it('does not duplicate a row that is not saved yet', () => {

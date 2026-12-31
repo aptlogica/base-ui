@@ -236,12 +236,17 @@ export const useUpsertRow = () => {
   });
 };
 
-// Adds a copy of a record; the server copies the values
-export const useDuplicateRow = () => {
+// Adds a copy of a record; the server copies the values. linkedTableIds are the tables whose records get a link to
+// the copy (copiedLinkTableIds).
+export const useDuplicateRow = (linkedTableIds: string[] = []) => {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: duplicateRowService,
     onSuccess: (_, { model_id }) => {
+      // Also when the table isn't open: opening it later doesn't refetch (refetchOnMount is off)
+      linkedTableIds.filter(id => id !== String(model_id)).forEach(id => {
+        void queryClient.invalidateQueries({ queryKey: ['tables', id], refetchType: 'all' });
+      });
       void queryClient.invalidateQueries({ queryKey: queryKeys.records(model_id), refetchType: 'active' });
       void queryClient.invalidateQueries({ queryKey: ['tables', String(model_id)], refetchType: 'active' });
       void queryClient.invalidateQueries({ queryKey: queryKeys.views(model_id) });

@@ -38,6 +38,7 @@ import { useAllViews, useDuplicateRow, usePrimaryKey, useTableConstraints, useUp
 import { useRequiredKeyFields } from '../../../../hooks/useRequiredKeyFields';
 import { useDraftRows, isDraftEditableColumn, isDraftRowId } from '../../hooks/useDraftRows';
 import { isEmptyKeyValue } from '../../../../utils/primaryKeyFields';
+import { copiedLinkTableIds, isLinkCopied } from '../../../../utils/linkCopy';
 import { getFieldTypeIconComponent, getRelationTypeFromField } from '../../../../types/fieldTypes';
 import { ColumnDropdown } from './components/ColumnDropdown';
 import { Loader } from '../../../../components/ui/Loader';
@@ -438,7 +439,7 @@ export const Table: React.FC<TableProps> = ({
   // then the draft is inserted (upsert) in one call
   const keyColumnIds = useRequiredKeyFields(tableId, columns);
   const upsertRowMutation = useUpsertRow();
-  const duplicateRowMutation = useDuplicateRow();
+  const duplicateRowMutation = useDuplicateRow(useMemo(() => copiedLinkTableIds(columns), [columns]));
   // Only a copy that waits for its key shows its cells before it is saved, so only then the unique keys are needed
   const { data: uniqueKeys } = useTableConstraints(keyColumnIds.length > 0 ? tableId : '', 'unique');
   const draftRowsState = useDraftRows({
@@ -1141,8 +1142,10 @@ export const Table: React.FC<TableProps> = ({
       ...primaryKeyColumnIds.map(String),
       ...(uniqueKeys ?? []).filter(key => key.status === 'ok').flatMap(key => key.columns.map(c => String(c.id))),
     ]);
+    // Links are copied only on tables with a number Id
+    const isCopiedLink = (col: ColumnConfig) => typeof rowId === 'number' && isLinkCopied(col);
     const isCopied = (col: ColumnConfig) => !keyIds.has(String(col.id)) && !isAutoUuidColumn(col)
-      && (!col.isSystem || isLegacyTitleColumn(col)) && (col.uidt === 'attachment' || isDraftEditableColumn(col));
+      && (!col.isSystem || isLegacyTitleColumn(col)) && (col.uidt === 'attachment' || isCopiedLink(col) || isDraftEditableColumn(col));
     return Object.fromEntries(columns.filter(isCopied).map(col => [col.key, source[col.key]]));
   }, [allRecords, columns, primaryKeyColumnIds, uniqueKeys]);
 
