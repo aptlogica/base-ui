@@ -42,7 +42,7 @@ UsersScreen
 |---|---|
 | Overview › Base API card › **User management API** | The per-base switch (`user_management` in `PATCH /base/{id}/api/settings`), off by default. Turning it on asks first, because a block works on every base of the workspace. Shown only with app login on (or while the switch is on), and only when the server sends `user_management` |
 | API keys › New key › **Can manage app users** | `users_manage`, secret keys only |
-| Roles & rules › **Can manage app users** | Lets a custom role's users call the same routes from the app, with the public key and their token |
+| Roles & rules › Management › **User management** | Lets a custom role's users call the same routes from the app, with the public key and their token |
 | API reference › User management | `src/components/platform/docs/apiDocsUsers.ts` |
 
 Sign-up takes no role. The default roles ("New users get this role" on Roles & rules) are for new accounts only, not for an existing account's first login to this base.

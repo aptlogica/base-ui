@@ -55,7 +55,7 @@ A pending user can't be blocked: that gives `conflict`.
 
 ## Let a role do it, without a server
 
-In **Developer > Roles & rules**, turn on **Can manage app users** for a role. Its users can then call `sb.admin.users` in your app, with the public key. **User management API** must be on.
+In **Developer > Roles & rules**, open **Management** and turn on **User management** for a role. Its users can then call `sb.admin.users` in your app, with the public key. **User management API** must be on.
 
 ```ts
 await sb.admin.users.create({ email: 'asha@example.com', invite: true, roles: ['editor'] })

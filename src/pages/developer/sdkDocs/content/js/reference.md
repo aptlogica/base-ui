@@ -108,7 +108,7 @@ With **User management API** on, and a secret key or a [role that can manage app
 
 ## Tables and columns: `sb.admin.schema`
 
-Secret key only, with **Base management API** on.
+With **Base management API** on, and a secret key or a [role that can manage the base](schema.md#let-a-role-do-it-without-a-server).
 
 | Method | Returns |
 |---|---|

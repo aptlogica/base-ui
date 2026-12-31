@@ -26,7 +26,7 @@ const USER = {
 };
 
 const USER_PARAM = { name: 'user', in: 'path', description: 'The user\'s ID: sub in Get the logged-in user, or id in List app users.' } as const;
-const NEEDS = 'Call it from your server with a secret key that can manage app users, while the User management API is on in Developer > Overview. Or call it from your app with the public key and the access token of a user whose role has Can manage app users in Roles & rules.';
+const NEEDS = 'Call it from your server with a secret key that can manage app users, while the User management API is on in Developer > Overview. Or call it from your app with the public key and the access token of a user whose role has User management in Roles & rules > Management.';
 const MANAGER = 'A signed-in user can\'t change their own roles or block themselves, and can\'t give, take or block a role that allows more than their own: 403 forbidden.';
 const SHARED = 'Warning: this works on every base of the workspace, not only this one, because an app user has one account for all of them. The answer repeats it in warning.';
 

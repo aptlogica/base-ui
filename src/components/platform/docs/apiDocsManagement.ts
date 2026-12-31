@@ -106,7 +106,7 @@ const CREATE_TABLE: DocEndpoint = {
   ],
   notes: [
     'Base management is off by default. An owner or co-owner turns it on in Developer settings; until then every write on this page answers 403 feature_disabled.',
-    'Every schema write is made in the name of the user who turned base management on (the base owner, if that user has left). There is no secret key check yet; it comes with the security work.',
+    'Every schema write is made in the name of the user who turned base management on (the base owner, if that user has left). It needs a secret key that can make schema changes, or the public key and the access token of a user whose role has Base management in Roles & rules > Management.',
     'A table name that is already used in the base answers 409 conflict. All validation problems are returned together as 422 validation_failed.',
   ],
   examples: [
