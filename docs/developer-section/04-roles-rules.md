@@ -21,6 +21,8 @@ RulesScreen (?tab=folder opens Storage folders; fills the popup: on a wide one o
 ├─ RoleList: search; built-in and custom roles with their users and tables. Opens on the role new users get
 ├─ chosen role: Rename, ⋯ (edit description, delete); "New users get this role" (default_roles) with
 │  "Also give to N users without a role"; on Anonymous: "Anonymous rules also apply to signed-in users"
+│  "Can manage app users" (custom roles; PATCH app-roles/{name} {manage_users}, this base only; asks before turning on;
+│  hidden when the server sends no manage_users; says so when the User management API is off)
 ├─ pending tables or folders → amber note with "Sync now" (POST app-auth/sync)
 ├─ RoleRules: rows = tables or folders, each with a Read + Write select, search, "Only with access";
 │  ticked rows are set together (None/Own/All;

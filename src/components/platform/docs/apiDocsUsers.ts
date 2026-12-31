@@ -26,7 +26,8 @@ const USER = {
 };
 
 const USER_PARAM = { name: 'user', in: 'path', description: 'The user\'s ID: sub in Get the logged-in user, or id in List app users.' } as const;
-const NEEDS = 'Call it from your server with a secret key that can manage app users, while the User management API is on in Developer > Overview.';
+const NEEDS = 'Call it from your server with a secret key that can manage app users, while the User management API is on in Developer > Overview. Or call it from your app with the public key and the access token of a user whose role has Can manage app users in Roles & rules.';
+const MANAGER = 'A signed-in user can\'t change their own roles or block themselves, and can\'t give, take or block a role that allows more than their own: 403 forbidden.';
 const SHARED = 'Warning: this works on every base of the workspace, not only this one, because an app user has one account for all of them. The answer repeats it in warning.';
 
 const LIST: DocEndpoint = {
@@ -70,6 +71,7 @@ const CREATE: DocEndpoint = {
   ],
   notes: [
     NEEDS,
+    MANAGER + ' They can only invite, not send a password.',
     'Sign up takes no role, because anyone can call it with the public key. Use this call from your server instead.',
     'With a password the email counts as verified, so check it yourself first. To change that, turn off Mark added users as verified in Developer > Login settings.',
     '409 user_exists can also mean the account was made on another base of the workspace. Give that user a role with Set an app user\'s roles.',
@@ -116,6 +118,7 @@ const SET_ROLES: DocEndpoint = {
   params: [USER_PARAM, { name: 'roles', in: 'body', description: 'Required. The full list of role names, or [] for none.' }],
   notes: [
     NEEDS,
+    MANAGER,
     'It can also give a user their first role on this base. With [] the other calls answer 404 for the user until they get a role again.',
   ],
   examples: [
@@ -147,7 +150,7 @@ const BLOCK: DocEndpoint = {
   path: '/users/{user}/block',
   summary: 'Signs the user out everywhere and stops them from logging in.',
   params: [USER_PARAM],
-  notes: [SHARED, 'To take away access to this base only, set their roles to [].', NEEDS, 'A pending user can\'t be blocked: 409 conflict.'],
+  notes: [SHARED, 'To take away access to this base only, set their roles to [].', NEEDS, MANAGER + ' Nor can they block someone who has a role on another base.', 'A pending user can\'t be blocked: 409 conflict.'],
   examples: [
     {
       title: 'Block',
@@ -171,7 +174,7 @@ const UNBLOCK: DocEndpoint = {
   path: '/users/{user}/unblock',
   summary: 'Lets a blocked user log in again.',
   params: [USER_PARAM],
-  notes: [SHARED, NEEDS],
+  notes: [SHARED, NEEDS, MANAGER],
   examples: [
     {
       title: 'Unblock',

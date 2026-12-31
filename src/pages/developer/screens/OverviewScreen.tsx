@@ -452,7 +452,7 @@ const BaseApiCard: React.FC<{ baseId: string; status: AppAuthStatus; appLoginOn:
             <div className="flex-1 min-w-0 flex flex-col gap-0.5">
               <span className="text-sm font-medium text-primary">User management API</span>
               <span className="text-xs leading-snug text-secondary">
-                Add and list app users, change their roles and block them from your server. Needs a secret key that can manage app users.
+                Add and list app users, change their roles and block them from your server. Needs a secret key that can manage app users, or a role that can (Roles & rules).
                 {usersOn && users.enabled_at ? ` On since ${formatDate(users.enabled_at)}${users.enabled_by_name ? `, turned on by ${users.enabled_by_name}` : ''}.` : ''}
               </span>
               {usersOn && (
@@ -485,7 +485,7 @@ const BaseApiCard: React.FC<{ baseId: string; status: AppAuthStatus; appLoginOn:
       <ConfirmModal
         isOpen={confirming === 'user_management'}
         title="Turn on the User management API?"
-        message={`Servers with a secret key that can manage app users will be able to add and list this base’s app users, change their roles on ${status.base_title} and block them. App users have one account for all of ${status.workspace_title}, so blocking a user here blocks them on every base of the workspace.`}
+        message={`Servers with a secret key that can manage app users, and users whose role can, will be able to add and list this base’s app users, change their roles on ${status.base_title} and block them. App users have one account for all of ${status.workspace_title}, so blocking a user here blocks them on every base of the workspace.`}
         confirmLabel="Turn on"
         onClose={() => setConfirming(null)}
         onConfirm={() => {

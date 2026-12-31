@@ -13,6 +13,9 @@ const { service } = vi.hoisted(() => ({
 vi.mock('../../../service/developerService', () => ({ developerService: service }));
 vi.mock('../../../components/common/Toast', () => ({ useToast: () => ({ success: vi.fn(), error: vi.fn(), warning: vi.fn() }) }));
 
+const { getApi } = vi.hoisted(() => ({ getApi: vi.fn() }));
+vi.mock('../../../components/platform/useBaseApi', () => ({ useBaseApi: getApi }));
+
 const own = { read: 'own', write: 'own' } as const;
 const rules = (): AppRules => ({
   roles: [
@@ -50,6 +53,7 @@ const pick = (name: RegExp) => fireEvent.click(screen.getByRole('button', { name
 beforeEach(() => {
   vi.resetAllMocks();
   service.getRules.mockImplementation(async () => rules());
+  getApi.mockReturnValue({ data: { settings: { user_management: { enabled: true } } } });
   service.listUsers.mockResolvedValue({ items: users, page: 1, page_size: 100, has_more: false });
   service.updateRules.mockImplementation(async () => rules());
 });
@@ -136,6 +140,35 @@ describe('Roles & rules', () => {
     await waitFor(() => expect(service.setUserRoles).toHaveBeenCalledWith('b1', 'u2', ['User']));
     await waitFor(() => expect(screen.queryByText('b@x.io')).not.toBeInTheDocument());
     expect(service.setUserRoles).toHaveBeenCalledTimes(1);
+  });
+
+  it('lets a custom role manage app users after asking, and takes it back at once', async () => {
+    const withRight = (on: boolean) => {
+      const r = rules();
+      r.roles.forEach((x) => (x.manage_users = on && x.name === 'User'));
+      return r;
+    };
+    service.getRules.mockResolvedValue(withRight(false));
+    service.updateRole.mockImplementation(async (_b: string, _r: string, req: { manage_users: boolean }) => withRight(req.manage_users));
+    getApi.mockReturnValue({ data: { settings: { user_management: { enabled: false } } } });
+    show();
+    fireEvent.click(await screen.findByRole('switch', { name: 'Can manage app users' }));
+    expect(service.updateRole).not.toHaveBeenCalled();
+    expect(screen.getByText(/everyone who signs up could do this/)).toBeInTheDocument();
+    pick(/^Allow$/);
+    await waitFor(() => expect(service.updateRole).toHaveBeenCalledWith('b1', 'User', { manage_users: true }));
+    expect(await screen.findByText(/Not in effect yet/)).toBeInTheDocument();
+    expect(screen.getByText('Manages users')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('switch', { name: 'Can manage app users' }));
+    await waitFor(() => expect(service.updateRole).toHaveBeenLastCalledWith('b1', 'User', { manage_users: false }));
+    pick(/^Authenticated/);
+    expect(screen.queryByRole('switch', { name: 'Can manage app users' })).not.toBeInTheDocument();
+  });
+
+  it('hides Can manage app users when the server doesn’t have it', async () => {
+    show();
+    expect(await screen.findByRole('heading', { name: 'User' })).toBeInTheDocument();
+    expect(screen.queryByRole('switch', { name: 'Can manage app users' })).not.toBeInTheDocument();
   });
 
   it('marks the counts as partial when there are more users than were read', async () => {

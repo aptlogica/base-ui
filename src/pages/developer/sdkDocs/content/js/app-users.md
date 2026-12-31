@@ -52,3 +52,20 @@ await admin.admin.users.unblock(userId)
 > **This works on every base of the workspace**, not only this one. To take away access to one base, use `setRoles(userId, [])`.
 
 A pending user can't be blocked: that gives `conflict`.
+
+## Let a role do it, without a server
+
+In **Developer > Roles & rules**, turn on **Can manage app users** for a role. Its users can then call `sb.admin.users` in your app, with the public key. **User management API** must be on.
+
+```ts
+await sb.admin.users.create({ email: 'asha@example.com', invite: true, roles: ['editor'] })
+```
+
+The answer of `sb.auth.getPermissions()` has `manage_users: true` for them, to show or hide your page.
+
+They get `forbidden` when they:
+
+- send a `password` instead of `invite: true`
+- change their own roles, or block themselves
+- give or take a role that allows more than their own, or block a user who has one
+- block a user who also has a role on another base

@@ -258,6 +258,8 @@ export interface AppRole {
   /** Given to every new user of the base */
   default: boolean;
   rules: number;
+  /** Its users may manage the base's app users. Missing from servers without the feature */
+  manage_users?: boolean;
 }
 
 export interface RuleTarget {

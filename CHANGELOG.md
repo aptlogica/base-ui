@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - Initial open-source hygiene files added.
 
 ### Changed
+- Developer › Roles & rules: "Can manage app users" lets the users of a custom role invite, list and block this base's app users and change their roles from your app, up to what their own roles allow. Off by default, and needs the User management API. Needs the matching sereni-base.
 - Developer › App users: "Add user" can add several users at once: paste up to 50 emails, with the same roles and apps, by invite or with one password. Shows a result per email. Needs the matching sereni-base.
 - Developer › Documentation: "Postman collection" downloads the base API as a Postman collection (`/postman.json`), next to the OpenAPI spec. Set `apiKey` after importing; `baseUrl` is filled in. Turning on a base's API no longer makes a "Web app" public key: make keys on API keys. Needs the matching sereni-base.
 - Developer: app login is turned on for the whole workspace first, with "Turn on app login" on the workspace Developer's Overview. It sets up sign-in for the workspace without any app. Each base then turns its API on in its own Overview, which adds the base as an app; until the workspace is on, "Turn on API" is disabled and links to the workspace. "Turn off" on the workspace stops sign-in and every base API of the workspace, secret keys included, and keeps users, roles, rules and settings. Needs the matching sereni-base.

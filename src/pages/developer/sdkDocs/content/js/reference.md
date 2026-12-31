@@ -95,7 +95,7 @@ These run it:
 
 ## App users: `sb.admin.users`
 
-Secret key only, with **User management API** on.
+With **User management API** on, and a secret key or a [role that can manage app users](app-users.md#let-a-role-do-it-without-a-server).
 
 | Method | Returns |
 |---|---|
